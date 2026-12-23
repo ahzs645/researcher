@@ -5,6 +5,7 @@ import {
   createMathNAryProperties,
   createMathSubScriptElement,
   createMathSuperScriptElement,
+  Math as DocxMath,
   MathFraction,
   MathRadical,
   MathRun,
@@ -14,140 +15,129 @@ import {
   type MathComponent,
 } from 'docx';
 
+import {
+  isItalicMathText,
+  parseLatexMath,
+  type LatexMathNode,
+  type LatexMathStyle,
+} from './manuscriptLatexMath';
 import { COMMAND_TEXT } from './manuscriptMathGlyphs';
+
+// LaTeX → Word's own equation format (OMML), so an equation stays editable.
 
 // Re-exported for the existing callers that reach for it here.
 export { COMMAND_TEXT };
 
-// Spacing macros carry no glyph — LaTeX writes them as `\,` or `\quad`, and the
-// old fallback emitted the literal punctuation (`\,` became a comma).
-const SPACING_COMMANDS: Record<string, string> = {
-  ',': ' ',
-  ':': ' ',
-  ';': ' ',
-  '!': '',
-  ' ': ' ',
-  quad: '  ',
-  qquad: '    ',
-  thinspace: ' ',
+const element = (
+  name: string,
+  children: MathComponent[],
+  value?: string,
+): MathComponent =>
+  new BuilderElement({
+    name,
+    ...(value === undefined
+      ? {}
+      : { attributes: { value: { key: 'm:val', value } } }),
+    children,
+  }) as unknown as MathComponent;
+
+// Word slants every letter in an equation unless the run says otherwise; `p`
+// is its name for upright.
+const RUN_STYLE: Partial<Record<LatexMathStyle, string>> = {
+  bold: 'b',
+  boldItalic: 'bi',
+  upright: 'p',
 };
 
-// Native accents bind to the whole base; separate combining-mark runs leave
-// dotted placeholders and put scripts on the accent instead of the base.
-const ACCENT_COMBINING: Record<string, string> = {
-  bar: '̄',
-  overline: '̄',
-  hat: '̂',
-  tilde: '̃',
-  vec: '⃗',
-  dot: '̇',
-  ddot: '̈',
-};
-
-type ParseResult = {
-  components: MathComponent[];
-  index: number;
-};
-
-// Returns the whole base when no scripts apply. Returning only `base[0]` here
-// silently truncated every multi-component group, so `\mathrm{abs}` rendered as
-// "a" unless a subscript happened to follow it.
-const scriptResult = (
-  base: MathComponent[],
-  subScript?: MathComponent[],
-  superScript?: MathComponent[],
-): MathComponent[] => {
-  if (subScript !== undefined && superScript !== undefined) {
-    return [new MathSubSuperScript({ children: base, subScript, superScript })];
+const styledRun = (value: string, style: LatexMathStyle): MathComponent => {
+  const run = new MathRun(value);
+  const needsUpright =
+    style === 'normal' &&
+    !isItalicMathText(value, style) &&
+    /\p{L}/u.test(value);
+  const runStyle = needsUpright ? 'p' : RUN_STYLE[style];
+  if (runStyle === undefined || (runStyle === 'p' && !/\p{L}/u.test(value))) {
+    return run;
   }
-  if (subScript !== undefined) {
-    return [new MathSubScript({ children: base, subScript })];
-  }
-  if (superScript !== undefined) {
-    return [new MathSuperScript({ children: base, superScript })];
-  }
-  return base;
+  // The property element has to come before the text it describes.
+  (run as unknown as { root: unknown[] }).root.unshift(
+    element('m:rPr', [element('m:sty', [], runStyle)]),
+  );
+  return run;
 };
 
-const parseLatex = (
-  source: string,
-  startIndex = 0,
-  stopCharacter?: string,
-): ParseResult => {
+const writeNodes = (nodes: LatexMathNode[]): MathComponent[] => {
   const components: MathComponent[] = [];
-  let index = startIndex;
-
-  const parseGroup = (): MathComponent[] => {
-    while (source[index] === ' ') index += 1;
-    if (source[index] === '{') {
-      const result = parseLatex(source, index + 1, '}');
-      index = result.index;
-      return result.components;
-    }
-    const result = parseAtom();
-    return result;
+  let pending: { text: string; style: LatexMathStyle } | undefined;
+  const flush = () => {
+    if (pending === undefined) return;
+    components.push(styledRun(pending.text, pending.style));
+    pending = undefined;
   };
-
-  const parseScripts = (
-    base: MathComponent[],
-  ): {
-    components: MathComponent[];
-    sub?: MathComponent[];
-    sup?: MathComponent[];
-  } => {
-    let subScript: MathComponent[] | undefined;
-    let superScript: MathComponent[] | undefined;
-    while (source[index] === '_' || source[index] === '^') {
-      const marker = source[index];
-      index += 1;
-      const script = parseGroup();
-      if (marker === '_') subScript = script;
-      else superScript = script;
+  for (const node of nodes) {
+    // "abs" in \mathrm{abs} is one word, so it is one run.
+    if (node.kind === 'text' && node.style !== 'normal') {
+      if (pending !== undefined && pending.style === node.style) {
+        pending.text += node.text;
+      } else {
+        flush();
+        pending = { text: node.text, style: node.style };
+      }
+      continue;
     }
-    return {
-      components: scriptResult(base, subScript, superScript),
-      sub: subScript,
-      sup: superScript,
-    };
-  };
+    flush();
+    components.push(...writeNode(node));
+  }
+  flush();
+  return components;
+};
 
-  const parseCommand = (): MathComponent[] => {
-    index += 1;
-    const match = /^[A-Za-z]+/.exec(source.slice(index));
-    const command = match?.[0] ?? source[index] ?? '';
-    index += command.length;
-
-    if (command === 'frac' || command === 'dfrac' || command === 'tfrac') {
-      const numerator = parseGroup();
-      const denominator = parseGroup();
-      return [new MathFraction({ numerator, denominator })];
-    }
-    if (command === 'sqrt') {
-      return [new MathRadical({ children: parseGroup() })];
-    }
-    const accent = ACCENT_COMBINING[command];
-    if (accent !== undefined) {
+const writeNode = (node: LatexMathNode): MathComponent[] => {
+  switch (node.kind) {
+    case 'text':
+      return [styledRun(node.text, node.style)];
+    case 'space':
+      return [new MathRun(node.text)];
+    case 'fraction': {
+      const numerator = writeNodes(node.numerator);
+      const denominator = writeNodes(node.denominator);
       return [
-        new BuilderElement({
-          name: 'm:acc',
-          children: [
-            new BuilderElement({
-              name: 'm:accPr',
-              children: [createMathAccentCharacter({ accent })],
-            }),
-            createMathBase({ children: parseGroup() }),
-          ],
-        }),
+        node.bar
+          ? new MathFraction({ numerator, denominator })
+          : element('m:f', [
+              element('m:fPr', [element('m:type', [], 'noBar')]),
+              element('m:num', numerator),
+              element('m:den', denominator),
+            ]),
       ];
     }
-    const spacing = SPACING_COMMANDS[command];
-    if (spacing !== undefined) {
-      return spacing.length > 0 ? [new MathRun(spacing)] : [];
+    case 'radical':
+      return [
+        new MathRadical({
+          children: writeNodes(node.body),
+          ...(node.degree === undefined
+            ? {}
+            : { degree: writeNodes(node.degree) }),
+        }),
+      ];
+    case 'script': {
+      const children = writeNodes(node.base);
+      const subScript =
+        node.sub === undefined ? undefined : writeNodes(node.sub);
+      const superScript =
+        node.sup === undefined ? undefined : writeNodes(node.sup);
+      if (subScript !== undefined && superScript !== undefined) {
+        return [new MathSubSuperScript({ children, subScript, superScript })];
+      }
+      if (subScript !== undefined) {
+        return [new MathSubScript({ children, subScript })];
+      }
+      return superScript === undefined
+        ? children
+        : [new MathSuperScript({ children, superScript })];
     }
-    if (command === 'sum') {
-      const scripts = parseScripts([new MathRun('')]);
-      while (source[index] === ' ') index += 1;
-      const children = index < source.length ? parseAtom() : [new MathRun('')];
+    case 'nary': {
+      const body = writeNodes(node.body);
       return [
         new BuilderElement({
           name: 'm:nary',
@@ -155,59 +145,97 @@ const parseLatex = (
           // otherwise consume the operand as the missing upper-limit slot.
           children: [
             createMathNAryProperties({
-              accent: '∑',
-              hasSubScript: scripts.sub !== undefined,
-              hasSuperScript: scripts.sup !== undefined,
+              accent: node.symbol,
+              hasSubScript: node.sub !== undefined,
+              hasSuperScript: node.sup !== undefined,
             }),
-            createMathSubScriptElement({ children: scripts.sub ?? [] }),
-            createMathSuperScriptElement({ children: scripts.sup ?? [] }),
-            createMathBase({ children }),
+            createMathSubScriptElement({
+              children: writeNodes(node.sub ?? []),
+            }),
+            createMathSuperScriptElement({
+              children: writeNodes(node.sup ?? []),
+            }),
+            createMathBase({
+              children: body.length > 0 ? body : [new MathRun('')],
+            }),
           ],
-        }),
+        }) as unknown as MathComponent,
       ];
     }
-    if (command === 'left' || command === 'right') return [];
-    if (
-      command === 'text' ||
-      command === 'mathrm' ||
-      command === 'operatorname'
-    ) {
-      return parseGroup();
+    case 'accent':
+      // Native accents bind to the whole base; separate combining-mark runs
+      // leave dotted placeholders and put scripts on the accent instead.
+      return [
+        new BuilderElement({
+          name: 'm:acc',
+          children: [
+            new BuilderElement({
+              name: 'm:accPr',
+              children: [createMathAccentCharacter({ accent: node.accent })],
+            }),
+            createMathBase({ children: writeNodes(node.body) }),
+          ],
+        }) as unknown as MathComponent,
+      ];
+    case 'delimited':
+      return [
+        element('m:d', [
+          element('m:dPr', [
+            element('m:begChr', [], node.open),
+            element('m:endChr', [], node.close),
+          ]),
+          element('m:e', writeNodes(node.body)),
+        ]),
+      ];
+    case 'limit': {
+      const lower =
+        node.under === undefined
+          ? writeNodes(node.base)
+          : [
+              element('m:limLow', [
+                element('m:e', writeNodes(node.base)),
+                element('m:lim', writeNodes(node.under)),
+              ]),
+            ];
+      return node.over === undefined
+        ? lower
+        : [
+            element('m:limUpp', [
+              element('m:e', lower),
+              element('m:lim', writeNodes(node.over)),
+            ]),
+          ];
     }
-    return [new MathRun(COMMAND_TEXT[command] ?? command)];
-  };
-
-  const parseAtom = (): MathComponent[] => {
-    let base: MathComponent[];
-    const character = source[index];
-    if (character === '\\') {
-      base = parseCommand();
-    } else if (character === '{') {
-      index += 1;
-      const result = parseLatex(source, index, '}');
-      index = result.index;
-      base = result.components;
-    } else {
-      index += 1;
-      base = [new MathRun(character ?? '')];
+    case 'rows': {
+      const columns = Math.max(...node.rows.map((row) => row.length));
+      return [
+        element('m:m', [
+          element('m:mPr', [
+            element('m:mcs', [
+              element('m:mc', [
+                element('m:mcPr', [
+                  element('m:count', [], String(columns)),
+                  element('m:mcJc', [], columns > 1 ? 'left' : 'center'),
+                ]),
+              ]),
+            ]),
+          ]),
+          ...node.rows.map((row) =>
+            element(
+              'm:mr',
+              Array.from({ length: columns }, (_, column) =>
+                element('m:e', writeNodes(row[column] ?? [])),
+              ),
+            ),
+          ),
+        ]),
+      ];
     }
-    if (base.length === 0) return [];
-    return parseScripts(base).components;
-  };
-
-  while (index < source.length) {
-    if (stopCharacter !== undefined && source[index] === stopCharacter) {
-      return { components, index: index + 1 };
-    }
-    if (/\s/.test(source[index])) {
-      index += 1;
-      if (components.length > 0) components.push(new MathRun(' '));
-      continue;
-    }
-    components.push(...parseAtom());
   }
-  return { components, index };
 };
 
 export const latexToMathComponents = (latex: string): MathComponent[] =>
-  parseLatex(latex.trim()).components;
+  writeNodes(parseLatexMath(latex));
+
+export const latexToDocxMath = (latex: string): DocxMath =>
+  new DocxMath({ children: latexToMathComponents(latex) });

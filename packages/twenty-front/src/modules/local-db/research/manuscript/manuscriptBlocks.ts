@@ -9,7 +9,19 @@ import { isNonEmptyString } from '@sniptt/guards';
 import { type ManuscriptBundle } from './manuscriptAssembly';
 import { bibliographyHtmlToInlineRuns } from './manuscriptCitations';
 import { formatManuscriptAuthorLine } from './manuscriptContributors';
+import { createHeadingNumberer } from './manuscriptHeadingNumbers';
 import { resolveFigureImage } from './manuscriptImages';
+import {
+  carryScriptsAcrossRuns,
+  markInlineText,
+  markScriptTags,
+  wrapInlineMath,
+} from './manuscriptInlineMath';
+import { splitLatexEquationTag } from './manuscriptLatexMath';
+import {
+  createMathProtection,
+  protectMarkdownMath,
+} from './manuscriptMathProtection';
 import { wrapManuscriptScript } from './manuscriptScripts';
 import { parseManuscriptTableGrid } from './manuscriptTableGrid';
 import { titlePageSpacerLineCount } from './manuscriptTitlePage';
@@ -35,18 +47,20 @@ type ExportEditor = ReturnType<typeof createExportEditor>;
 type ExportPartialBlock = Parameters<ExportEditor['replaceBlocks']>[1][number];
 
 const captionText = (figure: NumberedFigure): string =>
-  [
-    `${figure.label}.`,
-    isNonEmptyString(figure.caption)
-      ? figure.caption
-      : isNonEmptyString(figure.name)
-        ? figure.name
-        : '',
-    isNonEmptyString(figure.credit) ? `Credit: ${figure.credit}` : '',
-  ]
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0)
-    .join(' ');
+  markInlineText(
+    [
+      `${figure.label}.`,
+      isNonEmptyString(figure.caption)
+        ? figure.caption
+        : isNonEmptyString(figure.name)
+          ? figure.name
+          : '',
+      isNonEmptyString(figure.credit) ? `Credit: ${figure.credit}` : '',
+    ]
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0)
+      .join(' '),
+  );
 
 const figureCaptionBlock = (figure: NumberedFigure): ExportPartialBlock => ({
   type: 'paragraph',
@@ -108,7 +122,7 @@ const equationToBlocks = (figure: NumberedFigure): ExportPartialBlock[] => {
     blocks.push({
       type: 'paragraph',
       props: { textColor: 'table-caption' },
-      content: figure.caption,
+      content: markInlineText(figure.caption),
     });
   }
   return blocks;
@@ -143,7 +157,13 @@ const tableToBlocks = (
           cells: cells.map((cell) => ({
             type: 'tableCell' as const,
             props: { colspan: cell.colSpan, rowspan: cell.rowSpan },
-            content: [{ type: 'text' as const, text: cell.text, styles: {} }],
+            content: [
+              {
+                type: 'text' as const,
+                text: markInlineText(cell.text),
+                styles: {},
+              },
+            ],
           })),
         })),
       },
@@ -151,6 +171,45 @@ const tableToBlocks = (
   }
   if (captionPosition === 'BELOW') blocks.push(tableCaptionBlock(figure));
   return blocks;
+};
+
+// Applies `map` to every piece of text in a parsed block, its nested list items
+// and links included.
+const mapBlockText = <T>(value: T, map: (text: string) => string): T => {
+  if (Array.isArray(value)) {
+    return value.map((item) => mapBlockText(item, map)) as T;
+  }
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      typeof item === 'string' && (key === 'text' || key === 'content')
+        ? map(item)
+        : ['content', 'children', 'rows', 'cells'].includes(key)
+          ? mapBlockText(item, map)
+          : item,
+    ]),
+  ) as T;
+};
+
+// LaTeX is not Markdown: the parser would eat the backslash of `\tau` and read
+// `_i …_` as emphasis. Maths leaves the text before the parser sees it and
+// comes back as marked runs.
+const parseProse = (
+  editor: ExportEditor,
+  markdown: string,
+): ExportPartialBlock[] => {
+  const { stash, restore } = createMathProtection(markdown);
+  const protectedMarkdown = markScriptTags(
+    protectMarkdownMath(markdown, (source) =>
+      stash(wrapInlineMath(source.replace(/^\$+|\$+$/g, ''))),
+    ),
+  );
+  return editor
+    .tryParseMarkdownToBlocks(protectedMarkdown)
+    .map((block) =>
+      mapBlockText(block, carryScriptsAcrossRuns(restore)),
+    ) as ExportPartialBlock[];
 };
 
 const proseToBlocks = (
@@ -164,48 +223,35 @@ const proseToBlocks = (
     textAlignment: bodyAlignment,
     ...(isAbstract ? { textColor: 'abstract-body' } : {}),
   } as const;
+  const pushProse = (prose: string) => {
+    if (prose.trim().length === 0) return;
+    blocks.push(
+      ...parseProse(editor, prose.trim()).map((block) =>
+        block.type === 'paragraph'
+          ? { ...block, props: { ...block.props, ...paragraphProps } }
+          : block,
+      ),
+    );
+  };
   const displayMath = /\$\$([\s\S]*?)\$\$/g;
   let cursor = 0;
 
   for (const match of markdown.matchAll(displayMath)) {
-    const index = match.index ?? 0;
-    const preceding = markdown.slice(cursor, index).trim();
-    if (preceding.length > 0) {
-      blocks.push(
-        ...editor.tryParseMarkdownToBlocks(preceding).map((block) =>
-          block.type === 'paragraph'
-            ? {
-                ...block,
-                props: { ...block.props, ...paragraphProps },
-              }
-            : block,
-        ),
-      );
-    }
-    const equation = match[1].trim();
-    if (equation.length > 0) {
+    pushProse(markdown.slice(cursor, match.index));
+    const { latex, label } = splitLatexEquationTag(match[1]);
+    if (latex.length > 0) {
       blocks.push({
         type: 'paragraph',
         props: { ...paragraphProps, textColor: 'equation' },
-        content: equation,
+        content:
+          label === undefined
+            ? latex
+            : `${latex}${EQUATION_LABEL_SEPARATOR}${label}`,
       });
     }
-    cursor = index + match[0].length;
+    cursor = match.index + match[0].length;
   }
-
-  const remaining = markdown.slice(cursor).trim();
-  if (remaining.length > 0) {
-    blocks.push(
-      ...editor.tryParseMarkdownToBlocks(remaining).map((block) =>
-        block.type === 'paragraph'
-          ? {
-              ...block,
-              props: { ...block.props, ...paragraphProps },
-            }
-          : block,
-      ),
-    );
-  }
+  pushProse(markdown.slice(cursor));
   return blocks;
 };
 
@@ -220,27 +266,6 @@ const titlePageSpacerBlock = (): ExportPartialBlock => ({
   props: { textAlignment: 'center', textColor: 'title-line' },
   content: '\u00a0',
 });
-
-const numberNestedHeadings = (
-  markdown: string,
-  sectionNumber: number | null,
-  initialNestedNumber: number,
-): { markdown: string; nestedNumber: number } => {
-  if (sectionNumber === null) {
-    return { markdown, nestedNumber: initialNestedNumber };
-  }
-  let nestedNumber = initialNestedNumber;
-  return {
-    markdown: markdown.replace(
-      /^(#{3,6})\s+(?!\d+(?:\.\d+)+\.?\s)(.+)$/gm,
-      (_heading, hashes: string, title: string) => {
-        nestedNumber += 1;
-        return `${hashes} ${sectionNumber}.${nestedNumber} ${title}`;
-      },
-    ),
-    nestedNumber,
-  };
-};
 
 const affiliationParagraph = (
   content: string,
@@ -274,7 +299,7 @@ const bundleToBlocks = (
     {
       type: 'heading',
       props: { level: 1, textAlignment: 'center' },
-      content: bundle.metadata.title,
+      content: markInlineText(bundle.metadata.title),
     },
   ];
   if (isThesisTitlePage) blocks.push(titlePageSpacerBlock());
@@ -360,17 +385,12 @@ const bundleToBlocks = (
     blocks.push(pageBreakBlock());
   }
 
-  let sectionNumber = 0;
-  let currentNumberedSection: number | null = null;
-  let currentNestedNumber = 0;
+  const numberer = createHeadingNumberer(bundle.style);
   let abstractSeen = false;
   let currentSectionIsAbstract = false;
   let bodyPageStarted = !breaksAfterAbstract;
   const bodyAlignment =
     bundle.style.bodyAlignment === 'JUSTIFIED' ? 'justify' : 'left';
-  const unnumberedHeading =
-    /^(abstract|keywords|acknowledge?ments?|author contributions?|funding|competing interests?|conflicts? of interest|data availability|references|supplementary material|appendix(?:\s+[A-Z0-9]+)?(?:[.:]\s*.*)?)$/i;
-
   const figurePageLayout = bundle.style.figurePageLayout ?? 'INLINE';
   const supplementStartsOnNewPage = ['NEW_COVER_PAGE', 'NEW_PAGE'].includes(
     bundle.style.supplementStartLayout ?? '',
@@ -418,7 +438,7 @@ const bundleToBlocks = (
             blocks.push({
               type: 'heading',
               props: { level: 1, textAlignment: 'center' },
-              content: supplementTitle,
+              content: markInlineText(supplementTitle),
             });
             if (isNonEmptyString(supplementAuthors)) {
               blocks.push({
@@ -474,40 +494,19 @@ const bundleToBlocks = (
         }
         currentSectionIsAbstract = /^abstract$/i.test(node.text.trim());
         if (currentSectionIsAbstract) abstractSeen = true;
-        if (
-          bundle.style.sectionNumbering === true &&
-          node.level === 2 &&
-          !unnumberedHeading.test(node.text.trim())
-        ) {
-          sectionNumber += 1;
-          currentNumberedSection = sectionNumber;
-          currentNestedNumber = 0;
-        } else if (node.level <= 2) {
-          currentNumberedSection = null;
-          currentNestedNumber = 0;
-        }
         blocks.push({
           type: 'heading',
           props: { level: node.level },
-          content:
-            bundle.style.sectionNumbering === true &&
-            node.level === 2 &&
-            !unnumberedHeading.test(node.text.trim())
-              ? `${sectionNumber}. ${node.text}`
-              : node.text,
+          content: markInlineText(
+            numberer.heading(node.text, node.level, node.numbering),
+          ),
         });
         break;
       case 'prose':
-        const numberedProse = numberNestedHeadings(
-          node.markdown,
-          currentNumberedSection,
-          currentNestedNumber,
-        );
-        currentNestedNumber = numberedProse.nestedNumber;
         blocks.push(
           ...proseToBlocks(
             editor,
-            numberedProse.markdown,
+            numberer.headingsIn(node.markdown),
             bodyAlignment,
             currentSectionIsAbstract,
           ),

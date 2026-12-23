@@ -2,7 +2,7 @@ import {
   PDFExporter,
   pdfDefaultSchemaMappings,
 } from '@blocknote/xl-pdf-exporter';
-import { pdf, Text } from '@react-pdf/renderer';
+import { pdf, Text, View } from '@react-pdf/renderer';
 import {
   cloneElement,
   createElement,
@@ -24,15 +24,25 @@ import { type ExportFile, type ManuscriptExporter } from './manuscriptExport';
 import { isImageDataUrl } from './manuscriptImages';
 import {
   A4_HEIGHT_POINTS,
+  PAGE_MARGIN_POINTS,
   PRINTABLE_WIDTH_POINTS,
   PX_TO_POINTS,
 } from './manuscriptPageMetrics';
+import { manuscriptPdfFontStack } from './manuscriptPdfFonts';
+import {
+  createPdfLineNumbers,
+  pdfLineBaselines,
+  type PdfLayout,
+} from './manuscriptPdfLineNumbers';
 import { createManuscriptPdfTableMapping } from './manuscriptPdfTable';
 import { resolveManuscriptTableStyle } from './manuscriptTableStyleOptions';
 import {
-  hasManuscriptScripts,
-  manuscriptScriptSegments,
-} from './manuscriptScripts';
+  hasInlineMarkup,
+  latexToInlineRuns,
+  manuscriptInlineSegments,
+  raiseUnicodeExponents,
+  type InlineMathRun,
+} from './manuscriptInlineMath';
 
 // PDF export from the *same* BlockNote block model the DOCX exporter builds —
 // BlockNote's PDF exporter renders blocks to a react-pdf document, which
@@ -50,15 +60,7 @@ export const exportManuscriptToPdfBlob = async (
   );
   const { editor, blocks } = buildBlockNoteDocument(bundle);
   const { renderManuscriptPdfEquation } = await import('./manuscriptPdfMath');
-  // Times-Roman is one of PDF's built-in fonts, and built-in means WinAnsi:
-  // no ≤, no ≥, no ∑, none of the Unicode sub- and superscripts the equation
-  // linearizer emits. Those characters came out as overlapping garbage.
-  // react-pdf takes a font *stack* and substitutes per glyph, so Times sets the
-  // prose and Inter — which BlockNote embeds, and which covers all of the above
-  // — draws whatever Times cannot.
-  const fontFamily = /times/i.test(bundle.style.fontFamily ?? '')
-    ? ['Times-Roman', 'Inter']
-    : ['Inter'];
+  const fontFamily = await manuscriptPdfFontStack(bundle.style.fontFamily);
   const bodyLineSpacing = Math.max(1, bundle.style.lineSpacing ?? 1.5);
   const abstractLineSpacing = Math.max(
     1,
@@ -138,6 +140,73 @@ export const exportManuscriptToPdfBlob = async (
     isValidElement(runs[0])
       ? [indentFirstRun(runs[0]), ...runs.slice(1)]
       : runs;
+  // Raised, lowered and mathematical text, from the marks the block builder
+  // leaves in a string. react-pdf cannot place a drawing inside a line of
+  // text, so inline maths is set as slanted, raised and lowered runs.
+  const markedRuns = (text: string, baseFontSize: number): ReactNode[] =>
+    manuscriptInlineSegments(raiseUnicodeExponents(text))
+      .flatMap((segment): Partial<InlineMathRun>[] =>
+        segment.kind === 'math' ? latexToInlineRuns(segment.latex) : [segment],
+      )
+      .map((run, index) =>
+        createElement(
+          Text,
+          {
+            key: `run-${index}`,
+            style: {
+              ...(run.italic === true ? { fontStyle: 'italic' as const } : {}),
+              ...(run.bold === true ? { fontWeight: 700 } : {}),
+              ...(run.position === 'BASELINE'
+                ? {}
+                : {
+                    fontSize: baseFontSize * 0.7,
+                    verticalAlign:
+                      run.position === 'SUPERSCRIPT' ? 'super' : 'sub',
+                  }),
+            },
+          },
+          run.text,
+        ),
+      );
+  const bodyFontSize = bundle.style.bodyFontSize ?? 12;
+  const figureCaptionStyle = {
+    fontSize: Math.max(
+      8,
+      bundle.style.figureCaptionFontSize ?? bodyFontSize - 2,
+    ),
+    lineHeight: Math.max(1.2, bundle.style.figureCaptionLineSpacing ?? 1),
+  };
+  // BlockNote's image mapping prints the caption as one plain string, marks
+  // and all, so the caption is set here.
+  const imageMapping: (typeof pdfDefaultSchemaMappings.blockMapping)['image'] =
+    async (block, exporter, ...rest) => {
+      const { caption } = block.props;
+      const image = await pdfDefaultSchemaMappings.blockMapping.image(
+        { ...block, props: { ...block.props, caption: '' } },
+        exporter,
+        ...rest,
+      );
+      if (caption.length === 0) return image;
+      return createElement(
+        View,
+        { key: `figure${block.id}`, wrap: false },
+        image,
+        createElement(
+          Text,
+          {
+            style: {
+              ...figureCaptionStyle,
+              marginBottom: bundle.style.figureCaptionSpacingAfter ?? 6,
+              marginTop: bundle.style.figureCaptionGap ?? 3,
+              width: block.props.previewWidth
+                ? block.props.previewWidth * PX_TO_POINTS
+                : undefined,
+            },
+          },
+          ...markedRuns(caption, figureCaptionStyle.fontSize),
+        ),
+      ) as unknown as PdfTextElement;
+    };
   const paragraphMapping: (typeof pdfDefaultSchemaMappings.blockMapping)['paragraph'] =
     (block, exporter) => {
       const indent =
@@ -147,25 +216,33 @@ export const exportManuscriptToPdfBlob = async (
         const { equation, label } = equationChildren(block);
         return renderManuscriptPdfEquation(
           equation,
-          bundle.style.bodyFontSize ?? 12,
+          bodyFontSize,
           label,
         ) as PdfTextElement;
       }
-      const runs = exporter.transformInlineContent(block.content);
+      const isFigureCaption = block.props.textColor === 'figure-caption';
+      const isTableCaption = block.props.textColor === 'table-caption';
+      const runs = isFigureCaption
+        ? markedRuns(plainText(block.content), figureCaptionStyle.fontSize)
+        : exporter.transformInlineContent(block.content);
       const children = indent ? withFirstLineIndent(runs) : runs;
       // The exporter declares ReactElement<Text> instead of TextProps. The
       // runtime component is correct; bridge the upstream generic mismatch.
       return createElement(Text, {
         key: `paragraph${block.id}`,
         style: {
-          lineHeight:
-            block.props.textColor === 'abstract-body'
-              ? abstractLineSpacing
-              : // A cover page is laid out by counting lines, so a title-page
-                // line is one line — not one line times the body's spacing.
-                block.props.textColor === 'title-line'
-                ? 1
-                : bodyLineSpacing,
+          ...(isFigureCaption ? figureCaptionStyle : {}),
+          lineHeight: isFigureCaption
+            ? figureCaptionStyle.lineHeight
+            : isTableCaption
+              ? Math.max(1.2, bundle.style.tableLineSpacing ?? 1)
+              : block.props.textColor === 'abstract-body'
+                ? abstractLineSpacing
+                : // A cover page is laid out by counting lines, so a title-page
+                  // line is one line — not one line times the body's spacing.
+                  block.props.textColor === 'title-line'
+                  ? 1
+                  : bodyLineSpacing,
           ...(indent ? { textIndent: firstLineIndent } : {}),
           textAlign:
             block.props.textAlignment === 'justify'
@@ -193,27 +270,6 @@ export const exportManuscriptToPdfBlob = async (
         },
         children: exporter.transformInlineContent(block.content),
       }) as unknown as PdfTextElement;
-  // Sub- and superscript runs, from the importer's sentinels or the equation
-  // linearizer's. react-pdf can shift a run; Unicode cannot supply a subscript
-  // "d" or "f", which is what left `C_d` reading as literal LaTeX.
-  const scriptRuns = (text: string, baseFontSize: number): ReactNode[] =>
-    manuscriptScriptSegments(text).map((segment, index) =>
-      createElement(
-        Text,
-        {
-          key: `script-${index}`,
-          style:
-            segment.position === 'BASELINE'
-              ? {}
-              : {
-                  fontSize: Math.round(baseFontSize * 0.75),
-                  verticalAlign:
-                    segment.position === 'SUPERSCRIPT' ? 'super' : 'sub',
-                },
-        },
-        segment.text,
-      ),
-    );
   // BlockNote's DOCX mapper reads a column width as CSS pixels and converts it
   // (×0.75 to points, ×20 to twips); its PDF mapper hands the same number to
   // react-pdf as points, so a full-width table came out a third too wide and
@@ -231,18 +287,16 @@ export const exportManuscriptToPdfBlob = async (
   const tableMapping = createManuscriptPdfTableMapping({
     tableStyle: resolveManuscriptTableStyle(bundle.style.tableStyle),
     fontFamily,
-    tableFontSize: Math.max(
-      8,
-      bundle.style.tableFontSize ?? (bundle.style.bodyFontSize ?? 12) - 2,
-    ),
+    tableFontSize: Math.max(8, bundle.style.tableFontSize ?? bodyFontSize - 2),
     tableLineSpacing: Math.max(1, bundle.style.tableLineSpacing ?? 1),
     columnWidths: tableColumnWidths,
-    renderText: scriptRuns,
+    renderText: markedRuns,
   }) as (typeof pdfDefaultSchemaMappings.blockMapping)['table'];
   const exporter = new PDFExporter(editor.schema, {
     ...pdfDefaultSchemaMappings,
     blockMapping: {
       ...pdfDefaultSchemaMappings.blockMapping,
+      image: imageMapping,
       paragraph: paragraphMapping,
       heading: headingMapping,
       table: tableMapping,
@@ -262,23 +316,19 @@ export const exportManuscriptToPdfBlob = async (
   // react-pdf shift the pieces.
   const transformStyledText = exporter.transformStyledText.bind(exporter);
   exporter.transformStyledText = (styledText) => {
-    if (!hasManuscriptScripts(styledText.text)) {
+    if (!hasInlineMarkup(raiseUnicodeExponents(styledText.text))) {
       return transformStyledText(styledText);
     }
     const base = transformStyledText({ ...styledText, text: '' });
-    return cloneElement(
-      base,
-      {},
-      ...scriptRuns(styledText.text, bundle.style.bodyFontSize ?? 12),
-    );
+    return cloneElement(base, {}, ...markedRuns(styledText.text, bodyFontSize));
   };
   exporter.styles.page = {
     ...exporter.styles.page,
-    paddingTop: 72,
-    paddingBottom: 72,
-    paddingHorizontal: 72,
+    paddingTop: PAGE_MARGIN_POINTS,
+    paddingBottom: PAGE_MARGIN_POINTS,
+    paddingHorizontal: PAGE_MARGIN_POINTS,
     fontFamily,
-    fontSize: bundle.style.bodyFontSize ?? 12,
+    fontSize: bodyFontSize,
     lineHeight: bodyLineSpacing,
     // BlockNote types this as a single family name; react-pdf has always taken
     // a stack, and the stack is what makes glyph substitution possible.
@@ -292,36 +342,54 @@ export const exportManuscriptToPdfBlob = async (
   // to be the fixed, absolutely positioned node itself, and anchored from the
   // top: `bottom` is resolved from the height that resolution just cleared.
   const document = await exporter.toReactPDFDocument(blocks, {});
-  if (bundle.style.pageNumbering !== true) return pdf(document).toBlob();
-
-  const footerFontSize = 10;
-  const pageNumber = createElement(Text, {
-    fixed: true,
-    render: ({ pageNumber: value }: { pageNumber: number }) => String(value),
-    style: {
-      fontFamily,
-      fontSize: footerFontSize,
-      left: 72,
-      lineHeight: 1.2,
-      position: 'absolute',
-      right: 72,
-      textAlign: 'center',
-      top: A4_HEIGHT_POINTS - 36 - Math.ceil(footerFontSize * 1.2),
-    },
-  });
   const page = document.props.children as ReactElement<{ children?: unknown }>;
-  const pageChildren = page.props.children;
-  return pdf(
+  const pageChildren = [page.props.children].flat() as ReactNode[];
+  const withPageFurniture = (furniture: ReactNode[], props = {}) =>
     cloneElement(
       document,
-      {},
-      cloneElement(
-        page,
-        {},
-        ...(Array.isArray(pageChildren) ? pageChildren : [pageChildren]),
-        pageNumber,
-      ),
-    ),
+      props,
+      cloneElement(page, {}, ...pageChildren, ...furniture),
+    );
+
+  const footerFontSize = 10;
+  const furniture: ReactNode[] =
+    bundle.style.pageNumbering === true
+      ? [
+          createElement(Text, {
+            key: 'page-number',
+            fixed: true,
+            render: ({ pageNumber }: { pageNumber: number }) =>
+              String(pageNumber),
+            style: {
+              fontFamily,
+              fontSize: footerFontSize,
+              left: PAGE_MARGIN_POINTS,
+              lineHeight: 1.2,
+              position: 'absolute',
+              right: PAGE_MARGIN_POINTS,
+              textAlign: 'center',
+              top: A4_HEIGHT_POINTS - 36 - Math.ceil(footerFontSize * 1.2),
+            },
+          }),
+        ]
+      : [];
+  if (bundle.style.lineNumbering !== true) {
+    return pdf(withPageFurniture(furniture)).toBlob();
+  }
+
+  let layout: PdfLayout = {};
+  await pdf(
+    withPageFurniture(furniture, {
+      onRender: (result: { _INTERNAL__LAYOUT__DATA_?: PdfLayout }) => {
+        layout = result._INTERNAL__LAYOUT__DATA_ ?? {};
+      },
+    }),
+  ).toBlob();
+  return pdf(
+    withPageFurniture([
+      ...furniture,
+      createPdfLineNumbers(pdfLineBaselines(layout), fontFamily),
+    ]),
   ).toBlob();
 };
 

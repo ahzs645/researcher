@@ -22,6 +22,11 @@ import {
   splitAssetPlacementMarkers,
   stripAssetPlacementMarkers,
 } from './manuscriptAssetPlacement';
+import {
+  nestSectionHeadings,
+  sectionNumberingFor,
+  type HeadingNumbering,
+} from './manuscriptHeadingNumbers';
 import { figureHasImage, figureToMarkdown } from './manuscriptImages';
 import {
   buildAssetLookup,
@@ -195,7 +200,13 @@ export type ManuscriptBundleOptions = {
 
 // One unit of the neutral document model.
 export type ManuscriptDocNode =
-  | { kind: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
+  | {
+      kind: 'heading';
+      level: 1 | 2 | 3 | 4 | 5 | 6;
+      text: string;
+      // How the section counts when the journal numbers its sections.
+      numbering?: HeadingNumbering;
+    }
   | { kind: 'prose'; markdown: string }
   | { kind: 'figure'; figure: NumberedFigure }
   | { kind: 'table'; figure: NumberedFigure }
@@ -246,7 +257,6 @@ export const buildManuscriptBundle = (
   const sections = manuscriptSectionsForExport(input);
 
   const numbered = numberAssets(input.figures, style, sections);
-  const assetLookup = buildAssetLookup(numbered);
   // Cross-refs inside captions and table grids resolve like in-text ones, and
   // their citation keys count toward the bibliography — otherwise a citation
   // that lives only in a caption never reaches the reference list.
@@ -269,6 +279,9 @@ export const buildManuscriptBundle = (
     }
     return resolvedFigure;
   });
+  // From the resolved copies: a figure placed by a marker otherwise printed
+  // the `[#fig-1]` in its caption as typed.
+  const assetLookup = buildAssetLookup(numberedResolvedText);
   const figuresBySection = new Map<string, NumberedFigure[]>();
   const unanchoredMain: NumberedFigure[] = [];
   const supplementFigures: NumberedFigure[] = [];
@@ -382,14 +395,18 @@ export const buildManuscriptBundle = (
     const isSupplement = section.placement === 'SUPPLEMENT';
     const target = isSupplement ? supplementBlocks : mainBlocks;
     const nodeTarget = isSupplement ? supplementNodes : mainNodes;
+    const headingLevel = sectionHeadingLevel(section, part.heading);
     target.push(`## ${part.heading}`);
     nodeTarget.push({
       kind: 'heading',
-      level: sectionHeadingLevel(section, part.heading),
+      level: headingLevel,
       text: part.heading,
+      numbering: sectionNumberingFor(section, part.heading),
     });
 
-    for (const segment of splitAssetPlacementMarkers(withCitations)) {
+    for (const segment of splitAssetPlacementMarkers(
+      nestSectionHeadings(withCitations, headingLevel),
+    )) {
       if (segment.kind === 'prose') {
         target.push(segment.markdown);
         nodeTarget.push({ kind: 'prose', markdown: segment.markdown });
@@ -465,7 +482,12 @@ export const buildManuscriptBundle = (
       ),
     ].join('\n');
     mainBlocks.push(bibBlock);
-    mainNodes.push({ kind: 'heading', level: 2, text: 'References' });
+    mainNodes.push({
+      kind: 'heading',
+      level: 2,
+      text: 'References',
+      numbering: 'NONE',
+    });
     mainNodes.push({ kind: 'bibliography', entries: bibliography });
   }
 

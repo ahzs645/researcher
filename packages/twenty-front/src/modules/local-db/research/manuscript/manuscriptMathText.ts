@@ -106,75 +106,6 @@ const SUPERSCRIPT_CHARS: Record<string, string> = {
   W: 'ᵂ',
 };
 
-// Commands beyond the shared glyph table that show up in display math.
-const EXTRA_COMMANDS: Record<string, string> = {
-  sum: '∑',
-  prod: '∏',
-  nabla: '∇',
-  forall: '∀',
-  exists: '∃',
-  subset: '⊂',
-  superset: '⊃',
-  subseteq: '⊆',
-  supseteq: '⊇',
-  notin: '∉',
-  emptyset: '∅',
-  land: '∧',
-  lor: '∨',
-  neg: '¬',
-  circ: '∘',
-  bullet: '∙',
-  otimes: '⊗',
-  oplus: '⊕',
-  perp: '⊥',
-  parallel: '∥',
-  langle: '⟨',
-  rangle: '⟩',
-  lceil: '⌈',
-  rceil: '⌉',
-  lfloor: '⌊',
-  rfloor: '⌋',
-  deg: '°',
-  micro: 'µ',
-  Omega: 'Ω',
-  omega: 'ω',
-  Phi: 'Φ',
-  phi: 'φ',
-  varphi: 'φ',
-  Psi: 'Ψ',
-  psi: 'ψ',
-  Chi: 'χ',
-  chi: 'χ',
-  Gamma: 'Γ',
-  Lambda: 'Λ',
-  Theta: 'Θ',
-  Pi: 'Π',
-  Xi: 'Ξ',
-  xi: 'ξ',
-  zeta: 'ζ',
-  eta: 'η',
-  iota: 'ι',
-  kappa: 'κ',
-  nu: 'ν',
-  tau: 'τ',
-  upsilon: 'υ',
-  epsilon: 'ϵ',
-  varepsilon: 'ε',
-  rightarrow: '→',
-  leftarrow: '←',
-  Rightarrow: '⇒',
-  Leftarrow: '⇐',
-  leftrightarrow: '↔',
-  mapsto: '↦',
-  gg: '≫',
-  ll: '≪',
-  sim: '∼',
-  simeq: '≃',
-  cong: '≅',
-  lt: '<',
-  gt: '>',
-};
-
 const ACCENT_COMBINING: Record<string, string> = {
   bar: '̄',
   overline: '̅',
@@ -312,7 +243,7 @@ const convertCommand = (name: string, input: string): [string, string] => {
   if (name === ',' || name === ';' || name === ':' || name === ' ')
     return [' ', rest];
   if (name === 'nbsp') return [' ', rest];
-  const glyph = COMMAND_TEXT[name] ?? EXTRA_COMMANDS[name];
+  const glyph = COMMAND_TEXT[name];
   if (glyph !== undefined) return [glyph, rest];
   // Unknown command: keep the name readable rather than the raw backslash form.
   return [name, rest];

@@ -400,4 +400,35 @@ describe('cross-reference consistency with the editor tokenizer', () => {
     // …and the caption's citation renders as a number, not a raw token.
     expect(captioned.mainMarkdown).toContain('Adapted from [1];');
   });
+
+  it('resolves the refs in the caption of a figure placed by a marker', () => {
+    const figure = (id: string, caption: string) => ({
+      id,
+      refKey: id,
+      name: id,
+      caption,
+      assetKind: 'FIGURE',
+      placement: 'MAIN',
+      imageUrl: 'data:image/png;base64,AAAA',
+    });
+    const placed = buildManuscriptBundle({
+      manuscript: { id: 'm', name: 'Placed figures' },
+      style: {},
+      sections: [
+        {
+          id: 's',
+          name: 'Results',
+          content: '[[asset:first]]\n\n[[asset:second]]',
+        },
+      ],
+      figures: [
+        figure('first', 'The cut.'),
+        figure('second', 'The cut, as in [#first].'),
+      ],
+      references: [],
+    });
+
+    expect(placed.mainMarkdown).toContain('The cut, as in Figure 1.');
+    expect(placed.mainMarkdown).not.toContain('[#first]');
+  });
 });

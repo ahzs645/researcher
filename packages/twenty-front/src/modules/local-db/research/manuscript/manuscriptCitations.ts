@@ -8,6 +8,7 @@ import {
   type CitationClusterInput,
   type CitationClusterItem,
 } from './manuscriptCitationTokens';
+import { markScriptTags } from './manuscriptInlineMath';
 import { type CitationMode, type ReferenceLike } from './manuscriptTypes';
 import { decodeXmlEntities } from './manuscriptXmlEntities';
 
@@ -300,7 +301,7 @@ export const bibliographyHtmlToInlineRuns = (
 ): BibliographyInlineRun[] => {
   const runs: BibliographyInlineRun[] = [];
   const pattern = /<(i|em|b|strong)\b[^>]*>([\s\S]*?)<\/\1>|<[^>]*>|([^<]+)/gi;
-  for (const match of html.matchAll(pattern)) {
+  for (const match of markScriptTags(html).matchAll(pattern)) {
     const [, tag, inner, plain] = match;
     if (tag === undefined && plain === undefined) {
       // A block tag citeproc uses for layout — `csl-left-margin` holding "1."

@@ -2,6 +2,7 @@
 import { G, Path, Rect, Svg, Text, View } from '@react-pdf/renderer';
 import { createElement, type ReactNode } from 'react';
 
+import { LINE_NUMBERS_SINGLE } from './manuscriptPdfLineNumbers';
 import { manuscriptMathSvg } from './manuscriptMathSvg';
 import { PRINTABLE_WIDTH_POINTS } from './manuscriptPageMetrics';
 
@@ -53,11 +54,12 @@ export const renderManuscriptPdfEquation = (
     });
   const scale = Math.min(
     1,
-    (PRINTABLE_WIDTH_POINTS - (label ? 48 : 0)) / math.width,
+    (PRINTABLE_WIDTH_POINTS - (label ? 96 : 0)) / math.width,
   );
   return createElement(
     View,
     {
+      ...LINE_NUMBERS_SINGLE,
       wrap: false,
       style: {
         flexDirection: 'row',
@@ -66,6 +68,7 @@ export const renderManuscriptPdfEquation = (
         marginVertical: 8,
       },
     },
+    createElement(View, { style: { flex: 1 } }),
     createElement(
       Svg,
       {
@@ -76,8 +79,11 @@ export const renderManuscriptPdfEquation = (
       },
       ...shapes(element),
     ),
-    ...(label
-      ? [createElement(Text, { style: { marginLeft: 12, fontSize } }, label)]
-      : []),
+    // The number stands at the right margin, as it does in Word.
+    createElement(
+      View,
+      { style: { flex: 1, alignItems: 'flex-end' } },
+      label ? createElement(Text, { style: { fontSize } }, label) : null,
+    ),
   );
 };

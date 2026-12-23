@@ -12,12 +12,13 @@ import {
   HeadingLevel,
   LineNumberRestartFormat,
   LineRuleType,
-  Math as DocxMath,
   PageNumber,
   Paragraph,
   Tab,
   TabStopType,
   TextRun,
+  type IRunOptions,
+  type ParagraphChild,
 } from 'docx';
 
 import { slugifyTitle, type ManuscriptBundle } from './manuscriptAssembly';
@@ -31,7 +32,7 @@ import { prepareManuscriptDiagramImages } from './manuscriptDiagram';
 import { fitManuscriptFigureImages } from './manuscriptFigureFit';
 import { isManuscriptDocxStylesXml } from './manuscriptDocxTemplate';
 import { manuscriptAuthorLineSegments } from './manuscriptContributors';
-import { latexToMathComponents } from './manuscriptDocxMath';
+import { latexToDocxMath } from './manuscriptDocxMath';
 import {
   createManuscriptTableMapping,
   type ManuscriptTableStyle,
@@ -39,10 +40,11 @@ import {
 import { type ExportFile, type ManuscriptExporter } from './manuscriptExport';
 import { isImageDataUrl } from './manuscriptImages';
 import {
-  hasManuscriptScripts,
-  manuscriptScriptSegments,
-  stripManuscriptScriptMarkers,
-} from './manuscriptScripts';
+  hasInlineMarkup,
+  inlineMarkupToPlainText,
+  manuscriptInlineSegments,
+  markInlineText,
+} from './manuscriptInlineMath';
 
 // DOCX export via BlockNote's official docx exporter. Shares the block builder
 // with the PDF exporter, so figures (embedded images) and tables (real Word
@@ -122,25 +124,70 @@ const isLinkInlineContent = (
   Array.isArray(value.content) &&
   value.content.every(isTextInlineContent);
 
-const manuscriptTextRuns = (
+// A marked string as Word runs: maths becomes a real equation, raised and
+// lowered text keeps its position, and the rest takes `options`.
+const markedTextRuns = (
   text: string,
-  styles: InlineTextStyles,
-  forceItalics: boolean,
-  hyperlink = false,
-): TextRun[] =>
-  manuscriptScriptSegments(text).map(
-    (segment) =>
-      new TextRun({
-        text: segment.text,
-        bold: styles.bold === true,
-        italics: forceItalics || styles.italic === true,
-        underline: styles.underline === true ? {} : undefined,
-        strike: styles.strike === true,
-        style: hyperlink ? 'Hyperlink' : undefined,
-        superScript: segment.position === 'SUPERSCRIPT',
-        subScript: segment.position === 'SUBSCRIPT',
-      }),
+  options: IRunOptions = {},
+): (TextRun | ReturnType<typeof latexToDocxMath>)[] =>
+  manuscriptInlineSegments(text).map((segment) =>
+    segment.kind === 'math'
+      ? latexToDocxMath(segment.latex)
+      : new TextRun({
+          ...options,
+          text: segment.text,
+          superScript: segment.position === 'SUPERSCRIPT',
+          subScript: segment.position === 'SUBSCRIPT',
+        }),
   );
+
+type ManuscriptDocxExporter = Pick<
+  DOCXExporter<any, any, any>,
+  'mapStyles' | 'transformStyledText'
+>;
+
+// Every block mapping, BlockNote's own list items and quotes included, turns
+// its text into runs through this.
+const manuscriptInlineChildren = (
+  exporter: ManuscriptDocxExporter,
+  content: unknown,
+  options: IRunOptions = {},
+): ParagraphChild[] => {
+  if (!Array.isArray(content)) return [];
+  const textRuns = (inline: ManuscriptTextInlineContent, isLink: boolean) =>
+    hasInlineMarkup(inline.text) || Object.keys(options).length > 0
+      ? markedTextRuns(inline.text, {
+          ...Object.assign({}, ...exporter.mapStyles(inline.styles)),
+          ...options,
+          ...(isLink ? { style: 'Hyperlink' } : {}),
+        })
+      : [exporter.transformStyledText(inline as never, isLink)];
+  return content.flatMap((inline: unknown): ParagraphChild[] =>
+    isLinkInlineContent(inline)
+      ? [
+          new ExternalHyperlink({
+            link: inline.href,
+            children: inline.content.flatMap((linked) =>
+              textRuns(linked, true),
+            ),
+          }),
+        ]
+      : isTextInlineContent(inline)
+        ? textRuns(inline, false)
+        : [],
+  );
+};
+
+// A4 less its one-inch margins, in twentieths of a point.
+const TEXT_WIDTH = 9026;
+
+const HEADING_LEVELS = [
+  HeadingLevel.HEADING_1,
+  HeadingLevel.HEADING_2,
+  HeadingLevel.HEADING_3,
+  HeadingLevel.HEADING_4,
+  HeadingLevel.HEADING_5,
+] as const;
 
 const createManuscriptDocxMappings = ({
   bodyLineSpacing,
@@ -177,7 +224,7 @@ const createManuscriptDocxMappings = ({
             await manuscriptDocxImageRun(
               source,
               block.props.previewWidth,
-              stripManuscriptScriptMarkers(caption ?? ''),
+              inlineMarkupToPlainText(caption ?? ''),
               svgByImageUrl.get(block.props.url),
             ),
           ],
@@ -201,58 +248,36 @@ const createManuscriptDocxMappings = ({
             line: Math.round(240 * figureCaptionLineSpacing),
             lineRule: LineRuleType.AUTO,
           },
-          children: manuscriptScriptSegments(caption).map(
-            (segment) =>
-              new TextRun({
-                text: segment.text,
-                font: fontFamily,
-                size: figureCaptionFontSize * 2,
-                italics: true,
-                superScript: segment.position === 'SUPERSCRIPT',
-                subScript: segment.position === 'SUBSCRIPT',
-              }),
-          ),
+          children: markedTextRuns(caption, {
+            font: fontFamily,
+            size: figureCaptionFontSize * 2,
+            italics: true,
+          }),
         }),
       ];
     },
     heading: (block, exporter) => {
-      const text = block.content
-        .map((content) =>
-          'text' in content && typeof content.text === 'string'
-            ? content.text
-            : '',
-        )
-        .join('');
-      const heading =
-        block.props.level === 1
-          ? HeadingLevel.HEADING_1
-          : block.props.level === 2
-            ? HeadingLevel.HEADING_2
-            : block.props.level === 3
-              ? HeadingLevel.HEADING_3
-              : block.props.level === 4
-                ? HeadingLevel.HEADING_4
-                : block.props.level === 5
-                  ? HeadingLevel.HEADING_5
-                  : HeadingLevel.HEADING_6;
+      // The paper's title is Word's Title, so its sections are Heading 1 and
+      // their subsections Heading 2: the outline a journal's own template and
+      // Word's navigation pane expect.
+      const isTitle =
+        block.props.level === 1 && block.props.textAlignment === 'center';
       return new Paragraph({
-        heading,
+        heading: isTitle
+          ? HeadingLevel.TITLE
+          : HEADING_LEVELS[
+              Math.min(
+                HEADING_LEVELS.length,
+                Math.max(1, block.props.level - 1),
+              ) - 1
+            ],
         alignment:
           block.props.textAlignment === 'center'
             ? AlignmentType.CENTER
             : block.props.textAlignment === 'right'
               ? AlignmentType.RIGHT
               : AlignmentType.LEFT,
-        children: hasManuscriptScripts(text)
-          ? manuscriptScriptSegments(text).map(
-              (segment) =>
-                new TextRun({
-                  text: segment.text,
-                  superScript: segment.position === 'SUPERSCRIPT',
-                  subScript: segment.position === 'SUBSCRIPT',
-                }),
-            )
-          : exporter.transformInlineContent(block.content),
+        children: manuscriptInlineChildren(exporter, block.content),
       });
     },
     paragraph: (block, exporter) => {
@@ -267,8 +292,8 @@ const createManuscriptDocxMappings = ({
           ...(hasLabel
             ? {
                 tabStops: [
-                  { type: TabStopType.CENTER, position: 4680 },
-                  { type: TabStopType.RIGHT, position: 9360 },
+                  { type: TabStopType.CENTER, position: TEXT_WIDTH / 2 },
+                  { type: TabStopType.RIGHT, position: TEXT_WIDTH },
                 ],
               }
             : {}),
@@ -281,10 +306,11 @@ const createManuscriptDocxMappings = ({
           children: hasLabel
             ? [
                 new TextRun({ children: [new Tab()] }),
-                new DocxMath({ children: latexToMathComponents(latex) }),
-                new TextRun({ children: [new Tab()], text: label.trim() }),
+                latexToDocxMath(latex),
+                // `text` beside `children` is ignored, which lost the number.
+                new TextRun({ children: [new Tab(), label.trim()] }),
               ]
-            : [new DocxMath({ children: latexToMathComponents(latex) })],
+            : [latexToDocxMath(latex)],
         });
       }
       if (block.props.textColor === 'author-line') {
@@ -326,48 +352,19 @@ const createManuscriptDocxMappings = ({
                 block.props.textColor === 'title-line'
                 ? 1
                 : bodyLineSpacing;
-      const children = isFigureCaption
-        ? manuscriptScriptSegments(equation).map(
-            (segment) =>
-              new TextRun({
-                text: segment.text,
-                font: fontFamily,
-                size: figureCaptionFontSize * 2,
-                italics: true,
-                superScript: segment.position === 'SUPERSCRIPT',
-                subScript: segment.position === 'SUBSCRIPT',
-              }),
-          )
-        : hasManuscriptScripts(equation)
-          ? block.content.flatMap((content) => {
-              const text = inlineContentText(content);
-              if (!hasManuscriptScripts(text)) {
-                return exporter.transformInlineContent([content]);
-              }
-              if (isLinkInlineContent(content)) {
-                return [
-                  new ExternalHyperlink({
-                    link: content.href,
-                    children: content.content.flatMap((linkedContent) =>
-                      manuscriptTextRuns(
-                        linkedContent.text,
-                        linkedContent.styles,
-                        isAffiliation,
-                        true,
-                      ),
-                    ),
-                  }),
-                ];
-              }
-              return isTextInlineContent(content)
-                ? manuscriptTextRuns(
-                    content.text,
-                    content.styles,
-                    isAffiliation,
-                  )
-                : exporter.transformInlineContent([content]);
-            })
-          : exporter.transformInlineContent(block.content);
+      const children = manuscriptInlineChildren(
+        exporter,
+        block.content,
+        isFigureCaption
+          ? {
+              font: fontFamily,
+              size: figureCaptionFontSize * 2,
+              italics: true,
+            }
+          : isAffiliation
+            ? { italics: true }
+            : {},
+      );
       // Body copy only: an indented caption, abstract or affiliation line reads
       // as a mistake, and the equation and author-line paragraphs returned
       // above never reach here.
@@ -403,6 +400,7 @@ const createManuscriptDocxMappings = ({
       fontFamily,
       tableFontSize,
       tableLineSpacing,
+      manuscriptInlineChildren,
     ),
   },
 });
@@ -433,6 +431,24 @@ export const exportManuscriptToDocxBlob = async (
     /^[\dA-F]{6}$/i.test(requestedHeadingColor)
       ? requestedHeadingColor.toUpperCase()
       : '000000';
+  const headingStyle = (
+    size: number,
+    spacing: { before: number; after: number },
+    italics = false,
+  ) => ({
+    run: {
+      font: fontFamily,
+      size: size * 2,
+      bold: true,
+      italics,
+      color: headingColor,
+    },
+    paragraph: {
+      alignment: AlignmentType.LEFT,
+      keepNext: true,
+      spacing: { ...spacing, line: 280 },
+    },
+  });
   const lineSpacing = Math.max(1, bundle.style.lineSpacing ?? 1.5);
   const abstractLineSpacing = Math.max(
     1,
@@ -500,6 +516,10 @@ export const exportManuscriptToDocxBlob = async (
       ),
     }),
   );
+  // BlockNote's own list and quote mappings call this too, so maths in a list
+  // item is an equation as well.
+  exporter.transformInlineContent = (content) =>
+    manuscriptInlineChildren(exporter, content);
   const resolveExternalFile = exporter.options.resolveFileUrl;
   exporter.options.resolveFileUrl = async (url) =>
     isImageDataUrl(url)
@@ -519,7 +539,7 @@ export const exportManuscriptToDocxBlob = async (
   return exporter.toBlob(blocks, {
     documentOptions: {
       creator: bundle.metadata.authors,
-      title: bundle.metadata.title,
+      title: inlineMarkupToPlainText(markInlineText(bundle.metadata.title)),
       subject: bundle.metadata.journal,
       // Replace BlockNote's Inter-based template instead of appending duplicate
       // Heading/Normal definitions. The journal profile is the style authority
@@ -543,7 +563,7 @@ export const exportManuscriptToDocxBlob = async (
                   },
                 },
               },
-              heading1: {
+              title: {
                 run: {
                   font: fontFamily,
                   size: titleFontSize * 2,
@@ -556,32 +576,24 @@ export const exportManuscriptToDocxBlob = async (
                   spacing: { before: 240, after: 240, line: 280 },
                 },
               },
-              heading2: {
-                run: {
-                  font: fontFamily,
-                  size: headingFontSize * 2,
-                  bold: true,
-                  color: headingColor,
-                },
-                paragraph: {
-                  alignment: AlignmentType.LEFT,
-                  keepNext: true,
-                  spacing: { before: 240, after: 120, line: 280 },
-                },
-              },
-              heading3: {
-                run: {
-                  font: fontFamily,
-                  size: subheadingFontSize * 2,
-                  bold: true,
-                  color: headingColor,
-                },
-                paragraph: {
-                  alignment: AlignmentType.LEFT,
-                  keepNext: true,
-                  spacing: { before: 160, after: 80, line: 280 },
-                },
-              },
+              heading1: headingStyle(headingFontSize, {
+                before: 240,
+                after: 120,
+              }),
+              heading2: headingStyle(subheadingFontSize, {
+                before: 160,
+                after: 80,
+              }),
+              heading3: headingStyle(
+                subheadingFontSize,
+                { before: 120, after: 60 },
+                true,
+              ),
+              heading4: headingStyle(
+                subheadingFontSize,
+                { before: 120, after: 60 },
+                true,
+              ),
             },
           },
     },

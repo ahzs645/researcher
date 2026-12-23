@@ -10,16 +10,12 @@ import {
   TableCell,
   TableLayoutType,
   TableRow,
-  TextRun,
   VerticalAlign,
   WidthType,
+  type IRunOptions,
   type ITableBordersOptions,
+  type ParagraphChild,
 } from 'docx';
-
-import {
-  hasManuscriptScripts,
-  manuscriptScriptSegments,
-} from './manuscriptScripts';
 
 export type ManuscriptTableStyle =
   | 'ACADEMIC'
@@ -83,6 +79,13 @@ export const createManuscriptTableMapping =
     fontFamily: string,
     tableFontSize: number,
     tableLineSpacing: number,
+    renderInline: (
+      exporter: Parameters<
+        typeof docxDefaultSchemaMappings.blockMapping.table
+      >[1],
+      content: unknown,
+      options: IRunOptions,
+    ) => ParagraphChild[],
   ): typeof docxDefaultSchemaMappings.blockMapping.table =>
   (block, exporter) => {
     const data = block.content;
@@ -129,13 +132,6 @@ export const createManuscriptTableMapping =
             const width = columnWidths
               .slice(columnIndex, columnIndex + columnSpan)
               .reduce((sum, value) => sum + value, 0);
-            const cellText = mappedCell.content
-              .map((content) =>
-                'text' in content && typeof content.text === 'string'
-                  ? content.text
-                  : '',
-              )
-              .join('');
             return new TableCell({
               width: { size: width, type: WidthType.DXA },
               columnSpan,
@@ -163,22 +159,11 @@ export const createManuscriptTableMapping =
                     line: Math.round(240 * tableLineSpacing),
                     lineRule: LineRuleType.AUTO,
                   },
-                  run: {
+                  children: renderInline(exporter, mappedCell.content, {
                     font: fontFamily,
                     size: tableFontSize * 2,
-                    bold: isHeader,
-                  },
-                  children: hasManuscriptScripts(cellText)
-                    ? manuscriptScriptSegments(cellText).map(
-                        (segment) =>
-                          new TextRun({
-                            text: segment.text,
-                            bold: isHeader,
-                            superScript: segment.position === 'SUPERSCRIPT',
-                            subScript: segment.position === 'SUBSCRIPT',
-                          }),
-                      )
-                    : exporter.transformInlineContent(mappedCell.content),
+                    ...(isHeader ? { bold: true } : {}),
+                  }),
                 }),
               ],
             });

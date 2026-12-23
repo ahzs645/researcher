@@ -8,7 +8,7 @@
 
 import { countWords } from './manuscriptAssembly';
 import { assetPlacementMarker } from './manuscriptAssetPlacement';
-import { COMMAND_TEXT } from './manuscriptMathGlyphs';
+import { COMMAND_BY_GLYPH } from './manuscriptMathGlyphs';
 import {
   escapeManuscriptTableCellSpanMarker,
   TABLE_SPAN_LEFT_MARKER,
@@ -557,16 +557,6 @@ const LATEX_ESCAPES: Record<string, string> = {
   '~': '\\sim ',
 };
 
-// Word stores operators as literal glyphs. Inverting the export map keeps the
-// round-trip stable: `×` imports as `\times` and exports back to `×`.
-const LATEX_COMMAND_BY_GLYPH: Record<string, string> = Object.entries(
-  COMMAND_TEXT,
-).reduce<Record<string, string>>(
-  (map, [command, glyph]) =>
-    map[glyph] === undefined ? { ...map, [glyph]: command } : map,
-  {},
-);
-
 // n-ary operators live only in the `m:chr` *attribute*, so a missed match used
 // to delete the `∑` entirely. Word omits `m:chr` when the operator is a sum.
 const NARY_OPERATORS: Record<string, string> = {
@@ -627,10 +617,12 @@ const LATEX_FUNCTIONS = new Set([
   'gcd',
 ]);
 
+// Word stores operators as literal glyphs. Inverting the export map keeps the
+// round-trip stable: `×` imports as `\times` and exports back to `×`.
 const escapeLatexText = (text: string): string =>
   [...text]
     .map((character) => {
-      const command = LATEX_COMMAND_BY_GLYPH[character];
+      const command = COMMAND_BY_GLYPH[character];
       if (command !== undefined) return `\\${command} `;
       return LATEX_ESCAPES[character] ?? character;
     })

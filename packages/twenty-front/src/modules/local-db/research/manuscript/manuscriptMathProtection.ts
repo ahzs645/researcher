@@ -17,6 +17,16 @@ export const createMathProtection = (source: string) => {
   return { stash, restore };
 };
 
+// Whether the text between two dollar signs is maths. The delimiters hug their
+// contents and a price never closes a formula: Pandoc's rule, which leaves
+// "$5 and $10" alone. A sum of money followed by words is prose even when a
+// second dollar sign happens to follow it.
+export const isInlineMathBody = (body: string, next: string): boolean =>
+  body.length > 0 &&
+  !/^\s|\s$/.test(body) &&
+  !/[$\d]/.test(next) &&
+  !(/^\d[\d,.]*(?:\s.*)?\s[A-Za-z]{2,}/.test(body) && !/[\\^_=]/.test(body));
+
 export const protectMarkdownMath = (
   source: string,
   stash: (text: string) => string,
@@ -69,7 +79,7 @@ export const protectMarkdownMath = (
           const body = source.slice(start, end);
           if (
             body.trim().length > 0 &&
-            (display || (!/^\s|\s$/.test(body) && source[end + 1] !== '$'))
+            (display || isInlineMathBody(body, source[end + 1] ?? ''))
           ) {
             output += stash(source.slice(index, end + delimiter.length));
             index = end + delimiter.length;

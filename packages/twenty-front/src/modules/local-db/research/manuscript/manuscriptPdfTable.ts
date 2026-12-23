@@ -6,6 +6,7 @@ import { Text, View } from '@react-pdf/renderer';
 import { createElement, type ReactNode } from 'react';
 
 import { type ManuscriptTableStyle } from './manuscriptDocxTable';
+import { LINE_NUMBERS_SKIP } from './manuscriptPdfLineNumbers';
 import {
   manuscriptTablePlacement,
   type TableCellLike,
@@ -65,7 +66,7 @@ const INNER_COLOR = '#a6a6a6';
 
 export type ManuscriptPdfTableOptions = {
   tableStyle: ManuscriptTableStyle;
-  fontFamily: string | string[];
+  fontFamily: string[];
   tableFontSize: number;
   tableLineSpacing: number;
   // Column widths, already converted from the block model's CSS pixels into
@@ -225,7 +226,11 @@ export const createManuscriptPdfTableMapping = ({
     });
     return createElement(
       View,
-      { key: `table${block.id}`, style: { marginVertical: 6 } },
+      {
+        key: `table${block.id}`,
+        style: { marginVertical: 6 },
+        ...LINE_NUMBERS_SKIP,
+      },
       ...paginateManuscriptTable(
         placedRows,
         widths,

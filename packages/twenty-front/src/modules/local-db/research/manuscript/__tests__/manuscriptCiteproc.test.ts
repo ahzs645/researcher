@@ -12,6 +12,10 @@ import {
   bibliographyHtmlToMarkdown,
 } from '@/local-db/research/manuscript/manuscriptCitations';
 import { prepareManuscriptBundleWithCsl } from '@/local-db/research/manuscript/manuscriptCslIntegration';
+import {
+  stripManuscriptScriptMarkers,
+  wrapManuscriptScript,
+} from '@/local-db/research/manuscript/manuscriptScripts';
 import { type ReferenceLike } from '@/local-db/research/manuscript/manuscriptTypes';
 import { getResearchSeedRecords } from '@/local-db/research/researchSeedRecords';
 
@@ -186,9 +190,9 @@ describe('manuscript citeproc', () => {
       '<div class="csl-entry">Exposure in mg/m<sup>3</sup> units.</div>',
     );
 
-    expect(runs.map((run) => run.text).join('')).toBe(
-      'Exposure in mg/m3 units.',
-    );
+    const text = runs.map((run) => run.text).join('');
+    expect(stripManuscriptScriptMarkers(text)).toBe('Exposure in mg/m3 units.');
+    expect(text).toContain(wrapManuscriptScript('3', 'SUPERSCRIPT'));
   });
 
   it('builds an engine for every vendored style', async () => {

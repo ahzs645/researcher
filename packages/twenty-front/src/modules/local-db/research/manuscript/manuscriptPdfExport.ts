@@ -34,6 +34,10 @@ import {
   pdfLineBaselines,
   type PdfLayout,
 } from './manuscriptPdfLineNumbers';
+import {
+  pointsToKeepAhead,
+  withPointsAhead,
+} from './manuscriptPdfKeepWithNext';
 import { createManuscriptPdfTableMapping } from './manuscriptPdfTable';
 import { resolveManuscriptTableStyle } from './manuscriptTableStyleOptions';
 import {
@@ -49,6 +53,11 @@ import {
 // react-pdf then turns into a PDF Blob. No DOCX round-trip and no LaTeX/Typst
 // toolchain. Fully client-side: figures embed and tables render as real tables,
 // identical to the Word output.
+
+// react-pdf hyphenates, and its hyphen appears wherever a line ends between two
+// styles: "Mm" and its raised "-1" would come apart as "Mm-" and "-1". Its line
+// breaker never breaks at a penalty this high. Narrow table cells still do.
+const NO_HYPHENS = { hyphenationPenalty: 10_000 };
 
 export const exportManuscriptToPdfBlob = async (
   bundle: ManuscriptBundle,
@@ -194,6 +203,7 @@ export const exportManuscriptToPdfBlob = async (
         createElement(
           Text,
           {
+            ...NO_HYPHENS,
             style: {
               ...figureCaptionStyle,
               marginBottom: bundle.style.figureCaptionSpacingAfter ?? 6,
@@ -230,6 +240,7 @@ export const exportManuscriptToPdfBlob = async (
       // runtime component is correct; bridge the upstream generic mismatch.
       return createElement(Text, {
         key: `paragraph${block.id}`,
+        ...NO_HYPHENS,
         style: {
           ...(isFigureCaption ? figureCaptionStyle : {}),
           lineHeight: isFigureCaption
@@ -252,10 +263,24 @@ export const exportManuscriptToPdfBlob = async (
         children,
       }) as unknown as PdfTextElement;
     };
+  // BlockNote's own list item is a box holding a Text.
+  const withoutHyphens = (listItem: unknown): PdfTextElement => {
+    const item = listItem as ReactElement<{
+      children: ReactElement<{ hyphenationPenalty?: number }>;
+    }>;
+    return cloneElement(
+      item,
+      {},
+      cloneElement(item.props.children, NO_HYPHENS),
+    ) as unknown as PdfTextElement;
+  };
+  const { bulletListItem, numberedListItem } =
+    pdfDefaultSchemaMappings.blockMapping;
   const headingMapping: (typeof pdfDefaultSchemaMappings.blockMapping)['heading'] =
     (block, exporter) =>
       createElement(Text, {
         key: `heading${block.id}`,
+        ...NO_HYPHENS,
         style: {
           fontSize:
             block.props.level === 1
@@ -284,7 +309,10 @@ export const exportManuscriptToPdfBlob = async (
         : PX_TO_POINTS;
     return resolved.map((width) => Math.floor(width * scale));
   };
+  const firstTableGroups = new Map<string, number>();
   const tableMapping = createManuscriptPdfTableMapping({
+    onFirstGroupHeight: (blockId, height) =>
+      firstTableGroups.set(blockId, height),
     tableStyle: resolveManuscriptTableStyle(bundle.style.tableStyle),
     fontFamily,
     tableFontSize: Math.max(8, bundle.style.tableFontSize ?? bodyFontSize - 2),
@@ -299,6 +327,8 @@ export const exportManuscriptToPdfBlob = async (
       image: imageMapping,
       paragraph: paragraphMapping,
       heading: headingMapping,
+      bulletListItem: (...args) => withoutHyphens(bulletListItem(...args)),
+      numberedListItem: (...args) => withoutHyphens(numberedListItem(...args)),
       table: tableMapping,
     },
   });
@@ -343,7 +373,14 @@ export const exportManuscriptToPdfBlob = async (
   // top: `bottom` is resolved from the height that resolution just cleared.
   const document = await exporter.toReactPDFDocument(blocks, {});
   const page = document.props.children as ReactElement<{ children?: unknown }>;
-  const pageChildren = [page.props.children].flat() as ReactNode[];
+  const pointsAhead = pointsToKeepAhead(blocks, {
+    heading: (bundle.style.headingFontSize ?? 12) * 1.25 + 6,
+    twoLines: bodyFontSize * bodyLineSpacing * 2 + 6,
+    firstTableGroups,
+  });
+  const pageChildren = ([page.props.children].flat(2) as ReactNode[]).map(
+    (child) => withPointsAhead(child, pointsAhead),
+  );
   const withPageFurniture = (furniture: ReactNode[], props = {}) =>
     cloneElement(
       document,

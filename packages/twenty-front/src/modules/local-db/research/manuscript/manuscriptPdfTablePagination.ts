@@ -9,7 +9,7 @@ export const paginateManuscriptTable = (
   headerRows: number,
   fontSize: number,
   lineSpacing: number,
-): { rows: number[]; keepTogether: boolean }[] => {
+): { rows: number[]; height: number; keepTogether: boolean }[] => {
   const budget = 620;
   const heights = rows.map((row) =>
     Math.max(
@@ -38,7 +38,8 @@ export const paginateManuscriptTable = (
     (_, index) => index,
   );
   const headerHeight = headers.reduce((sum, index) => sum + heights[index], 0);
-  const groups: { rows: number[]; keepTogether: boolean }[] = [];
+  const groups: { rows: number[]; height: number; keepTogether: boolean }[] =
+    [];
   let current = [...headers];
   let height = headerHeight;
   for (let index = headerRows; index < rows.length; ) {
@@ -57,7 +58,7 @@ export const paginateManuscriptTable = (
     );
     const groupHeight = indexes.reduce((sum, row) => sum + heights[row], 0);
     if (current.length > headers.length && height + groupHeight > budget) {
-      groups.push({ rows: current, keepTogether: height <= budget });
+      groups.push({ rows: current, height, keepTogether: height <= budget });
       current = [...headers];
       height = headerHeight;
     }
@@ -66,6 +67,6 @@ export const paginateManuscriptTable = (
     index = end;
   }
   if (current.length > 0)
-    groups.push({ rows: current, keepTogether: height <= budget });
+    groups.push({ rows: current, height, keepTogether: height <= budget });
   return groups;
 };

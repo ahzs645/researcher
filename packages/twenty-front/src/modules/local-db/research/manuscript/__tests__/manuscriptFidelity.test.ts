@@ -49,7 +49,11 @@ describe('manuscript fidelity', () => {
       1,
     );
     expect(short).toEqual([
-      { rows: [0, 1, 2, 3, 4, 5, 6, 7, 8], keepTogether: true },
+      {
+        rows: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+        height: 252,
+        keepTogether: true,
+      },
     ]);
     const long = paginateManuscriptTable(placed, [200, 200], 1, 10, 1);
     expect(long.length).toBeGreaterThan(1);

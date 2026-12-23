@@ -3,7 +3,7 @@ import { paginateManuscriptTable } from './manuscriptPdfTablePagination';
    chrome: these are the same greys the DOCX exporter writes into the Word
    table so the two outputs match. */
 import { Text, View } from '@react-pdf/renderer';
-import { createElement, type ReactNode } from 'react';
+import { createElement, Fragment, type ReactNode } from 'react';
 
 import { type ManuscriptTableStyle } from './manuscriptDocxTable';
 import { LINE_NUMBERS_SKIP } from './manuscriptPdfLineNumbers';
@@ -69,6 +69,8 @@ export type ManuscriptPdfTableOptions = {
   fontFamily: string[];
   tableFontSize: number;
   tableLineSpacing: number;
+  // Tells how much room the table needs before its first page break.
+  onFirstGroupHeight: (blockId: string, height: number) => void;
   // Column widths, already converted from the block model's CSS pixels into
   // points that fit the page.
   columnWidths: (columnWidths: (number | undefined)[]) => number[];
@@ -81,6 +83,7 @@ export const createManuscriptPdfTableMapping = ({
   fontFamily,
   tableFontSize,
   tableLineSpacing,
+  onFirstGroupHeight,
   columnWidths: resolveColumnWidths,
   renderText,
 }: ManuscriptPdfTableOptions) => {
@@ -224,23 +227,32 @@ export const createManuscriptPdfTableMapping = ({
         ...children,
       );
     });
+    const groups = paginateManuscriptTable(
+      placedRows,
+      widths,
+      headerRows,
+      tableFontSize,
+      tableLineSpacing,
+    );
+    onFirstGroupHeight(block.id, groups[0]?.height ?? 0);
+    // The groups sit directly in the block's own box. In one more box around
+    // them, react-pdf takes a page whose rest is too short for the first group
+    // for an empty page, and squeezes the whole table into that rest.
     return createElement(
-      View,
-      {
-        key: `table${block.id}`,
-        style: { marginVertical: 6 },
-        ...LINE_NUMBERS_SKIP,
-      },
-      ...paginateManuscriptTable(
-        placedRows,
-        widths,
-        headerRows,
-        tableFontSize,
-        tableLineSpacing,
-      ).map((group, index) =>
+      Fragment,
+      { key: `table${block.id}` },
+      ...groups.map((group, index) =>
         createElement(
           View,
-          { key: `group${index}`, wrap: !group.keepTogether },
+          {
+            key: `group${index}`,
+            wrap: !group.keepTogether,
+            style: {
+              marginBottom: index === groups.length - 1 ? 6 : 0,
+              marginTop: index === 0 ? 6 : 0,
+            },
+            ...LINE_NUMBERS_SKIP,
+          },
           ...group.rows.map((row) => renderedRows[row]),
         ),
       ),

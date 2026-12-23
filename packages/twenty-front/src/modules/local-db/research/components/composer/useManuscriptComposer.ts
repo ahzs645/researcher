@@ -232,8 +232,10 @@ export const useManuscriptComposer = () => {
   );
 
   useEffect(() => {
-    if (!isDefined(journalId)) {
-      setJournalId(manuscript?.targetJournal?.id ?? journals[0]?.id ?? null);
+    // Journals can arrive before the papers. Choosing then would settle on the
+    // first journal, whatever journal the paper names.
+    if (!isDefined(journalId) && isDefined(manuscript)) {
+      setJournalId(manuscript.targetJournal?.id ?? journals[0]?.id ?? null);
     }
   }, [manuscript, journals, journalId]);
 

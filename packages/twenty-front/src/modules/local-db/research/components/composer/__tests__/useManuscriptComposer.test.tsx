@@ -484,4 +484,25 @@ describe('useManuscriptComposer submission persistence', () => {
       }),
     );
   });
+
+  it('waits for the paper before it picks a journal', () => {
+    const journals = [journal, { ...journal, id: 'named-journal-id' }];
+    let papers: ManuscriptRecord[] = [];
+    jest
+      .mocked(useFindManyRecords)
+      .mockImplementation(({ objectNameSingular }) => {
+        if (objectNameSingular === 'manuscript') {
+          return findManyResult(papers, manuscriptRefetch);
+        }
+        return objectNameSingular === 'journalTemplate'
+          ? findManyResult(journals, journalRefetch)
+          : findManyResult([], sectionRefetch);
+      });
+    const { result, rerender } = renderHook(() => useManuscriptComposer());
+    expect(result.current.journalId).toBeNull();
+
+    papers = [{ ...manuscript, targetJournal: { id: 'named-journal-id' } }];
+    rerender();
+    expect(result.current.journalId).toBe('named-journal-id');
+  });
 });

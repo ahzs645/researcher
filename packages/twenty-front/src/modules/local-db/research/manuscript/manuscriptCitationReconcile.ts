@@ -11,18 +11,16 @@ import {
   cslItemToReferenceDraft,
   type ReferenceDraft,
 } from './manuscriptReferenceImport';
+import {
+  beforeFirstYear,
+  firstAuthorFamily,
+  parseReferenceEntry,
+} from './manuscriptReferenceEntry';
 import { generateCitationKey } from './manuscriptReferenceStore';
 import {
   type ImportedFigureDraft,
   type ImportedSectionDraft,
 } from './manuscriptDocImport';
-
-// Older DOIs hold brackets and semicolons: "10.1175/1520-0469(1998)055<0100:
-// ABCDEF>2.0.CO;2". What closes the sentence around one is not part of it.
-const DOI_RE =
-  /10\.\d{4,9}\/(?:\([^\s()]*\)|<[^\s<>]*>|;(?=\S)|[^\s,;()<>"'])+/i;
-// "2025", and the year of "2025a".
-const YEAR_RE = /\b(?:19|20)\d{2}(?=[a-z]?\b)/;
 
 // One parsed reference-list entry: its 1-based list number (for numeric styles)
 // and the draft it became.
@@ -72,77 +70,27 @@ const splitReferenceEntries = (
   return lines.map((raw, position) => ({ index: position + 1, raw }));
 };
 
-const INITIALS = /^\p{Lu}{1,3}$|\./u;
-const NAME_END = /^(?:and|et|al\.?|&|with)$/i;
-
-// Pull the first author's family name from the head of an entry or citation:
-// "Mendell, M. J.; …", "M. Mendell and …" and "Mendell MJ" → Mendell,
-// "Garcia Lopez et al." → Garcia Lopez.
-const firstAuthorFamily = (raw: string): string => {
-  const head = raw.split(YEAR_RE)[0] ?? raw;
-  const words = (head.split(/[,;(]/)[0] ?? '').trim().split(/\s+/);
-  const family: string[] = [];
-  for (const word of words) {
-    if (NAME_END.test(word)) break;
-    if (!INITIALS.test(word)) family.push(word);
-    else if (family.length > 0) break;
-  }
-  return (family.length > 0 ? family : words)
-    .join(' ')
-    .replace(/[^\p{L}\s'’-]/gu, '')
-    .trim();
-};
-
-const PAGE_RANGE = /\d+\s*[-–—]\s*\d+/g;
-const WEB_ADDRESS = /https?:\/\/\S+|\b10\.\d{4,9}\/\S+/gi;
-// "…, 1–9, 2015b.": the styles of Copernicus end with the year.
-const FINAL_YEAR_RE = /\b((?:19|20)\d{2})[a-z]?\s*\.?\s*$/;
-
-// "1950–1962" are pages, and an address can hold any number.
-const yearOf = (raw: string): number | undefined => {
-  const text = raw.replace(WEB_ADDRESS, ' ');
-  const yearText =
-    /\(((?:19|20)\d{2})[a-z]?\b/.exec(text)?.[1] ??
-    FINAL_YEAR_RE.exec(text)?.[1] ??
-    YEAR_RE.exec(text.replace(PAGE_RANGE, ' '))?.[0];
-  return yearText === undefined ? undefined : Number(yearText);
-};
-
-// Best-effort title: what stands between the authors and the journal where the
-// year comes last, otherwise the first sentence after the year. Falls back to
-// the whole entry so nothing is lost.
-const guessTitle = (raw: string): string => {
-  const beforeJournal = FINAL_YEAR_RE.test(raw)
-    ? /^[^:]+:\s+(.+?),\s[^,]+,\s\d/.exec(raw)?.[1]
-    : undefined;
-  if (beforeJournal !== undefined) return beforeJournal.trim();
-  const year = YEAR_RE.exec(raw);
-  const afterYear =
-    year === null
-      ? ''
-      : raw.slice(year.index + year[0].length).replace(/^[a-z]?[\s).,:;]+/, '');
-  const candidate = afterYear.length > 0 ? afterYear : raw;
-  const firstSentence = candidate.split(/(?<=[.?])\s/)[0]?.trim() ?? candidate;
-  return (firstSentence.length >= 8 ? firstSentence : raw)
-    .replace(/\s+/g, ' ')
-    .trim();
-};
-
 const parseEntryToDraft = (
   raw: string,
   referenceIndex: number,
   takenKeys: Set<string>,
 ): ReferenceDraft => {
-  const doi = DOI_RE.exec(raw)?.[0].replace(/\.+$/, '') ?? '';
-  const year = yearOf(raw);
-  const family = firstAuthorFamily(raw);
+  const entry = parseReferenceEntry(raw);
   const cslItem: Record<string, unknown> = {
     id: 'tmp',
     type: 'article-journal',
-    title: guessTitle(raw),
-    ...(family.length > 0 ? { author: [{ family }] } : {}),
-    ...(year !== undefined ? { issued: { 'date-parts': [[year]] } } : {}),
-    ...(doi.length > 0 ? { DOI: doi } : {}),
+    title: entry.title,
+    ...(entry.authors.length > 0 ? { author: entry.authors } : {}),
+    ...(entry.year !== undefined
+      ? { issued: { 'date-parts': [[entry.year]] } }
+      : {}),
+    ...(entry.containerTitle !== undefined
+      ? { 'container-title': entry.containerTitle }
+      : {}),
+    ...(entry.volume !== undefined ? { volume: entry.volume } : {}),
+    ...(entry.issue !== undefined ? { issue: entry.issue } : {}),
+    ...(entry.pages !== undefined ? { page: entry.pages } : {}),
+    ...(entry.doi !== undefined ? { DOI: entry.doi } : {}),
     // Keep the exact source entry inside the portable CSL record. The fallback
     // bibliography formatter can then reproduce imported references verbatim
     // instead of duplicating best-effort parsed fields and DOI text.
@@ -241,7 +189,7 @@ const createCitationLookup = (
     return {
       key: draft.citationKey as string,
       family: normalizeName(firstAuthorFamily(raw)),
-      authors: normalizeName(raw.split(YEAR_RE)[0] ?? raw),
+      authors: normalizeName(beforeFirstYear(raw)),
       // "2025a" where the entry says so.
       years: [...raw.matchAll(/\b((?:19|20)\d{2}[a-z])\b/g)].map(
         (match) => match[1],

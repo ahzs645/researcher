@@ -54,7 +54,7 @@ describe('parseReferenceList', () => {
     [
       'Lee, L., & Roe, B. (2015). Dust since 1998. Aerosol Science, 8, 1950–1962.',
       2015,
-      'Dust since 1998.',
+      'Dust since 1998',
     ],
     ['Lee, L.: Dust, J. Aerosol Sci., 12, 1950, 2015b.', 2015, 'Dust'],
   ])('finds the year and not a page in %s', (raw, year, title) => {
@@ -160,7 +160,7 @@ describe('reconcileImportedCitations', () => {
     ]);
 
     expect(result.sections[0].content).toBe(
-      'Known [@lopez2010; @novak2006]. Green et al. [-@green2025] and Andrés [-@andrs2020] agree. In 2010 (and later) it was not.',
+      'Known [@garcialopez2010; @novak2006]. Green et al. [-@green2025] and Andrés [-@andrs2020] agree. In 2010 (and later) it was not.',
     );
     expect(result.linkedCount).toBe(4);
   });

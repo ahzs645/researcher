@@ -1,6 +1,7 @@
 import type { Dexie, Table } from 'dexie';
 import { type DataSourceRecord } from 'twenty-shared/data-source';
 
+import { announceWorkspaceChange } from '@/local-db/data-source/workspaceChanges';
 import { type PersistentResearchHistoryStore } from '@/local-db/research/history/researchHistoryStore';
 
 import {
@@ -185,6 +186,26 @@ const affectedPapers = (
   return manuscriptIds;
 };
 
+// Written past the data source, so nothing else tells open editors, here and in
+// other tabs, that the text they hold is no longer the stored one.
+const announceImport = (
+  databaseName: string,
+  changes: { objectName: string; recordId: string }[],
+): void => {
+  const idsByObject = new Map<string, string[]>();
+  for (const { objectName, recordId } of changes) {
+    const recordIds = idsByObject.get(objectName) ?? [];
+    recordIds.push(recordId);
+    idsByObject.set(objectName, recordIds);
+  }
+  for (const [objectName, recordIds] of idsByObject) {
+    announceWorkspaceChange(
+      { databaseName, objectName, recordIds },
+      { isUnknownHere: true },
+    );
+  }
+};
+
 export const applyWorkspaceImport = async ({
   stores,
   review,
@@ -251,6 +272,14 @@ export const applyWorkspaceImport = async ({
       }
     });
   }
+
+  announceImport(database.name, [
+    ...writes.map(({ objectName, record }) => ({
+      objectName,
+      recordId: record.id,
+    })),
+    ...removals,
+  ]);
 
   const count = (kind: MergeAction['kind']) =>
     actions.filter((action) => action.kind === kind);

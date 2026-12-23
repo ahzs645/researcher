@@ -9,6 +9,7 @@ import {
   writePaper,
 } from './workspaceTestEnvironment';
 
+import { subscribeToWorkspaceChanges } from '@/local-db/data-source/workspaceChanges';
 import { getResearchStarterRecords } from '@/local-db/research/researchSeedRecords';
 import { readWorkspaceArchive } from '@/local-db/research/workspace-archive/workspaceArchiveRead';
 import {
@@ -103,6 +104,30 @@ describe('workspace import into a workspace with content', () => {
     expect(await home.history.getHead('manuscript-1')).toBe(
       await office.history.getHead('manuscript-1'),
     );
+  });
+
+  it('tells open editors which records it changed, and only those', async () => {
+    const { home, office } = await openPair();
+    await editRecord(office, 'manuscriptSection', 'section-1', {
+      content: 'Changed at the office.',
+    });
+    const bytes = await exportBytes(office);
+    const listener = jest.fn();
+    const unsubscribe = subscribeToWorkspaceChanges(
+      home.database.name,
+      listener,
+    );
+    await importBytes(home, bytes);
+    unsubscribe();
+    expect(listener.mock.calls).toEqual([
+      [
+        {
+          databaseName: home.database.name,
+          objectName: 'manuscriptSection',
+          recordIds: ['section-1'],
+        },
+      ],
+    ]);
   });
 
   it('keeps what only this side changed', async () => {

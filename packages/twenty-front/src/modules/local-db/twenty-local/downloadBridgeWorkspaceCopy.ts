@@ -48,4 +48,4 @@ export const describeWorkspaceCopy = ({
 }: WorkspaceCopy): string =>
   isComplete
     ? `Downloading ${filename}. It holds everything, save points included. Check that it arrived, and import it again under Workspace backup.`
-    : `Downloading ${filename}, with one ZIP for each paper. A complete export did not work, so save points are not in it. Open it and check it.`;
+    : `Downloading ${filename}, with one ZIP for each paper. A complete export did not work, so save points are not in it. Open it and check what it holds.`;

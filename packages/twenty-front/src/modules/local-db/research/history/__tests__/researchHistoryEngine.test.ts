@@ -29,7 +29,9 @@ import {
   verifySavePoint,
 } from '@/local-db/research/history/researchHistorySavePoints';
 import {
+  closeResearchHistoryForReset,
   createResearchHistoryStore,
+  getResearchHistoryStore,
   type PersistentResearchHistoryStore,
 } from '@/local-db/research/history/researchHistoryStore';
 import {
@@ -416,6 +418,26 @@ describe('save points', () => {
     await target.putSavePoint(manual);
     target.close();
     await Dexie.delete('history-test-target');
+  });
+});
+
+describe('the store of each records database', () => {
+  it('keeps the histories of two records databases apart', async () => {
+    const own = getResearchHistoryStore('history-test-own');
+    const demo = getResearchHistoryStore('history-test-demo');
+    expect(getResearchHistoryStore('history-test-own')).toBe(own);
+    await createSavePoint({
+      store: demo,
+      manuscriptId: MANUSCRIPT_ID,
+      paperRecords: buildPaper(),
+      kind: 'MANUAL',
+      message: 'Demo',
+    });
+    expect(await demo.listManuscriptIds()).toEqual([MANUSCRIPT_ID]);
+    expect(await own.listManuscriptIds()).toEqual([]);
+    closeResearchHistoryForReset();
+    await Dexie.delete('history-test-own-history');
+    await Dexie.delete('history-test-demo-history');
   });
 });
 

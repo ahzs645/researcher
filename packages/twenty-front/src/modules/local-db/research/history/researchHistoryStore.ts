@@ -17,8 +17,11 @@ import {
 } from './researchHistoryTypes';
 
 // Save points live in a database of their own, so the records database needs no
-// upgrade for them and keeps its size.
-export const RESEARCH_HISTORY_DEXIE_NAME = 'researcher-history';
+// upgrade for them. It is named after the records it describes: two sets of
+// records in one browser, such as the demo's and the user's, never share one.
+export const researchHistoryDatabaseName = (
+  recordsDatabaseName: string,
+): string => `${recordsDatabaseName}-history`;
 
 // Kept apart from the content, so sizes and links are read without loading
 // every image.
@@ -91,7 +94,7 @@ const withPlainStorageErrors = async <TResult>(
 };
 
 export const createResearchHistoryStore = (
-  databaseName = RESEARCH_HISTORY_DEXIE_NAME,
+  databaseName: string,
 ): PersistentResearchHistoryStore => {
   const database = new Dexie(databaseName);
   database.version(1).stores({
@@ -378,14 +381,19 @@ export const createResearchHistoryStore = (
   };
 };
 
-let cachedStore: PersistentResearchHistoryStore | undefined;
+const openStores = new Map<string, PersistentResearchHistoryStore>();
 
-export const getResearchHistoryStore = (): PersistentResearchHistoryStore => {
-  cachedStore ??= createResearchHistoryStore();
-  return cachedStore;
+export const getResearchHistoryStore = (
+  recordsDatabaseName: string,
+): PersistentResearchHistoryStore => {
+  const databaseName = researchHistoryDatabaseName(recordsDatabaseName);
+  const store =
+    openStores.get(databaseName) ?? createResearchHistoryStore(databaseName);
+  openStores.set(databaseName, store);
+  return store;
 };
 
 export const closeResearchHistoryForReset = (): void => {
-  cachedStore?.close();
-  cachedStore = undefined;
+  openStores.forEach((store) => store.close());
+  openStores.clear();
 };

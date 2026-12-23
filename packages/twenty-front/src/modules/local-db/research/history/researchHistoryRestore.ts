@@ -14,6 +14,7 @@ import {
   readPaperRecordsInTransaction,
   runPaperTransaction,
 } from './researchHistoryPaperRecords';
+import { placeRestoredRecord } from './researchHistoryPlacement';
 import {
   belongsToPaper,
   createSavePoint,
@@ -89,8 +90,14 @@ export const planRestore = (
       (current[objectName] ?? []).map((record) => [record.id, record]),
     );
     const savedRecords = saved[objectName] ?? [];
-    for (const record of savedRecords) {
-      if (!isInScope(record.id)) continue;
+    const recordsInScope = savedRecords
+      .filter(({ id }) => isInScope(id))
+      .flatMap((record) =>
+        scope.kind === 'RECORD' && typeof record.orderIndex === 'number'
+          ? placeRestoredRecord(record, current[objectName] ?? [], savedRecords)
+          : [record],
+      );
+    for (const record of recordsInScope) {
       const existing = currentById.get(record.id);
       if (existing === undefined || contentOf(existing) !== contentOf(record)) {
         plan.write.push({ objectName, record });

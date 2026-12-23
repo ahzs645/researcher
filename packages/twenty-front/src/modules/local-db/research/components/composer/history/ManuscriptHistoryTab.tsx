@@ -14,7 +14,7 @@ import { ManuscriptHistorySaveCard } from '@/local-db/research/components/compos
 import { ManuscriptHistoryStorageCard } from '@/local-db/research/components/composer/history/ManuscriptHistoryStorageCard';
 import {
   describeSavePoint,
-  savePointName,
+  referToSavePoint,
 } from '@/local-db/research/components/composer/history/manuscriptHistoryLabels';
 import { useManuscriptHistory } from '@/local-db/research/components/composer/history/useManuscriptHistory';
 import { describeHistoryError } from '@/local-db/research/history/researchHistoryErrors';
@@ -118,8 +118,8 @@ const AvailableHistory = ({
     onRestoringChange(true);
     try {
       const result = await restore(savePoint, scope, {
-        beforeMessage: `Before restoring ${what} from “${savePointName(savePoint)}”`,
-        afterMessage: `Restored ${what} from “${savePointName(savePoint)}”`,
+        beforeMessage: `Before restoring ${what} from ${referToSavePoint(savePoint)}`,
+        afterMessage: `Restored ${what} from ${referToSavePoint(savePoint)}`,
       });
       if (result.status === 'UNCHANGED') {
         enqueueInfoSnackBar({

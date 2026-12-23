@@ -15,19 +15,22 @@ it('names the people and projects a paper points at, and skips lost ones', async
   database
     .version(1)
     .stores(
-      Object.fromEntries(
-        RESEARCH_RELATIONS.map(({ one }) => [one, 'id']),
-      ),
+      Object.fromEntries(RESEARCH_RELATIONS.map(({ one }) => [one, 'id'])),
     );
-  await database.table(relation.one).bulkPut([
-    { id: 'known', name: { firstName: 'Ada', lastName: 'Lovelace' } },
-  ]);
+  await database
+    .table(relation.one)
+    .bulkPut([
+      { id: 'known', name: { firstName: 'Ada', lastName: 'Lovelace' } },
+    ]);
   const paper = (id: string) =>
     ({
       manuscript: [{ id: 'paper', [`${relation.manyField}Id`]: id }],
     }) as PaperRecords;
 
-  const names = await readLinkedNames(database, [paper('known'), paper('lost')]);
+  const names = await readLinkedNames(database, [
+    paper('known'),
+    paper('lost'),
+  ]);
   expect([...names]).toEqual([['known', 'Ada Lovelace']]);
   await database.delete();
 });

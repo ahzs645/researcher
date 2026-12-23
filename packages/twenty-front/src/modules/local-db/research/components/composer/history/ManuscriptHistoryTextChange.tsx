@@ -67,6 +67,14 @@ export const ManuscriptHistoryTextChange = ({
 }: ManuscriptHistoryTextChangeProps) => {
   const blocks = useMemo(() => diffText(before, after), [before, after]);
 
+  if (blocks.length === 0) {
+    return (
+      <StyledText>
+        <StyledUnchanged>No text yet</StyledUnchanged>
+      </StyledText>
+    );
+  }
+
   return (
     <StyledText>
       {blocks.map((block, blockIndex) => {

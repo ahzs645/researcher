@@ -18,7 +18,10 @@ import {
   CURRENT_PAPER,
   useManuscriptComparison,
 } from '@/local-db/research/components/composer/history/useManuscriptComparison';
-import { type RecordChange } from '@/local-db/research/history/researchHistoryCompare';
+import {
+  type RecordChange,
+  SHARED_CHART_STYLE_FIELD,
+} from '@/local-db/research/history/researchHistoryCompare';
 import { describeHistoryError } from '@/local-db/research/history/researchHistoryErrors';
 import { JOURNAL_TEMPLATE_OBJECT_NAME } from '@/local-db/research/history/researchHistoryPaperRecords';
 import { type SavePoint } from '@/local-db/research/history/researchHistoryTypes';
@@ -45,6 +48,12 @@ const PART_NAMES: Record<string, string> = {
   figure: 'this figure',
   reference: 'this reference',
 };
+
+// The figure itself is the same. Its look comes back with the paper details.
+const isOnlySharedStyle = ({ status, move, fields }: RecordChange): boolean =>
+  status === 'CHANGED' &&
+  move === undefined &&
+  fields.every(({ field }) => field === SHARED_CHART_STYLE_FIELD);
 
 const StyledControls = styled.div`
   align-items: flex-end;
@@ -167,7 +176,7 @@ export const ManuscriptHistoryComparison = ({
         />
         {source !== undefined ? (
           <Button
-            title={`Restore whole paper from “${sourceSide === 'before' ? 'From' : 'To'}”…`}
+            title="Restore whole paper…"
             variant="secondary"
             size="small"
             disabled={isBusy}
@@ -198,6 +207,7 @@ export const ManuscriptHistoryComparison = ({
                 const isRestorable =
                   source !== undefined &&
                   change[sourceSide] !== undefined &&
+                  !isOnlySharedStyle(change) &&
                   objectName !== JOURNAL_TEMPLATE_OBJECT_NAME;
                 const partName = PART_NAMES[objectName] ?? 'this part';
                 return (

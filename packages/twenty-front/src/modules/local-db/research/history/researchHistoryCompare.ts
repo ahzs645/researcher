@@ -46,6 +46,9 @@ export type PaperComparison = {
   chartStyles: { before: FigureStyle | null; after: FigureStyle | null };
 };
 
+// Not a field of the figure: a change that reaches it from the paper.
+export const SHARED_CHART_STYLE_FIELD = 'sharedChartStyle';
+
 const GROUP_LABELS: Record<string, string> = {
   manuscript: 'Paper details',
   manuscriptSection: 'Sections',
@@ -225,8 +228,8 @@ const compareSharedStyle = (
     : [
         {
           kind: 'NOTE',
-          field: 'figureStyle',
-          label: 'Shared chart style of the paper',
+          field: SHARED_CHART_STYLE_FIELD,
+          label: 'Shared chart style, set in the paper details',
           details,
         },
       ];

@@ -59,12 +59,16 @@ export const relationForField = (objectName: string, field: string) =>
     ({ many, manyField }) => many === objectName && `${manyField}Id` === field,
   );
 
+// Where the record page's own label says too much for a comparison.
+const SHORT_LABELS: Record<string, string> = { content: 'Text' };
+
 const fieldLabel = (objectName: string, field: string): string =>
-  field === 'name'
+  SHORT_LABELS[field] ??
+  (field === 'name'
     ? (objectSpecFor(objectName)?.nameFieldLabel ?? 'Name')
     : (fieldSpecFor(objectName, field)?.label ??
       relationForField(objectName, field)?.manyFieldLabel ??
-      humanizeKey(field));
+      humanizeKey(field)));
 
 export const textOf = (value: unknown): string =>
   isEmptyValue(value) ? '' : String(value);

@@ -100,7 +100,7 @@ describe('comparePapers', () => {
       {
         kind: 'TEXT',
         field: 'content',
-        label: 'Content (Markdown)',
+        label: 'Text',
         before: 'Dust travels far.',
         after: 'Dust travels very far.',
       },
@@ -209,8 +209,8 @@ describe('comparePapers', () => {
         fields: [
           {
             kind: 'NOTE',
-            field: 'figureStyle',
-            label: 'Shared chart style of the paper',
+            field: 'sharedChartStyle',
+            label: 'Shared chart style, set in the paper details',
             details: ['Printed width (mm): 83 → 120'],
           },
         ],

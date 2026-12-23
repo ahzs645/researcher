@@ -18,6 +18,8 @@ type ManuscriptHistoryStorageCardProps = {
   onRemove: () => void;
 };
 
+const BYTES_PER_GIGABYTE = 1024 ** 3;
+
 const StyledFacts = styled.dl`
   color: ${themeCssVariables.font.color.primary};
   display: grid;
@@ -72,7 +74,8 @@ export const ManuscriptHistoryStorageCard = ({
           <dt>This site in total</dt>
           <dd>
             {formatFileSize(browserStorage.usage)} of about{' '}
-            {formatFileSize(browserStorage.quota)} the browser allows
+            {(browserStorage.quota / BYTES_PER_GIGABYTE).toFixed(1)} GB the
+            browser allows
           </dd>
         </>
       ) : null}

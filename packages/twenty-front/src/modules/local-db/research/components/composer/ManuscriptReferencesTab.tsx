@@ -1,9 +1,9 @@
 import { styled } from '@linaria/react';
 import { useMemo, useState } from 'react';
-import { H2Title } from 'twenty-ui/display';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { StyledResearchActionBar } from '@/local-db/research/components/interface/ResearchActionBar';
 import { useDeletedSnackBar } from '@/local-db/research/components/composer/hooks/useDeletedSnackBar';
 import { ManuscriptReferencePanel } from '@/local-db/research/components/ManuscriptReferencePanel';
 import { ManuscriptCitationLinkPanel } from '@/local-db/research/components/composer/ManuscriptCitationLinkPanel';
@@ -56,24 +56,14 @@ const StyledTab = styled.div`
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[3]};
-
-  & h2 {
-    margin-bottom: 0;
-  }
 `;
 
-const StyledHeader = styled.div`
-  align-items: flex-start;
+const StyledFacts = styled.div`
+  align-items: baseline;
   display: flex;
   flex-wrap: wrap;
-  gap: ${themeCssVariables.spacing[2]};
+  gap: 0 ${themeCssVariables.spacing[4]};
   justify-content: space-between;
-`;
-
-const StyledHeading = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: ${themeCssVariables.spacing[1]};
 `;
 
 const StyledStats = styled.span`
@@ -81,23 +71,18 @@ const StyledStats = styled.span`
   font-size: ${themeCssVariables.font.size.sm};
 `;
 
-const StyledHeaderActions = styled.div`
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: ${themeCssVariables.spacing[2]};
-`;
-
 const StyledStyleAffordance = styled.button`
-  align-self: flex-start;
   background: none;
   border: 0;
   color: ${themeCssVariables.font.color.tertiary};
   cursor: pointer;
   font: inherit;
-  font-size: ${themeCssVariables.font.size.xs};
+  font-size: ${themeCssVariables.font.size.sm};
+  min-height: 24px;
   padding: 0;
   text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 
   &:hover {
     color: ${themeCssVariables.font.color.secondary};
@@ -202,62 +187,61 @@ export const ManuscriptReferencesTab = ({
 
   return (
     <StyledTab>
-      <StyledHeader>
-        <StyledHeading>
-          <H2Title title="References" />
-          <StyledStats>
-            {usageSummary.total} references · {usageSummary.cited} cited ·{' '}
-            {usageSummary.unused} unused
-          </StyledStats>
-        </StyledHeading>
-        <StyledHeaderActions>
+      <StyledResearchActionBar>
+        <Button
+          title={isImportOpen ? 'Close add references' : 'Add references'}
+          variant={isImportOpen ? 'secondary' : 'primary'}
+          accent={isImportOpen ? 'default' : 'blue'}
+          size="medium"
+          onClick={() => setIsImportOpen((current) => !current)}
+        />
+        {occurrences.length > 0 ? (
           <Button
-            title={isImportOpen ? 'Close add references' : 'Add references'}
+            title={`Link in-text citations (${occurrences.length} unlinked)`}
             variant="secondary"
-            size="small"
-            onClick={() => setIsImportOpen((current) => !current)}
+            size="medium"
+            onClick={() => setIsLinkPanelOpen(true)}
           />
-          {occurrences.length > 0 ? (
-            <Button
-              title={`Link in-text citations (${occurrences.length} unlinked)`}
-              variant="secondary"
-              size="small"
-              onClick={() => setIsLinkPanelOpen(true)}
-            />
-          ) : null}
-          {unusedReferences.length > 0 ? (
-            <Button
-              title={`Delete all unused (${unusedReferences.length})`}
-              variant="secondary"
-              size="small"
-              onClick={() =>
-                enqueueDialog({
-                  title: 'Delete unused references',
-                  message: `Delete ${unusedReferences.length} uncited reference record${unusedReferences.length === 1 ? '' : 's'}? ${unusedReferences
-                    .map(
-                      (reference) =>
-                        reference.citationKey?.trim() || reference.id,
-                    )
-                    .join(', ')}`,
-                  buttons: [
-                    { title: 'Cancel' },
-                    {
-                      title: 'Delete',
-                      accent: 'danger',
-                      role: 'confirm',
-                      onClick: () => void deleteUnusedReferences(),
-                    },
-                  ],
-                })
-              }
-            />
-          ) : null}
-        </StyledHeaderActions>
-      </StyledHeader>
-      <StyledStyleAffordance type="button" onClick={onGoToExport}>
-        Citation style: {citationStyleTitle(citationStyleKey)} · change in
-        Export
-      </StyledStyleAffordance>
+        ) : null}
+        {unusedReferences.length > 0 ? (
+          <Button
+            title={`Delete all unused (${unusedReferences.length})`}
+            variant="secondary"
+            accent="danger"
+            size="medium"
+            onClick={() =>
+              enqueueDialog({
+                title: 'Delete unused references',
+                message: `Delete ${unusedReferences.length} uncited reference record${unusedReferences.length === 1 ? '' : 's'}? ${unusedReferences
+                  .map(
+                    (reference) =>
+                      reference.citationKey?.trim() || reference.id,
+                  )
+                  .join(', ')}`,
+                buttons: [
+                  { title: 'Cancel' },
+                  {
+                    title: 'Delete',
+                    accent: 'danger',
+                    role: 'confirm',
+                    onClick: () => void deleteUnusedReferences(),
+                  },
+                ],
+              })
+            }
+          />
+        ) : null}
+      </StyledResearchActionBar>
+      <StyledFacts>
+        <StyledStats>
+          {usageSummary.total} references · {usageSummary.cited} cited ·{' '}
+          {usageSummary.unused} unused
+        </StyledStats>
+        <StyledStyleAffordance type="button" onClick={onGoToExport}>
+          Citation style: {citationStyleTitle(citationStyleKey)} · change in
+          Export
+        </StyledStyleAffordance>
+      </StyledFacts>
       {isImportOpen ? (
         <ManuscriptReferenceImportTools
           manuscriptId={manuscriptId}

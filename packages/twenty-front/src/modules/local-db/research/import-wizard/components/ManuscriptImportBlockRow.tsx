@@ -2,10 +2,12 @@ import { styled } from '@linaria/react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { RESEARCH_LINK_COLOR } from '@/local-db/research/components/interface/researchSurfaceColors';
 import { equationSource } from '@/local-db/research/import-wizard/utils/importedEquation';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSelect } from '@/local-db/research/components/interface/ResearchSelect';
 import { ManuscriptTableView } from '@/local-db/research/components/ManuscriptTableView';
 import { ManuscriptTableEditor } from '@/local-db/research/components/ManuscriptTableEditor';
 import { ManuscriptEquationEditor } from '@/local-db/research/import-wizard/components/ManuscriptEquationEditor';
@@ -41,7 +43,7 @@ const ROLE_OPTIONS: ImportBlockRole[] = [
 ];
 
 const roleColor = (role: ImportBlockRole): string => {
-  if (role === 'heading') return themeCssVariables.color.blue;
+  if (role === 'heading') return RESEARCH_LINK_COLOR;
   if (role === 'caption') return themeCssVariables.color.orange;
   if (role === 'image') return themeCssVariables.color.turquoise;
   if (role === 'table') return themeCssVariables.color.green;
@@ -150,18 +152,8 @@ const StyledControls = styled.div`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledSelect = styled.select`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.xs};
-  max-width: 112px;
-  padding: ${themeCssVariables.spacing[1]};
-`;
-
 const StyledLinkIndicator = styled.div`
-  color: ${themeCssVariables.color.blue};
+  color: ${RESEARCH_LINK_COLOR};
   font-size: ${themeCssVariables.font.size.xs};
   grid-column: 2 / -1;
 `;
@@ -290,7 +282,7 @@ export const ManuscriptImportBlockRow = ({
         )}
       </StyledContent>
       <StyledControls onClick={(event) => event.stopPropagation()}>
-        <StyledSelect
+        <ResearchSelect
           aria-label={`Role for block ${block.index + 1}`}
           value={effectiveRole}
           onChange={(event) =>
@@ -308,7 +300,7 @@ export const ManuscriptImportBlockRow = ({
               {role === 'heading' ? 'Heading' : role}
             </option>
           ))}
-        </StyledSelect>
+        </ResearchSelect>
         {effectiveRole === 'caption' ? (
           <Button
             title={isLinkSource ? 'Cancel link' : 'Link…'}

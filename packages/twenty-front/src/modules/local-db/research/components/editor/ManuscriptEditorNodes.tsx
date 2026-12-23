@@ -11,9 +11,12 @@ import { useRef, useState } from 'react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { StyledResearchTextarea } from '@/local-db/research/components/interface/ResearchFields';
 import { useManuscriptEditorContext } from '@/local-db/research/components/editor/ManuscriptEditorContext';
 import { ManuscriptCitationClusterEditor } from '@/local-db/research/components/editor/ManuscriptCitationClusterEditor';
+import { StyledInlineAnchor } from '@/local-db/research/components/editor/manuscriptChipStyles';
 import { ManuscriptEditorPopover } from '@/local-db/research/components/editor/ManuscriptEditorPopover';
+import { SECTION_REFERENCE_PREFIX } from '@/local-db/research/manuscript/manuscriptSectionReferences';
 import { ManuscriptCrossRefPicker } from '@/local-db/research/components/editor/ManuscriptEditorPickers';
 import {
   equationValidationError,
@@ -27,12 +30,10 @@ import {
   citationClusterFromProp,
   citationTokenFromProp,
 } from '@/local-db/research/manuscript/manuscriptEditorContent';
+import { usePaperData } from '@/local-db/research/linked-data/components/PaperDataContext';
+import { fillNamedValues } from '@/local-db/research/paper-text/fillNamedValues';
+import { isSwitchedOffAsset } from '@/local-db/research/paper-text/numberPaperAssets';
 import { resolveAssetKey } from '@/local-db/research/manuscript/manuscriptNumbering';
-
-const StyledInlineAnchor = styled.span`
-  display: inline-block;
-  position: relative;
-`;
 
 const StyledChip = styled.button<{ warning?: boolean }>`
   background: ${({ warning }) =>
@@ -117,7 +118,11 @@ const InlineEquationNode = ({ latex, onSave }: InlineEquationNodeProps) => {
   const anchorRef = useRef<HTMLSpanElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [draft, setDraft] = useState(latex);
-  const rendered = renderInlineKatex(latex);
+  const { text } = usePaperData();
+  // A number of the paper shows its value, as it does in print.
+  const rendered = renderInlineKatex(
+    fillNamedValues(`$${latex}$`, text.states).slice(1, -1),
+  );
   return (
     <StyledInlineAnchor ref={anchorRef} contentEditable={false}>
       <StyledEquationButton
@@ -146,7 +151,9 @@ const InlineEquationNode = ({ latex, onSave }: InlineEquationNodeProps) => {
           <StyledActions>
             <Button
               title="Save equation"
-              size="small"
+              variant="primary"
+              accent="blue"
+              size="medium"
               disabled={equationValidationError(draft) !== null}
               onClick={() => {
                 onSave(draft);
@@ -217,25 +224,49 @@ export const ManuscriptCitationChip = ({
   );
 };
 
-type CrossRefNodeProps = {
+type ManuscriptCrossRefChipProps = {
   onSave: (refKey: string) => void;
   refKey: string;
 };
 
-const CrossRefNode = ({ onSave, refKey }: CrossRefNodeProps) => {
-  const { assetLookup } = useManuscriptEditorContext();
+export const ManuscriptCrossRefChip = ({
+  onSave,
+  refKey,
+}: ManuscriptCrossRefChipProps) => {
+  const { assetLookup, isSwitchedOffSection, sectionReferences } =
+    useManuscriptEditorContext();
   const anchorRef = useRef<HTMLSpanElement>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const asset = resolveAssetKey(refKey, assetLookup);
+  const sectionKey = refKey.toLowerCase().startsWith(SECTION_REFERENCE_PREFIX)
+    ? refKey.slice(SECTION_REFERENCE_PREFIX.length)
+    : undefined;
+  const section =
+    sectionKey === undefined
+      ? undefined
+      : sectionReferences.resolve(sectionKey);
+  const asset =
+    section === undefined ? resolveAssetKey(refKey, assetLookup) : undefined;
+  const isOff =
+    (asset !== undefined && isSwitchedOffAsset(asset)) ||
+    (sectionKey !== undefined && isSwitchedOffSection(sectionKey));
+  const label =
+    section === undefined
+      ? asset?.crossRefLabel
+      : sectionReferences.label(section, false);
   return (
     <StyledInlineAnchor ref={anchorRef} contentEditable={false}>
       <StyledChip
         type="button"
-        warning={asset === undefined}
+        warning={label === undefined || isOff}
+        title={
+          isOff
+            ? `#${refKey} is switched off, so there is nothing to point to in print`
+            : undefined
+        }
         aria-label={`Edit cross-reference ${refKey}`}
         onClick={() => setIsOpen(true)}
       >
-        {asset?.crossRefLabel ?? `[#${refKey}]`}
+        {label ?? `[#${refKey}]`}
       </StyledChip>
       {isOpen ? (
         <ManuscriptEditorPopover
@@ -243,6 +274,7 @@ const CrossRefNode = ({ onSave, refKey }: CrossRefNodeProps) => {
           onClose={() => setIsOpen(false)}
         >
           <ManuscriptCrossRefPicker
+            showsSections
             onSelect={(key) => {
               onSave(key);
               setIsOpen(false);
@@ -268,16 +300,8 @@ const StyledNoteChip = styled.button`
   white-space: pre-wrap;
 `;
 
-const StyledNoteTextarea = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  box-sizing: border-box;
-  color: ${themeCssVariables.font.color.primary};
-  font: inherit;
+const StyledNoteTextarea = styled(StyledResearchTextarea)`
   min-height: 80px;
-  padding: ${themeCssVariables.spacing[2]};
-  width: 100%;
 `;
 
 type ManuscriptNoteChipProps = {
@@ -318,7 +342,9 @@ export const ManuscriptNoteChip = ({
           <StyledActions>
             <Button
               title="Save note"
-              size="small"
+              variant="primary"
+              accent="blue"
+              size="medium"
               onClick={() => {
                 onSave(` ${draft.trim()} `);
                 setIsOpen(false);
@@ -400,7 +426,7 @@ export const CrossRef = createReactInlineContentSpec(
   } as const,
   {
     render: ({ inlineContent, updateInlineContent }) => (
-      <CrossRefNode
+      <ManuscriptCrossRefChip
         refKey={inlineContent.props.refKey}
         onSave={(refKey) =>
           updateInlineContent({ type: 'crossRef', props: { refKey } })

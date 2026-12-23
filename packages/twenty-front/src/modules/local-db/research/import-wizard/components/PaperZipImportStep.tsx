@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSelect } from '@/local-db/research/components/interface/ResearchSelect';
 import { PaperZipMatchList } from '@/local-db/research/import-wizard/components/PaperZipMatchList';
 import { usePaperZipImport } from '@/local-db/research/import-wizard/hooks/usePaperZipImport';
 import { describeKeptChartPicture } from '@/local-db/research/manuscript/manuscriptChartPreview';
@@ -56,17 +57,6 @@ const StyledTargets = styled.fieldset`
     display: flex;
     flex-wrap: wrap;
     gap: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
-  }
-
-  & select {
-    background: ${themeCssVariables.background.primary};
-    border: 1px solid ${themeCssVariables.border.color.medium};
-    border-radius: ${themeCssVariables.border.radius.sm};
-    color: ${themeCssVariables.font.color.primary};
-    font: inherit;
-    height: 28px;
-    max-width: 100%;
-    min-width: 0;
   }
 `;
 
@@ -140,7 +130,7 @@ export const PaperZipImportStep = ({
                 }
               />
               A newer version of
-              <select
+              <ResearchSelect
                 aria-label="Paper to update"
                 value={updatedPaperId}
                 onChange={(event) =>
@@ -155,7 +145,7 @@ export const PaperZipImportStep = ({
                     {title}
                   </option>
                 ))}
-              </select>
+              </ResearchSelect>
             </label>
           ) : null}
           <label>

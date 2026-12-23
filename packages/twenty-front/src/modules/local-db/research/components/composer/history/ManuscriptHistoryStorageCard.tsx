@@ -85,7 +85,7 @@ export const ManuscriptHistoryStorageCard = ({
         <Button
           title={`Remove ${removableCount} older automatic save point${removableCount === 1 ? '' : 's'}…`}
           variant="secondary"
-          size="small"
+          size="medium"
           disabled={isBusy}
           onClick={onRemove}
         />

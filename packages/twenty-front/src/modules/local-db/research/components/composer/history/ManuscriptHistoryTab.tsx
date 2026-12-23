@@ -121,6 +121,11 @@ const AvailableHistory = ({
         beforeMessage: `Before restoring ${what} from ${referToSavePoint(savePoint)}`,
         afterMessage: `Restored ${what} from ${referToSavePoint(savePoint)}`,
       });
+      if (result.differingDatasets.length > 0) {
+        enqueueInfoSnackBar({
+          message: `${result.differingDatasets.join(', ')} now holds other data. Other papers may use them, so they were left as they are. Compare the versions to bring them back.`,
+        });
+      }
       if (result.status === 'UNCHANGED') {
         enqueueInfoSnackBar({
           message: 'Nothing to restore: the paper already matches.',
@@ -169,7 +174,11 @@ const AvailableHistory = ({
       message: `${
         partTitle === null
           ? `The paper goes back to ${describeSavePoint(savePoint)}. Sections, figures and references added since then leave the paper.`
-          : `“${partTitle}” goes back to ${describeSavePoint(savePoint)}. The rest of the paper stays as it is.`
+          : `“${partTitle}” goes back to ${describeSavePoint(savePoint)}. The rest of the paper stays as it is.${
+              scope.kind === 'RECORD' && scope.objectName === 'dataset'
+                ? ' Other papers that use these data are told their charts and numbers are out of date.'
+                : ''
+            }`
       } The paper as it is now is saved first, so you can undo this.`,
       buttons: [
         { title: 'Cancel' },

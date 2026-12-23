@@ -2,6 +2,12 @@ import { styled } from '@linaria/react';
 import { useMemo, useState } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useResearchSidePanel } from '@/local-db/research/components/interface/useResearchSidePanel';
+import {
+  ManuscriptReferenceFormPanel,
+  useLeaveReferenceForm,
+} from '@/local-db/research/components/composer/references/ManuscriptReferenceFormPanel';
+import { StyledResearchInput } from '@/local-db/research/components/interface/ResearchFields';
 import { useDeletedSnackBar } from '@/local-db/research/components/composer/hooks/useDeletedSnackBar';
 import { ManuscriptReferenceEditor } from '@/local-db/research/components/composer/references/ManuscriptReferenceEditor';
 import {
@@ -36,6 +42,8 @@ type ManuscriptReferencePanelProps = {
   usage: ReferenceUsageByCitationKey;
 };
 
+const EDIT_PANEL_ID = 'edit-reference';
+
 type ReferenceFilter = 'all' | 'cited' | 'unused' | 'incomplete';
 
 const REFERENCE_FILTERS: Array<{
@@ -61,15 +69,10 @@ const StyledControls = styled.div`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledSearch = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
+const StyledSearch = styled(StyledResearchInput)`
   flex: 1;
-  font-size: ${themeCssVariables.font.size.sm};
-  min-width: 240px;
-  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
+  min-width: min(240px, 100%);
+  width: auto;
 `;
 
 const StyledFilters = styled.div`
@@ -86,7 +89,8 @@ const StyledFilter = styled.button`
   cursor: pointer;
   font: inherit;
   font-size: ${themeCssVariables.font.size.xs};
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
+  min-height: 24px;
+  padding: 0 ${themeCssVariables.spacing[2]};
 
   &[aria-pressed='true'] {
     background: ${themeCssVariables.background.tertiary};
@@ -133,6 +137,25 @@ export const ManuscriptReferencePanel = ({
   const [editingReferenceId, setEditingReferenceId] = useState<string | null>(
     null,
   );
+  const { open: openPanel, close: closePanel } =
+    useResearchSidePanel(EDIT_PANEL_ID);
+  const leaveReferenceForm = useLeaveReferenceForm();
+  const editedReference = references.find(
+    ({ id }) => id === editingReferenceId,
+  );
+  const closeEditor = () => {
+    setEditingReferenceId(null);
+    closePanel();
+  };
+  const editReference = (referenceId: string) =>
+    leaveReferenceForm(() => {
+      if (referenceId === editingReferenceId) {
+        closeEditor();
+        return;
+      }
+      setEditingReferenceId(referenceId);
+      openPanel();
+    });
   const filteredReferences = useMemo(() => {
     const query = search.trim().toLowerCase();
     return references.filter((reference) => {
@@ -159,7 +182,7 @@ export const ManuscriptReferencePanel = ({
   ) => {
     try {
       await onUpdateReference(reference, update);
-      setEditingReferenceId(null);
+      closeEditor();
       enqueueSuccessSnackBar({ message: 'Reference updated' });
     } catch {
       enqueueErrorSnackBar({ message: 'Could not update reference' });
@@ -260,43 +283,49 @@ export const ManuscriptReferencePanel = ({
           ))}
         </StyledFilters>
       </StyledControls>
-      <StyledCount>
+      <StyledCount role="status">
         {filteredReferences.length} of {references.length} references
       </StyledCount>
-      {filteredReferences.map((reference) => {
-        const isEditing = editingReferenceId === reference.id;
-        return (
-          <ManuscriptReferenceRow
-            key={reference.id}
-            reference={reference}
-            usage={
-              usage.get(reference.citationKey?.trim() ?? '') ?? {
-                count: 0,
-                sectionIds: [],
+      <div>
+        {filteredReferences.map((reference) => {
+          const isEditing = editingReferenceId === reference.id;
+          return (
+            <ManuscriptReferenceRow
+              key={reference.id}
+              reference={reference}
+              usage={
+                usage.get(reference.citationKey?.trim() ?? '') ?? {
+                  count: 0,
+                  sectionIds: [],
+                }
               }
-            }
-            sections={sections}
-            figures={figures}
-            isEditing={isEditing}
-            onDelete={() => deleteReference(reference)}
-            onEdit={() =>
-              setEditingReferenceId((currentId) =>
-                currentId === reference.id ? null : reference.id,
-              )
-            }
-            onSelectSection={onSelectSection}
-            editor={
-              <ManuscriptReferenceEditor
-                initialValues={referenceToFormValues(reference)}
-                onCancel={() => setEditingReferenceId(null)}
-                onSave={(values) => saveEdit(reference, values)}
-              />
-            }
-          />
-        );
-      })}
+              sections={sections}
+              figures={figures}
+              isEditing={isEditing}
+              onDelete={() => deleteReference(reference)}
+              onEdit={() => editReference(reference.id)}
+              onSelectSection={onSelectSection}
+            />
+          );
+        })}
+      </div>
       {filteredReferences.length === 0 ? (
         <StyledEmpty>No references match this search and filter.</StyledEmpty>
+      ) : null}
+      {editedReference !== undefined ? (
+        <ManuscriptReferenceFormPanel
+          panelId={EDIT_PANEL_ID}
+          title="Edit reference"
+          subject={`[@${editedReference.citationKey?.trim() || editedReference.id}]`}
+          onClose={closeEditor}
+        >
+          <ManuscriptReferenceEditor
+            key={editedReference.id}
+            initialValues={referenceToFormValues(editedReference)}
+            onCancel={closeEditor}
+            onSave={(values) => saveEdit(editedReference, values)}
+          />
+        </ManuscriptReferenceFormPanel>
       ) : null}
     </StyledPanel>
   );

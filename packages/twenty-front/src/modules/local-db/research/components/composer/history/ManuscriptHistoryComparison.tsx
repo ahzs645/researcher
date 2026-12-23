@@ -23,7 +23,10 @@ import {
   SHARED_CHART_STYLE_FIELD,
 } from '@/local-db/research/history/researchHistoryCompare';
 import { describeHistoryError } from '@/local-db/research/history/researchHistoryErrors';
-import { JOURNAL_TEMPLATE_OBJECT_NAME } from '@/local-db/research/history/researchHistoryPaperRecords';
+import {
+  DATASET_OBJECT_NAME,
+  JOURNAL_TEMPLATE_OBJECT_NAME,
+} from '@/local-db/research/history/researchHistoryPaperRecords';
 import { type SavePoint } from '@/local-db/research/history/researchHistoryTypes';
 import { Select } from '@/ui/input/components/Select';
 
@@ -47,6 +50,7 @@ const PART_NAMES: Record<string, string> = {
   manuscriptSection: 'this section',
   figure: 'this figure',
   reference: 'this reference',
+  dataset: 'these data',
 };
 
 // The figure itself is the same. Its look comes back with the paper details.
@@ -171,14 +175,14 @@ export const ManuscriptHistoryComparison = ({
         <Button
           title="Back to save points"
           variant="secondary"
-          size="small"
+          size="medium"
           onClick={onClose}
         />
         {source !== undefined ? (
           <Button
             title="Restore whole paper…"
             variant="secondary"
-            size="small"
+            size="medium"
             disabled={isBusy}
             onClick={() => onRestorePaper(source)}
           />
@@ -201,6 +205,13 @@ export const ManuscriptHistoryComparison = ({
                 <StyledStatus>
                   Other papers may use this format too, so a restore leaves it
                   as it is now.
+                </StyledStatus>
+              ) : null}
+              {objectName === DATASET_OBJECT_NAME ? (
+                <StyledStatus>
+                  Other papers may use these data too, so restoring the whole
+                  paper leaves them as they are now. Restore them here if you
+                  want them back.
                 </StyledStatus>
               ) : null}
               {changes.map((change) => {

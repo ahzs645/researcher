@@ -2,7 +2,12 @@ import {
   type KnownCitationKeys,
   scanCitationTokens,
 } from './manuscriptCitationTokens';
-import { buildAssetLookup, resolveAssetKey } from './manuscriptNumbering';
+import {
+  asAssetKind,
+  buildAssetLookup,
+  resolveAssetKey,
+} from './manuscriptNumbering';
+import { isAtSentenceStart } from './manuscriptSentenceStart';
 import { type NumberedFigure } from './manuscriptTypes';
 
 // Cross-references and citation extraction over a section's Markdown.
@@ -41,6 +46,22 @@ export const stripCrossReferenceAnchors = (value: string): string =>
     String(label),
   );
 
+// “Eq. [#a]” and “Eqs. [#a] and [#b]”: the author wrote the word already.
+const EQUATION_WORD_BEFORE =
+  /\b(?:eqs?|eqns?|equations?)\b\.?(?:\s*\[#[^\]\s]+\](?:\s*(?:,|and|or|to|&|–|-))*)*\s*$/i;
+
+const referenceLabel = (asset: NumberedFigure, textBefore: string): string => {
+  if (
+    asAssetKind(asset.assetKind) === 'EQUATION' &&
+    EQUATION_WORD_BEFORE.test(textBefore)
+  ) {
+    return asset.label;
+  }
+  return asset.sentenceStartLabel !== undefined && isAtSentenceStart(textBefore)
+    ? asset.sentenceStartLabel
+    : asset.crossRefLabel;
+};
+
 // Replace every [#key] token with the target asset's cross-ref label. Unknown
 // keys are left visible (so the gap is obvious) and reported.
 export const resolveCrossReferences = (
@@ -51,17 +72,20 @@ export const resolveCrossReferences = (
   const lookup = buildAssetLookup(numbered);
   const unresolved = new Set<string>();
 
-  const text = markdown.replace(CROSS_REF_PATTERN, (_match, rawKey: string) => {
+  const text = markdown.replace(CROSS_REF_PATTERN, (...match) => {
+    const [, rawKey, offset] = match as unknown as [string, string, number];
     const asset = resolveAssetKey(rawKey, lookup);
     if (asset === undefined) {
-      unresolved.add(rawKey);
+      // Left over from resolveSectionReferences, which has reported it.
+      if (!/^sec:/i.test(rawKey)) unresolved.add(rawKey);
       return `[#${rawKey}]`;
     }
-    if (!withAnchors) return asset.crossRefLabel;
+    const label = referenceLabel(asset, markdown.slice(0, offset));
+    if (!withAnchors) return label;
     // The anchor names the asset the key resolved to, not the key the author
     // typed, so aliases and prefixed forms land on the same element.
     const target = asset.refKey ?? asset.id;
-    return `${CROSS_REF_ANCHOR_OPEN}${target}${CROSS_REF_ANCHOR_SPLIT}${asset.crossRefLabel}${CROSS_REF_ANCHOR_CLOSE}`;
+    return `${CROSS_REF_ANCHOR_OPEN}${target}${CROSS_REF_ANCHOR_SPLIT}${label}${CROSS_REF_ANCHOR_CLOSE}`;
   });
 
   return { text, unresolvedKeys: [...unresolved] };

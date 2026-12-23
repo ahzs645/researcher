@@ -8,7 +8,9 @@ import {
   IconFunction,
   IconLink,
   IconMessage,
+  IconNumbers,
   IconSitemap,
+  IconEyeOff,
 } from 'twenty-ui/display';
 
 import { type ManuscriptEditor } from '@/local-db/research/components/editor/ManuscriptEditorSchema';
@@ -20,6 +22,8 @@ export const getManuscriptSlashMenuItems = (
   openCitationPicker: () => void,
   openCrossReferencePicker: () => void,
   openAssetPicker: () => void,
+  openNumberPicker: () => void,
+  openOptionalPassagePicker: () => void,
   query: string,
 ): DefaultReactSuggestionItem[] => {
   const items: DefaultReactSuggestionItem[] = [
@@ -57,10 +61,31 @@ export const getManuscriptSlashMenuItems = (
     },
     {
       title: 'Cross-reference',
-      aliases: ['figure reference', 'table reference', 'equation reference'],
+      aliases: [
+        'figure reference',
+        'table reference',
+        'equation reference',
+        'section reference',
+      ],
       group: 'Manuscript',
       icon: <IconLink />,
       onItemClick: openCrossReferencePicker,
+    },
+    {
+      title: 'Number from your data',
+      aliases: ['value', 'statistic', 'mean', 'slope', 'data', 'result'],
+      subtext: 'Follows the dataset or chart it comes from',
+      group: 'Manuscript',
+      icon: <IconNumbers />,
+      onItemClick: openNumberPicker,
+    },
+    {
+      title: 'Optional passage',
+      aliases: ['option', 'switch', 'conditional', 'set aside'],
+      subtext: 'Printed only while its group is on',
+      group: 'Manuscript',
+      icon: <IconEyeOff />,
+      onItemClick: openOptionalPassagePicker,
     },
     {
       title: 'Diagram',

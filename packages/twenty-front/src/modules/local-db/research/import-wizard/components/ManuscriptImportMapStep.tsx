@@ -1,6 +1,7 @@
 import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { RESEARCH_LINK_COLOR } from '@/local-db/research/components/interface/researchSurfaceColors';
 import { ManuscriptImportBlockRow } from '@/local-db/research/import-wizard/components/ManuscriptImportBlockRow';
 import { ManuscriptImportFileNotices } from '@/local-db/research/import-wizard/components/ManuscriptImportFileNotices';
 import { ManuscriptImportMapSidebar } from '@/local-db/research/import-wizard/components/ManuscriptImportMapSidebar';
@@ -71,7 +72,7 @@ const StyledBlockList = styled.div`
 const StyledLinkMode = styled.div`
   background: ${themeCssVariables.color.blue3};
   border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.color.blue};
+  color: ${RESEARCH_LINK_COLOR};
   font-size: ${themeCssVariables.font.size.xs};
   padding: ${themeCssVariables.spacing[2]};
 `;

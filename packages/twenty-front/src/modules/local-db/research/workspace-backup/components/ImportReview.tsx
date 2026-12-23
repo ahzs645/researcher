@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchShowMore } from '@/local-db/research/components/interface/ResearchShowMore';
 import { ImportConflictCard } from '@/local-db/research/workspace-backup/components/ImportConflictCard';
 import {
   countOf,
@@ -35,6 +36,7 @@ type ImportReviewProps = {
 };
 
 const LISTED_CHANGES = 40;
+const SHORT_LIST = 5;
 
 const DECISION_LABELS: Partial<Record<MergeDecision, string>> = {
   ADD: 'New',
@@ -62,11 +64,6 @@ const StyledReview = styled.div`
   }
 
   & li {
-    overflow-wrap: anywhere;
-  }
-
-  & summary {
-    cursor: pointer;
     overflow-wrap: anywhere;
   }
 `;
@@ -167,22 +164,26 @@ export const ImportReview = ({
       {groups.length > 0 ? (
         <StyledStack>
           {groups.map(({ title, entries }) => (
-            <details key={entries[0].key}>
-              <summary>
-                {title} ({countOf(entries.length, 'change')})
-              </summary>
-              <ul>
-                {entries.slice(0, LISTED_CHANGES).map((entry) => (
-                  <li key={entry.key}>
-                    {DECISION_LABELS[entry.decision]}:{' '}
-                    {kindLabel(entry.objectName)}, {entry.label}
-                  </li>
-                ))}
-                {entries.length > LISTED_CHANGES ? (
-                  <li>and {entries.length - LISTED_CHANGES} more</li>
-                ) : null}
-              </ul>
-            </details>
+            <div key={entries[0].key}>
+              <strong>{title}</strong>
+              <ResearchShowMore
+                id={`import-${entries[0].key}`}
+                what={countOf(entries.length, 'change')}
+                isShownAtFirst={entries.length <= SHORT_LIST}
+              >
+                <ul>
+                  {entries.slice(0, LISTED_CHANGES).map((entry) => (
+                    <li key={entry.key}>
+                      {DECISION_LABELS[entry.decision]}:{' '}
+                      {kindLabel(entry.objectName)}, {entry.label}
+                    </li>
+                  ))}
+                  {entries.length > LISTED_CHANGES ? (
+                    <li>and {entries.length - LISTED_CHANGES} more</li>
+                  ) : null}
+                </ul>
+              </ResearchShowMore>
+            </div>
           ))}
         </StyledStack>
       ) : null}
@@ -195,14 +196,14 @@ export const ImportReview = ({
               <Button
                 title="Keep all mine"
                 variant="secondary"
-                size="small"
+                size="medium"
                 disabled={isImporting}
                 onClick={() => chooseForAll('MINE')}
               />
               <Button
                 title="Take all from the file"
                 variant="secondary"
-                size="small"
+                size="medium"
                 disabled={isImporting}
                 onClick={() => chooseForAll('THEIRS')}
               />
@@ -213,9 +214,9 @@ export const ImportReview = ({
               key={entry.key}
               entry={entry}
               paperTitle={
-                entry.manuscriptId === undefined
+                entry.aboutManuscriptId === undefined
                   ? undefined
-                  : plan.paperTitles.get(entry.manuscriptId)
+                  : plan.paperTitles.get(entry.aboutManuscriptId)
               }
               choice={choices.get(entry.key)}
               isDisabled={isImporting}

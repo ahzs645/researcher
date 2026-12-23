@@ -50,7 +50,7 @@ const ManuscriptRecordHeaderActionsContent = ({
         Icon={IconPencil}
         variant="primary"
         accent="blue"
-        size="small"
+        size="medium"
         to={buildManuscriptComposerPath(recordId)}
       />
     </StyledActions>

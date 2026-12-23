@@ -19,23 +19,23 @@ A native Twenty object needs four things; this module produces all four and
 `bridgeResearchAugmentation.ts` merges them at the places the bridge consumes
 them:
 
-| Artifact            | Produced by                       | Merged into                                  |
-| ------------------- | --------------------------------- | -------------------------------------------- |
-| Object metadata     | `buildResearchObjectEdges`        | `buildBridgeDataSource` + `bridgeMetadataMockLink` |
-| Default TABLE view  | `buildResearchViews`              | `bridgeSystemSeed`                           |
-| Navigation item     | `buildResearchNavigationMenuItems`| `bridgeSystemSeed`                           |
-| Seed records        | `getResearchSeedRecords`          | `buildBridgeDataSource` (Dexie seed)         |
+| Artifact           | Produced by                        | Merged into                                        |
+| ------------------ | ---------------------------------- | -------------------------------------------------- |
+| Object metadata    | `buildResearchObjectEdges`         | `buildBridgeDataSource` + `bridgeMetadataMockLink` |
+| Default TABLE view | `buildResearchViews`               | `bridgeSystemSeed`                                 |
+| Navigation item    | `buildResearchNavigationMenuItems` | `bridgeSystemSeed`                                 |
+| Seed records       | `getResearchSeedRecords`           | `buildBridgeDataSource` (Dexie seed)               |
 
 ## Nav layout & CRM re-skin
 
-`bridgeResearchAugmentation.ts` also reshapes the *vanilla* nav so the drawer
+`bridgeResearchAugmentation.ts` also reshapes the _vanilla_ nav so the drawer
 reads as a research workspace rather than the demo CRM:
 
 - **Four folders** group the research objects — **Lab** (teams, researchers),
   **Work** (projects, milestones, datasets, manuscripts), **Funding** (grants,
   applications, cycles, requirements), **Discovery** (grant sources +
   opportunities). Folders sort to the top (positions 0–3).
-- **Repurposed CRM:** People → *Collaborators* and Companies → *Institutions*
+- **Repurposed CRM:** People → _Collaborators_ and Companies → _Institutions_
   (label/icon re-skinned in `augmentObjectMetadataWithResearch`, so the rename
   shows on record pages and search too), re-homed into **Lab**; Tasks/Notes move
   under **Work**.
@@ -46,7 +46,8 @@ reads as a research workspace rather than the demo CRM:
   LINK: opening a `manuscript` record (the side panel's ⌘⏎ "Open in composer",
   or the record page's button) routes to `/compose?manuscript=<id>`. The route
   itself stays registered so deep links keep working, and the composer links
-  back with "Record details" / "All manuscripts". The re-routing is scoped to
+  back with "All manuscripts" above the title and "Record details" in its
+  "More" menu. The re-routing is scoped to
   `manuscript` by `manuscriptComposerRoute.ts` — every other object still opens
   its CRM record page.
 
@@ -60,6 +61,8 @@ parity with `local`.
 
 ## Files
 
+- `INTERFACE.md`: how to build a screen with the shared parts in
+  `components/interface/`. Read it before adding a page, a tab or a dialog.
 - `researchObjectModel.ts` — compact, hand-authored spec for every object and
   field (the source of truth). Add objects/fields here.
 - `researchRelations.ts` — the real relations between objects (paired
@@ -75,6 +78,9 @@ parity with `local`.
 - `researchObligationRecurrence.ts` — advances a recurring obligation to its
   next instance (next period label + dates) when one is completed.
 - `bridgeResearchAugmentation.ts` — the single merge point.
+- `linked-data/`, `optional-passages/`, `paper-text/` — numbers and charts that
+  follow a dataset, passages that can be switched off, and the text as it prints.
+  See "Numbers, linked data and optional passages" in `docs/manuscript-format.md`.
 
 ### Funding workflow modules (pure, no backend)
 
@@ -166,10 +172,10 @@ scratch, and format it offline:
   reader controls (heading levels, table design) are pure CSS.
 - `manuscript/manuscriptDiagram.ts` — **Mermaid** as a way of adding an image: a
   figure carries `diagramSource`, and prose can carry a ```mermaid fence. Drawn
-  once per export — inline SVG for HTML, rasterized PNG for DOCX/PDF — and null
-  off-browser, so a broken diagram falls back to its source instead of failing
-  the export. In the composer a fence is drawn rather than shown as code: the
-  editor transform swaps `codeBlock[language=mermaid]` for a `mermaidDiagram`
+once per export — inline SVG for HTML, rasterized PNG for DOCX/PDF — and null
+off-browser, so a broken diagram falls back to its source instead of failing
+the export. In the composer a fence is drawn rather than shown as code: the
+editor transform swaps `codeBlock[language=mermaid]`for a`mermaidDiagram`
   block on load and back on save, so the stored Markdown is byte-identical.
 - `manuscript/manuscriptGraphKit.ts`, `manuscriptFigureStyle.ts` — **GraphKit
   charts**. `diagramSource` can also hold a GraphKit spec (JSON). The figure
@@ -179,13 +185,34 @@ scratch, and format it offline:
   look for all charts, under each chart's own settings. A chart with a printed
   width is placed at that width in every format: inline SVG in HTML, SVG with a
   600 dpi PNG fallback in Word, 600 dpi PNG in PDF. `node
-  scripts/update-graph-kit.mjs <commit>` moves the pinned GraphKit version.
+scripts/update-graph-kit.mjs <commit>` moves the pinned GraphKit version.
+- `manuscript/chartStyleStore.ts`, `manuscriptChartRestyle.ts`,
+  `replaceChartSources.ts` — **chart styles**. A saved style is a `chartStyle`
+  record, so it serves every paper of the workspace and travels in the workspace
+  archive. GraphKit's editor saves, renames and deletes them through the store,
+  and **Style several charts…** puts one on many charts in one transaction. A
+  style is copied into each chart, so deleting it changes no paper, and a paper
+  ZIP needs none.
+- `word-review/` — send a paper out as Word and take a co-author's comments and
+  changes back, one by one. Reading and writing Word files is the `word-review`
+  entry of Document Kit, pinned under `vendor/`: `node
+scripts/update-document-kit.mjs <commit>` moves the version. Run `yarn
+install` afterwards.
 - `manuscript/manuscriptFigureCheck.ts`, `manuscriptChartFiles.ts` — the
   journal's rules (`journalFigureRules`) applied to every chart for the
   readiness list, and the vector PDF and PNG of each chart for the submission
   package. The PDF embeds Liberation Sans (`fonts/liberation-sans/`, SIL OFL),
   fetched only when a PDF is made. The font files stay unchanged, because the
   licence reserves the name for the original.
+- `submission/` — what a journal takes at each stage, read from the template's
+  `submissionPackage`. `buildSubmissionBundles` numbers the whole paper and then
+  splits off the supplement; `checkJournalPackage` lists what is missing with the place
+  to fix it; `createJournalPackage` makes the ZIP.
+- `revisions/` — `markup/` compares two versions block by block and writes the
+  result once as PDF and once as Word with tracked changes, from one alignment.
+  `passageLocation.ts` finds a passage in the numbered lines of the revised PDF.
+  `submissionRound` and `reviewerComment` stay outside save points
+  (`OBJECTS_OUTSIDE_PAPER_VERSIONS`) and inside the workspace archive.
 - `manuscript/manuscriptChartPreview.ts`, `hooks/useDrawnCharts.ts` — a picture
   that another tool put beside a chart's data. Imports leave it out when the
   chart can be drawn, and papers that already hold one are read as if it were
@@ -242,6 +269,6 @@ When the object set changes, bump the Dexie `schemaVersion` in
   **project-membership roster** (researcher↔project many-to-many).
 - **Next (backend-dependent):** swap the deterministic AI seams for live
   Convex/Claude actions (eligibility reading, answer drafting, vector retrieval,
-  document labeling/summarization from *binary* bodies like PDF/DOCX); the
+  document labeling/summarization from _binary_ bodies like PDF/DOCX); the
   Convex live source-pull runtime + cron; the autofill review UI wired to the
   connector-runner; team sharing/persistence (Convex as default).

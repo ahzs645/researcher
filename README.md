@@ -73,7 +73,7 @@ nothing is shared.
 Citation formatting, importing, and DOCX/PDF/HTML/JATS export all run with no
 network at all. See [`docs/offline-and-hosting.md`](docs/offline-and-hosting.md)
 for exactly what works offline, the four features that do need the network, and
-what no-server genuinely cannot do (no sharing, no sync, one browser profile).
+what no-server genuinely cannot do (no sharing, no live sync, one browser profile).
 
 ## What was added to Twenty
 

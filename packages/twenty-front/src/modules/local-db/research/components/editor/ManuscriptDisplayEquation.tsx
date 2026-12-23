@@ -10,6 +10,8 @@ import {
   equationValidationError,
   ManuscriptEquationEditor,
 } from '@/local-db/research/import-wizard/components/ManuscriptEquationEditor';
+import { usePaperData } from '@/local-db/research/linked-data/components/PaperDataContext';
+import { fillNamedValues } from '@/local-db/research/paper-text/fillNamedValues';
 
 const StyledDisplayEquation = styled.div`
   cursor: pointer;
@@ -56,7 +58,10 @@ const ManuscriptDisplayEquationNode = ({
   const anchorRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [draft, setDraft] = useState(latex);
-  const rendered = renderDisplayKatex(latex);
+  const { text } = usePaperData();
+  const rendered = renderDisplayKatex(
+    fillNamedValues(`$$${latex}$$`, text.states).slice(2, -2),
+  );
   return (
     <StyledDisplayEquation
       ref={anchorRef}
@@ -95,7 +100,9 @@ const ManuscriptDisplayEquationNode = ({
           <StyledActions>
             <Button
               title="Save equation"
-              size="small"
+              variant="primary"
+              accent="blue"
+              size="medium"
               disabled={equationValidationError(draft) !== null}
               onClick={(event) => {
                 event.stopPropagation();

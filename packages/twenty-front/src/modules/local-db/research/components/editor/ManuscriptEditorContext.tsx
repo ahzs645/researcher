@@ -22,10 +22,18 @@ import {
   type CitationClusterItem,
   emptyCitationItem,
 } from '@/local-db/research/manuscript/manuscriptCitationTokens';
+import { usePaperData } from '@/local-db/research/linked-data/components/PaperDataContext';
+import { extractCitationKeys } from '@/local-db/research/manuscript/manuscriptCrossReference';
+import { buildAssetLookup } from '@/local-db/research/manuscript/manuscriptNumbering';
+import { numberPaperAssets } from '@/local-db/research/paper-text/numberPaperAssets';
 import {
-  buildAssetLookup,
-  numberAssets,
-} from '@/local-db/research/manuscript/manuscriptNumbering';
+  manuscriptSectionsForExport,
+  sectionHeadingLevel,
+} from '@/local-db/research/manuscript/manuscriptAssembly';
+import {
+  buildSectionReferences,
+  type SectionReferences,
+} from '@/local-db/research/manuscript/manuscriptSectionReferences';
 import {
   type FigureLike,
   type JournalStyle,
@@ -42,6 +50,9 @@ type ManuscriptEditorContextValue = {
   figures: NumberedFigure[];
   isCitationStyleLoading: boolean;
   references: ReferenceLike[];
+  sectionReferences: SectionReferences;
+  // Whether a reference points at a section or heading that is switched off.
+  isSwitchedOffSection: (key: string) => boolean;
 };
 
 const ManuscriptEditorContext = createContext<
@@ -76,6 +87,7 @@ export const ManuscriptEditorContextProvider = ({
   sections,
   style,
 }: ManuscriptEditorContextProviderProps) => {
+  const { groups, offPartIds, printedSections } = usePaperData();
   const [styledCitations, setStyledCitations] =
     useState<StyledCitations | null>(null);
   const [isCitationStyleLoading, setIsCitationStyleLoading] = useState(false);
@@ -84,7 +96,17 @@ export const ManuscriptEditorContextProvider = ({
     references.forEach((reference) =>
       referencesByKey.set(referenceKey(reference), reference),
     );
-    const orderedKeys = [...citationKeys];
+    // Citations are numbered in the order they print.
+    const orderedKeys =
+      offPartIds.size > 0 || groups.length > 0
+        ? [
+            ...new Set(
+              printedSections.flatMap(({ content }) =>
+                extractCitationKeys(content ?? '', referencesByKey),
+              ),
+            ),
+          ]
+        : [...citationKeys];
     const seenKeys = new Set(orderedKeys);
     references.forEach((reference) => {
       const key = referenceKey(reference);
@@ -98,14 +120,42 @@ export const ManuscriptEditorContextProvider = ({
       referencesByKey,
       style.citationMode,
     );
-    const numberedFigures = numberAssets(figures, style, sections);
+    const numberedFigures = numberPaperAssets(
+      figures,
+      style,
+      sections,
+      offPartIds,
+    );
+    const referencesTo = (candidates: SectionLike[]) =>
+      buildSectionReferences(
+        manuscriptSectionsForExport({ references, sections: candidates }),
+        style,
+        sectionHeadingLevel,
+      );
+    const storedReferences = referencesTo(sections ?? []);
+    // Sections are numbered as they print too: one that is off takes none.
+    const sectionReferences =
+      groups.length > 0 ? referencesTo(printedSections) : storedReferences;
     return {
       assetLookup: buildAssetLookup(numberedFigures),
       citationContext: context,
       figures: numberedFigures,
       references,
+      sectionReferences,
+      isSwitchedOffSection: (key: string) =>
+        sectionReferences.resolve(key) === undefined &&
+        storedReferences.resolve(key) !== undefined,
     };
-  }, [citationKeys, figures, references, sections, style]);
+  }, [
+    citationKeys,
+    figures,
+    groups,
+    offPartIds,
+    printedSections,
+    references,
+    sections,
+    style,
+  ]);
   const citationStyleId = style.citationStyleId;
   // A source on its own, a group, one with a page and one in the sentence all
   // print differently, and only the style knows how.

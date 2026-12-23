@@ -18,6 +18,7 @@ export type SavePointKind =
   | 'AFTER_IMPORT'
   | 'BEFORE_RESTORE'
   | 'AFTER_RESTORE'
+  | 'BEFORE_DATA_CHANGE'
   | 'EXPORT';
 
 // Object name (manuscript, manuscriptSection, figure, reference, …) to record

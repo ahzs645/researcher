@@ -1,10 +1,19 @@
 import { styled } from '@linaria/react';
 import { useEffect, useRef, useState } from 'react';
-import { H2Title } from 'twenty-ui/display';
+import { IconMessage, IconPlus } from 'twenty-ui/display';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptImportPanel } from '@/local-db/research/components/ManuscriptImportPanel';
+import {
+  COMMENTS_PANEL_ID,
+  ManuscriptCommentsPanel,
+} from '@/local-db/research/components/composer/comments/ManuscriptCommentsPanel';
+import { useSectionComments } from '@/local-db/research/components/composer/comments/useSectionComments';
+import { StyledResearchActionBar } from '@/local-db/research/components/interface/ResearchActionBar';
+import { ResearchMenu } from '@/local-db/research/components/interface/ResearchMenu';
+import { ResearchSidePanelButton } from '@/local-db/research/components/interface/ResearchSidePanelButton';
+import { ManuscriptCommentProvider } from '@/local-db/research/components/editor/ManuscriptCommentContext';
 import { ManuscriptDuplicateSectionReview } from '@/local-db/research/components/composer/ManuscriptDuplicateSectionReview';
 import { ManuscriptSectionOutline } from '@/local-db/research/components/composer/ManuscriptSectionOutline';
 import { ManuscriptWriteEditor } from '@/local-db/research/components/composer/ManuscriptWriteEditor';
@@ -59,33 +68,26 @@ const StyledTab = styled.div`
   gap: ${themeCssVariables.spacing[4]};
 `;
 
-const StyledHeader = styled.div`
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: ${themeCssVariables.spacing[2]};
-  justify-content: space-between;
-
-  & h2 {
-    margin-bottom: 0;
-  }
-`;
-
-const StyledActions = styled.div`
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: ${themeCssVariables.spacing[2]};
-`;
-
 const StyledWorkspace = styled.div`
   align-items: start;
   display: grid;
   gap: ${themeCssVariables.spacing[4]};
   grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
 
+  /* An open side panel takes the room of the outline, not that of the text. */
+  @media (max-width: 1280px) {
+    [data-side-panel-layout]:has([data-side-panel-id]) & {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    [data-side-panel-layout]:has([data-side-panel-id]) & nav {
+      max-height: 220px;
+      position: static;
+    }
+  }
+
   @media (max-width: 720px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 `;
 
@@ -94,15 +96,6 @@ const StyledOutlineColumn = styled.div`
   flex-direction: column;
   gap: ${themeCssVariables.spacing[2]};
   min-width: 0;
-`;
-
-const StyledAddSectionSelect = styled.select`
-  background: ${themeCssVariables.background.secondary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.sm};
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
 `;
 
 export const ManuscriptWriteTab = ({
@@ -168,64 +161,69 @@ export const ManuscriptWriteTab = ({
     onSelectSection(sectionId);
   };
 
+  const comments = useSectionComments({
+    manuscriptId,
+    sections,
+    selectedSectionId: selectedWritingSection?.id,
+    editorRef: editorShellRef,
+    onSelectSection: selectSection,
+  });
+
   return (
     <StyledTab>
-      <StyledHeader>
-        <H2Title title="Write" />
-        <StyledActions>
-          <ManuscriptImportPanel
-            compact
-            manuscriptId={manuscriptId}
-            manuscriptName={manuscriptName}
-            existingSectionCount={sections.length}
-            existingSections={sections}
-            existingReferences={references}
-            existingFigureRefKeys={figures
-              .map(({ refKey }) => refKey)
-              .filter(
-                (refKey): refKey is string =>
-                  typeof refKey === 'string' && refKey.length > 0,
-              )}
-            exportTableStyle={exportTableStyle}
-            targetJournal={targetJournal}
-            submissionExtras={submissionExtras}
-            competingInterests={competingInterests}
-            onChanged={onImported}
-          />
-          <StyledAddSectionSelect
-            aria-label="Add section"
-            value=""
-            onChange={(event) => {
-              const value = event.target.value;
-              if (value === '') return;
-              onAddSection(
-                value === 'blank' ? undefined : missingScaffold[Number(value)],
-              );
-            }}
-          >
-            <option value="" disabled>
-              Add section…
-            </option>
-            {missingScaffold.map((draft, index) => (
-              <option key={`${draft.sectionType}-${draft.name}`} value={index}>
-                {draft.name}
-              </option>
-            ))}
-            <option value="blank">Blank section</option>
-          </StyledAddSectionSelect>
+      <StyledResearchActionBar>
+        <ResearchMenu
+          title="Add section"
+          level="main"
+          align="left"
+          Icon={IconPlus}
+          items={[
+            ...missingScaffold.map((draft) => ({
+              id: `${draft.sectionType}-${draft.name}`,
+              title: draft.name,
+              onSelect: () => onAddSection(draft),
+            })),
+            {
+              id: 'blank',
+              title: 'Blank section',
+              startsGroup: true,
+              onSelect: () => onAddSection(undefined),
+            },
+          ]}
+        />
+        <ManuscriptImportPanel
+          compact
+          variant="secondary"
+          manuscriptId={manuscriptId}
+          manuscriptName={manuscriptName}
+          existingSectionCount={sections.length}
+          existingSections={sections}
+          existingReferences={references}
+          existingFigureRefKeys={figures
+            .map(({ refKey }) => refKey)
+            .filter(
+              (refKey): refKey is string =>
+                typeof refKey === 'string' && refKey.length > 0,
+            )}
+          exportTableStyle={exportTableStyle}
+          targetJournal={targetJournal}
+          submissionExtras={submissionExtras}
+          competingInterests={competingInterests}
+          onChanged={onImported}
+        />
+        {missingScaffold.length > 0 ? (
           <Button
             title={
               sections.length === 0
-                ? 'Scaffold sections'
+                ? 'Add the usual sections'
                 : `Add missing sections (${missingScaffold.length})`
             }
             variant="secondary"
-            size="small"
-            disabled={missingScaffold.length === 0}
+            size="medium"
             onClick={onScaffoldSections}
           />
-        </StyledActions>
-      </StyledHeader>
+        ) : null}
+      </StyledResearchActionBar>
 
       <StyledWorkspace>
         <StyledOutlineColumn>
@@ -243,23 +241,54 @@ export const ManuscriptWriteTab = ({
           />
         </StyledOutlineColumn>
 
-        <ManuscriptWriteEditor
-          citationKeys={citationKeys}
-          editorShellRef={editorShellRef}
-          figures={figures}
-          minimumEditorHeight={minimumEditorHeight}
-          onEditorReady={() => setMinimumEditorHeight(undefined)}
-          onDeleteSection={onDeleteSection}
-          onDuplicateSection={onDuplicateSection}
-          onPersistSection={onPersistSection}
-          onPersistSectionError={onPersistSectionError}
-          onSectionMetadataChanged={onSectionMetadataChanged}
-          references={references}
-          section={selectedWritingSection}
-          sections={sections}
-          style={style}
-        />
+        <ManuscriptCommentProvider
+          value={comments.isAvailable ? comments.startComment : undefined}
+        >
+          <ManuscriptWriteEditor
+            citationKeys={citationKeys}
+            commentsButton={
+              comments.isAvailable ? (
+                <ResearchSidePanelButton
+                  panelId={COMMENTS_PANEL_ID}
+                  title={
+                    comments.openCount > 0
+                      ? `Comments (${comments.openCount})`
+                      : 'Comments'
+                  }
+                  Icon={IconMessage}
+                  isOpenAtFirst={comments.isOpenAtFirst}
+                />
+              ) : undefined
+            }
+            editorShellRef={editorShellRef}
+            figures={figures}
+            minimumEditorHeight={minimumEditorHeight}
+            onEditorReady={() => setMinimumEditorHeight(undefined)}
+            onDeleteSection={onDeleteSection}
+            onDuplicateSection={onDuplicateSection}
+            onPersistSection={onPersistSection}
+            onPersistSectionError={onPersistSectionError}
+            onSectionMetadataChanged={onSectionMetadataChanged}
+            references={references}
+            section={selectedWritingSection}
+            sections={sections}
+            style={style}
+          />
+        </ManuscriptCommentProvider>
       </StyledWorkspace>
+      {comments.isAvailable ? (
+        <ManuscriptCommentsPanel
+          manuscriptId={manuscriptId}
+          comments={comments.comments}
+          sections={sections}
+          figures={figures}
+          selectedSectionId={selectedWritingSection?.id}
+          draft={comments.draft}
+          onDraftChange={comments.setDraft}
+          onShow={(thread) => void comments.showThread(thread)}
+          isOpenAtFirst={comments.isOpenAtFirst}
+        />
+      ) : null}
     </StyledTab>
   );
 };

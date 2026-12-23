@@ -479,7 +479,17 @@ const SOLO_HIDDEN_NAV_OBJECTS = new Set([
 // Manuscript sections are edited in the Compose editor (reached via the
 // "Compose paper" nav link), so the standalone sections table is dropped from
 // the nav in every workspace mode. The records stay fully queryable.
-export const NAV_HIDDEN_OBJECTS = new Set(['manuscriptSection']);
+// Comments and Word files under review are part of the composer too, and
+// submissions and reviewer comments live in its Revisions tab. Chart styles are
+// saved, renamed and deleted in the chart editor.
+export const NAV_HIDDEN_OBJECTS = new Set([
+  'manuscriptSection',
+  'manuscriptComment',
+  'wordReview',
+  'submissionRound',
+  'reviewerComment',
+  'chartStyle',
+]);
 
 const researchNavFolderId = (key: ResearchNavSection): string =>
   researchDeterministicUuid(`research:nav:folder:${key}`);

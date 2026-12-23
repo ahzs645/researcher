@@ -1,8 +1,12 @@
 import { styled } from '@linaria/react';
-import { type KeyboardEvent, useMemo } from 'react';
+import { useMemo } from 'react';
+import { IconDotsVertical } from 'twenty-ui/display';
+import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchMenu } from '@/local-db/research/components/interface/ResearchMenu';
 import { useRefreshCount } from '@/local-db/research/components/composer/hooks/useHeldRecord';
+import { ResearchStatus } from '@/local-db/research/components/interface/ResearchStatus';
 import { ManuscriptFigureExpandedEditor } from '@/local-db/research/components/ManuscriptFigureExpandedEditor';
 import { useManuscriptDiagramSvg } from '@/local-db/research/hooks/useManuscriptDiagramSvg';
 import { type ManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptDocxTable';
@@ -23,12 +27,17 @@ import {
 type ManuscriptFigureListItemProps = {
   figure: NumberedFigure;
   sections: SectionLike[];
+  // The first line of its caption, as printed.
+  title: string;
+  problems: string[];
   peerIndex: number;
   peerCount: number;
   isAdding: boolean;
   isExpanded: boolean;
   tableStyle: ManuscriptTableStyle;
   style: JournalStyle;
+  onCopyReference: () => void;
+  onCopyPlacement: () => void;
   onDelete: () => void;
   onToggle: () => void;
   onSelectSection: (sectionId: string) => void;
@@ -41,58 +50,75 @@ type ManuscriptFigureListItemProps = {
 };
 
 const StyledItem = styled.div`
-  border: 1px solid ${themeCssVariables.border.color.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  overflow: hidden;
+  border-top: 1px solid ${themeCssVariables.border.color.light};
 `;
 
 const StyledRow = styled.div`
   align-items: center;
-  background: ${themeCssVariables.background.secondary};
-  cursor: pointer;
   display: flex;
-  gap: ${themeCssVariables.spacing[2]};
-  justify-content: space-between;
-  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
+  gap: ${themeCssVariables.spacing[3]};
+  padding: ${themeCssVariables.spacing[3]} 0;
 
-  &:hover {
-    background: ${themeCssVariables.background.transparent.light};
+  @media (max-width: 700px) {
+    align-items: stretch;
+    flex-direction: column;
+    gap: ${themeCssVariables.spacing[2]};
   }
 `;
 
-const StyledSummary = styled.div`
-  align-items: center;
-  display: flex;
-  gap: ${themeCssVariables.spacing[2]};
-  min-width: 0;
-`;
-
+// The picture stands beside the title and what is said about it.
 const StyledMain = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  column-gap: ${themeCssVariables.spacing[3]};
+  display: grid;
+  flex: 1;
+  grid-template-columns: 72px minmax(0, 1fr);
   min-width: 0;
 `;
 
-const StyledLabel = styled.span`
+const StyledToggle = styled.button`
+  align-self: end;
+  background: none;
+  border: 0;
+  border-radius: ${themeCssVariables.border.radius.sm};
   color: ${themeCssVariables.font.color.primary};
-  font-size: ${themeCssVariables.font.size.sm};
-  font-weight: ${themeCssVariables.font.weight.medium};
+  cursor: pointer;
+  min-height: 24px;
+  padding: 0;
+  text-align: left;
+
+  &:hover {
+    text-decoration: underline;
+  }
 `;
 
-const StyledCaption = styled.span`
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.xs};
+const StyledTitle = styled.span`
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  display: -webkit-box;
+  font-size: ${themeCssVariables.font.size.md};
+  line-height: 1.4;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+
+  & > strong {
+    font-weight: ${themeCssVariables.font.weight.semiBold};
+  }
 `;
 
-const StyledMeta = styled.span`
+const StyledMeta = styled.div`
   align-items: center;
-  color: ${themeCssVariables.font.color.tertiary};
+  color: ${themeCssVariables.font.color.secondary};
   display: flex;
-  font-size: ${themeCssVariables.font.size.xs};
+  flex-wrap: wrap;
+  font-size: ${themeCssVariables.font.size.sm};
+  gap: 0 ${themeCssVariables.spacing[2]};
+`;
+
+const StyledActions = styled.div`
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
   gap: ${themeCssVariables.spacing[1]};
 `;
 
@@ -102,67 +128,63 @@ const StyledSectionLink = styled.button`
   color: ${themeCssVariables.font.color.secondary};
   cursor: pointer;
   font: inherit;
+  min-height: 24px;
   padding: 0;
+  text-align: left;
   text-decoration: underline;
 `;
 
-const StyledThumb = styled.img`
-  border: 1px solid ${themeCssVariables.border.color.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  height: 40px;
-  object-fit: cover;
-  width: 56px;
-`;
-
-// A diagram has no stored pixels until export, so the row draws it from its
-// source instead of showing a bare "figure" chip.
-const StyledDiagramThumb = styled.span`
+// Every picture gets the same room, so numbers and titles line up. It opens the
+// asset for a mouse; the keyboard has the title.
+const StyledThumb = styled.span`
   align-items: center;
   border: 1px solid ${themeCssVariables.border.color.light};
   border-radius: ${themeCssVariables.border.radius.sm};
+  box-sizing: border-box;
+  color: ${themeCssVariables.font.color.secondary};
   display: flex;
-  height: 40px;
+  font-size: ${themeCssVariables.font.size.sm};
+  grid-row: span 2;
+  height: 54px;
   justify-content: center;
   overflow: hidden;
-  width: 56px;
+  width: 72px;
 
-  & svg {
+  &[data-picture='true'] {
+    /* Figures are drawn for white paper. */
+    background: white;
+  }
+
+  & > img,
+  & > svg {
     height: 100%;
     max-width: 100%;
+    object-fit: contain;
+    width: 100%;
   }
 `;
 
-const StyledKindBadge = styled.span`
-  align-items: center;
-  background: ${themeCssVariables.background.transparent.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  display: flex;
-  font-size: ${themeCssVariables.font.size.xs};
-  font-weight: ${themeCssVariables.font.weight.medium};
-  height: 40px;
-  justify-content: center;
-  text-transform: capitalize;
-  width: 56px;
-`;
-
-const StyledExpandHint = styled.span`
-  color: ${themeCssVariables.font.color.tertiary};
-  font-size: ${themeCssVariables.font.size.xs};
-`;
-
-const firstLine = (value?: string | null): string =>
-  value?.split(/\r?\n/, 1)[0]?.trim() || 'No caption';
+const KIND_LABELS: Record<string, string> = {
+  EQUATION: 'Equation',
+  TABLE: 'Table',
+  SCHEME: 'Scheme',
+  BOX: 'Box',
+  FIGURE: 'Figure',
+};
 
 export const ManuscriptFigureListItem = ({
   figure,
   sections,
+  title,
+  problems,
   peerIndex,
   peerCount,
   isAdding,
   isExpanded,
   tableStyle,
   style,
+  onCopyReference,
+  onCopyPlacement,
   onDelete,
   onToggle,
   onSelectSection,
@@ -188,70 +210,121 @@ export const ManuscriptFigureListItem = ({
     figureStyle,
   );
   const linkedSection = sections.find(({ id }) => id === figure.sectionId);
-  const handleRowKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      onToggle();
-    }
-  };
+  const kind = figure.assetKind ?? 'FIGURE';
+  const kindLabel = isDiagramFigure
+    ? describeImageSource(figure)
+    : kind === 'TABLE' || kind === 'EQUATION' || kind === 'BOX'
+      ? KIND_LABELS[kind]
+      : image.kind === 'none'
+        ? (KIND_LABELS[kind] ?? 'Asset')
+        : describeImageSource(figure);
 
   return (
     <StyledItem>
-      <StyledRow
-        role="button"
-        tabIndex={0}
-        aria-expanded={isExpanded}
-        onClick={onToggle}
-        onKeyDown={handleRowKeyDown}
-      >
-        <StyledSummary>
-          {image.kind !== 'none' && figure.assetKind !== 'TABLE' ? (
-            <StyledThumb src={image.src} alt={figure.altText ?? ''} />
+      <StyledRow>
+        <StyledMain>
+          {image.kind !== 'none' && kind !== 'TABLE' ? (
+            <StyledThumb data-picture onClick={onToggle}>
+              <img src={image.src} alt="" />
+            </StyledThumb>
           ) : diagramSvg !== null ? (
             // Mermaid renders in strict mode, which sanitizes its own labels.
-            <StyledDiagramThumb
-              role="img"
-              aria-label={`${figure.label} diagram`}
+            <StyledThumb
+              data-picture
+              aria-hidden
+              onClick={onToggle}
               dangerouslySetInnerHTML={{ __html: diagramSvg }}
             />
           ) : (
-            <StyledKindBadge>
-              {isDiagramFigure
-                ? 'diagram'
-                : (figure.assetKind?.toLowerCase() ?? 'asset')}
-            </StyledKindBadge>
+            <StyledThumb aria-hidden onClick={onToggle}>
+              {isDiagramFigure ? 'Diagram' : (KIND_LABELS[kind] ?? 'Asset')}
+            </StyledThumb>
           )}
-          <StyledMain>
-            <StyledLabel>
-              {figure.label} · #{figure.refKey ?? figure.id}
-            </StyledLabel>
-            <StyledCaption>
-              {firstLine(figure.caption ?? figure.name)}
-            </StyledCaption>
-            <StyledMeta>
-              {linkedSection !== undefined ? (
-                <StyledSectionLink
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onSelectSection(linkedSection.id);
-                  }}
-                >
-                  {linkedSection.name ?? 'Untitled section'}
-                </StyledSectionLink>
-              ) : (
-                <span>End of document</span>
-              )}
-              <span>· {describeImageSource(figure)}</span>
-              {typeof figure.sourceLabel === 'string' &&
-              figure.sourceLabel.trim().length > 0 &&
-              figure.sourceLabel.trim() !== figure.number ? (
-                <span>· source: {figure.sourceLabel.trim()}</span>
-              ) : null}
-            </StyledMeta>
-          </StyledMain>
-        </StyledSummary>
-        <StyledExpandHint>{isExpanded ? 'Collapse' : 'Edit'}</StyledExpandHint>
+          <StyledToggle
+            type="button"
+            aria-expanded={isExpanded}
+            onClick={onToggle}
+          >
+            <StyledTitle>
+              <strong>{figure.label}</strong>{' '}
+              {title.length > 0 ? title : 'No caption'}
+            </StyledTitle>
+          </StyledToggle>
+          <StyledMeta>
+            <span>{kindLabel}</span>
+            <span>#{figure.refKey ?? figure.id}</span>
+            {linkedSection !== undefined ? (
+              <StyledSectionLink
+                type="button"
+                onClick={() => onSelectSection(linkedSection.id)}
+              >
+                {linkedSection.name ?? 'Untitled section'}
+              </StyledSectionLink>
+            ) : (
+              <span>End of document</span>
+            )}
+            {typeof figure.sourceLabel === 'string' &&
+            figure.sourceLabel.trim().length > 0 &&
+            figure.sourceLabel.trim() !== figure.number ? (
+              <span>source: {figure.sourceLabel.trim()}</span>
+            ) : null}
+            {problems.length > 0 ? (
+              <ResearchStatus kind="problem">
+                {problems.join(' · ')}
+              </ResearchStatus>
+            ) : null}
+          </StyledMeta>
+        </StyledMain>
+        <StyledActions>
+          <Button
+            title="Copy reference"
+            ariaLabel={`Copy the reference to ${figure.label}`}
+            variant="tertiary"
+            size="small"
+            onClick={onCopyReference}
+          />
+          <Button
+            title={isExpanded ? 'Close' : 'Edit'}
+            ariaLabel={`${isExpanded ? 'Close' : 'Edit'} ${figure.label}`}
+            variant="tertiary"
+            size="small"
+            onClick={onToggle}
+          />
+          <ResearchMenu
+            title="More actions"
+            ariaLabel={`More actions for ${figure.label}`}
+            Icon={IconDotsVertical}
+            isIconOnly
+            level="text"
+            items={[
+              {
+                id: 'up',
+                title: 'Move up',
+                disabled: peerIndex <= 0,
+                onSelect: () => onMove(-1),
+              },
+              {
+                id: 'down',
+                title: 'Move down',
+                disabled: peerIndex < 0 || peerIndex === peerCount - 1,
+                onSelect: () => onMove(1),
+              },
+              {
+                id: 'placement',
+                title: 'Copy placement linker',
+                hint: 'Paste it into the text to print this there',
+                startsGroup: true,
+                onSelect: onCopyPlacement,
+              },
+              {
+                id: 'delete',
+                title: 'Delete',
+                isDanger: true,
+                onSelect: onDelete,
+              },
+            ]}
+          />
+        </StyledActions>
       </StyledRow>
 
       {isExpanded ? (
@@ -259,14 +332,10 @@ export const ManuscriptFigureListItem = ({
           key={refreshCount}
           figure={figure}
           sections={sections}
-          peerIndex={peerIndex}
-          peerCount={peerCount}
           isAdding={isAdding}
           tableStyle={tableStyle}
           style={style}
           onPersist={onPersist}
-          onDelete={onDelete}
-          onMove={onMove}
           onPlotTable={onPlotTable}
           onReplaceImage={onReplaceImage}
           onChangeReferenceKey={onChangeReferenceKey}

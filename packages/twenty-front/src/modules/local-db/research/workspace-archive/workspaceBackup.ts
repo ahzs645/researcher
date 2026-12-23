@@ -85,10 +85,17 @@ export type WorkspaceBackupFile = {
   isStorageFull: boolean;
 };
 
-export const backUpWorkspaceToFile = async (
+export type PreparedWorkspaceBackup = WorkspaceBackupFile & {
+  fingerprint: string;
+  // Counts as the last backup from here on. For a file that still has to reach
+  // a safe place, call this once it has.
+  confirm: (place?: Pick<LastBackup, 'cloudName'>) => Promise<void>;
+};
+
+export const prepareWorkspaceBackup = async (
   stores: WorkspaceImportStores,
   workspaceMode?: WorkspaceMode,
-): Promise<WorkspaceBackupFile> => {
+): Promise<PreparedWorkspaceBackup> => {
   // Taken first: an edit made while the file is written counts as a change.
   const fingerprint = await fingerprintWorkspace(stores.database);
   const { zip, recordVersions, isStorageFull } = await exportWorkspaceZip({
@@ -96,11 +103,28 @@ export const backUpWorkspaceToFile = async (
     workspaceMode,
   });
   const now = new Date();
-  await rememberBackup(stores, recordVersions, {
-    at: now.toISOString(),
+  return {
+    filename: workspaceBackupFilename(now),
+    zip,
+    isStorageFull,
     fingerprint,
-  });
-  return { filename: workspaceBackupFilename(now), zip, isStorageFull };
+    confirm: (place) =>
+      rememberBackup(stores, recordVersions, {
+        at: now.toISOString(),
+        fingerprint,
+        ...place,
+      }),
+  };
+};
+
+export const backUpWorkspaceToFile = async (
+  stores: WorkspaceImportStores,
+  workspaceMode?: WorkspaceMode,
+): Promise<WorkspaceBackupFile> => {
+  const { filename, zip, isStorageFull, confirm } =
+    await prepareWorkspaceBackup(stores, workspaceMode);
+  await confirm();
+  return { filename, zip, isStorageFull };
 };
 
 export const backUpWorkspaceToFolder = async ({

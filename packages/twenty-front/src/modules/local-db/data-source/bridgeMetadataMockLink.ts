@@ -92,6 +92,16 @@ const handlers: Record<string, MockHandler> = {
     workspaceMember: await getCurrentWorkspaceMember(),
   }),
 
+  // The theme keeps the chosen colours in this browser and they are read from
+  // there at the next start. The other settings have no place of their own.
+  UpdateWorkspaceMemberSettings: (variables) => {
+    const { update } = variables.input as { update: Record<string, unknown> };
+    if (Object.keys(update).some((setting) => setting !== 'colorScheme')) {
+      throw new Error('This setting is lost when you reload the page.');
+    }
+    return { updateWorkspaceMemberSettings: true };
+  },
+
   MyConnectedAccounts: async () => ({
     myConnectedAccounts: await getConnectedAccounts(),
   }),
@@ -207,7 +217,8 @@ export const bridgeMetadataMockLink = new ApolloLink((operation, forward) => {
   }
 
   return new Observable<FetchResult>((subscriber) => {
-    Promise.resolve(handler(operation.variables ?? {}))
+    Promise.resolve()
+      .then(() => handler(operation.variables ?? {}))
       .then((data) => {
         subscriber.next({ data: data as Record<string, unknown> });
         subscriber.complete();

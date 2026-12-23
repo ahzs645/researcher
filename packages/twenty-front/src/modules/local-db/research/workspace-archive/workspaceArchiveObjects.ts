@@ -5,6 +5,7 @@ export const PAPER_CHILD_OBJECTS = [
   'manuscriptSection',
   'figure',
   'reference',
+  'manuscriptComment',
 ] as const;
 
 // Twenty's own objects that hold what a researcher typed: collaborators,
@@ -79,6 +80,7 @@ const STANDARD_PLURALS: Record<string, string> = {
 // Objects whose names read badly as files inside a paper's folder.
 const PAPER_COLLECTION_NAMES: Record<string, string> = {
   manuscriptSection: 'sections',
+  manuscriptComment: 'comments',
 };
 
 const toKebabCase = (value: string): string =>
@@ -104,7 +106,7 @@ export const ARCHIVE_TEXT_FILE_ENDINGS: Record<
   manuscriptSection: { content: '.md' },
   applicationSection: { content: '.md' },
   reusableAnswer: { content: '.md' },
-  dataset: { dataGrid: '.md' },
+  dataset: { dataGrid: '.md', dataTable: '.csv' },
   figure: {
     tableData: '.table.md',
     equationLatex: '.tex',

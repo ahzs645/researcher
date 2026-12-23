@@ -67,6 +67,10 @@ jest.mock(
   () => ({ MANUSCRIPT_EDITOR_SCHEMA: {} }),
 );
 jest.mock(
+  '@/local-db/research/optional-passages/components/ShowGroupsEffect',
+  () => ({ ShowGroupsEffect: () => null }),
+);
+jest.mock(
   '@/local-db/research/components/editor/ManuscriptFormattingToolbar',
   () => ({ ManuscriptFormattingToolbar: () => null }),
 );

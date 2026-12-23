@@ -2,6 +2,8 @@ import { styled } from '@linaria/react';
 import { useMemo, useState } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSelect } from '@/local-db/research/components/interface/ResearchSelect';
+import { StyledResearchInput } from '@/local-db/research/components/interface/ResearchFields';
 import { referenceSearchText } from '@/local-db/research/components/ManuscriptReferencePanel';
 import { type ReferenceLike } from '@/local-db/research/manuscript/manuscriptTypes';
 
@@ -16,26 +18,6 @@ const StyledPicker = styled.div`
   display: grid;
   gap: ${themeCssVariables.spacing[1]};
   grid-template-columns: minmax(130px, 0.8fr) minmax(180px, 1.2fr);
-`;
-
-const StyledSearch = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-size: ${themeCssVariables.font.size.xs};
-  min-height: 30px;
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
-`;
-
-const StyledSelect = styled.select`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-size: ${themeCssVariables.font.size.xs};
-  min-height: 30px;
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
 `;
 
 const referenceLabel = (reference: ReferenceLike): string =>
@@ -60,13 +42,13 @@ export const ManuscriptCitationReferenceSelect = ({
 
   return (
     <StyledPicker>
-      <StyledSearch
+      <StyledResearchInput
         aria-label={`Search references for ${label}`}
         placeholder="Search key, author, title, year…"
         value={search}
         onChange={(event) => setSearch(event.target.value)}
       />
-      <StyledSelect
+      <ResearchSelect
         aria-label={`Link ${label}`}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -82,7 +64,7 @@ export const ManuscriptCitationReferenceSelect = ({
             </option>
           );
         })}
-      </StyledSelect>
+      </ResearchSelect>
     </StyledPicker>
   );
 };

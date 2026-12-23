@@ -12,13 +12,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@ahzs645/graph-kit@file:./vendor/graph-kit-43679f24812a.tgz::locator=twenty-front%40workspace%3Apackages%2Ftwenty-front":
+"@ahzs645/graph-kit@file:./vendor/graph-kit-bc5d0a358e17.tgz::locator=twenty-front%40workspace%3Apackages%2Ftwenty-front":
   version: 0.1.0
-  resolution: "@ahzs645/graph-kit@file:./vendor/graph-kit-43679f24812a.tgz#./vendor/graph-kit-43679f24812a.tgz::hash=0b06fe&locator=twenty-front%40workspace%3Apackages%2Ftwenty-front"
+  resolution: "@ahzs645/graph-kit@file:./vendor/graph-kit-bc5d0a358e17.tgz#./vendor/graph-kit-bc5d0a358e17.tgz::hash=1b2941&locator=twenty-front%40workspace%3Apackages%2Ftwenty-front"
   peerDependencies:
     d3: ^7.9.0
     react: ^18.3.1 || ^19
-  checksum: 10c0/f02c25ed8e076e1d2ddc4a2b90561d270ce36d26e89a89960f4a6081199d87308416b990b45eceb69a1503ca3bd0f522f7eeef10d690fab3ef8280843b9ca08b
+  checksum: 10c0/fa7a19993fe2778c5a88768ea9ae7d9031b2ac742ca8f7715d5d983ea84ec3ea6bbaa2444832fc7b6dc5f0a1ccc4878d902ce9ea2a9830f67e771100fbef2e95
   languageName: node
   linkType: hard
 
@@ -32279,6 +32279,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"document-kit@file:./vendor/document-kit-word-review-93bcc329f812.tgz::locator=twenty-front%40workspace%3Apackages%2Ftwenty-front":
+  version: 0.1.0
+  resolution: "document-kit@file:./vendor/document-kit-word-review-93bcc329f812.tgz#./vendor/document-kit-word-review-93bcc329f812.tgz::hash=a52c27&locator=twenty-front%40workspace%3Apackages%2Ftwenty-front"
+  checksum: 10c0/f63c48b077f488ff4449569ecfaed2177a32a03776585aacbc95bed567a4308535639688114c84a4f0ec9a6a940b003af02c3834dd718f6d0ba057d1ef4c81fe
+  languageName: node
+  linkType: hard
+
 "docx@npm:9.6.0, docx@npm:^9.5.1":
   version: 9.6.0
   resolution: "docx@npm:9.6.0"
@@ -55041,7 +55048,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "twenty-front@workspace:packages/twenty-front"
   dependencies:
-    "@ahzs645/graph-kit": "file:./vendor/graph-kit-43679f24812a.tgz"
+    "@ahzs645/graph-kit": "file:./vendor/graph-kit-bc5d0a358e17.tgz"
     "@apollo/client": "npm:^4.0.0"
     "@babel/core": "npm:^7.14.5"
     "@babel/preset-typescript": "npm:^7.24.6"
@@ -55139,6 +55146,7 @@ __metadata:
     date-fns-tz: "npm:^2.0.0"
     deep-equal: "npm:^2.2.2"
     dexie: "npm:^4.4.2"
+    document-kit: "file:./vendor/document-kit-word-review-93bcc329f812.tgz"
     docx: "npm:9.6.0"
     dotenv-cli: "npm:^7.4.4"
     fake-indexeddb: "npm:^6.2.5"

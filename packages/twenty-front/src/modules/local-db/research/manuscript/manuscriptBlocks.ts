@@ -287,14 +287,10 @@ const affiliationParagraph = (
   ],
 });
 
-const bundleToBlocks = (
-  editor: ExportEditor,
+const titlePageBlocks = (
   bundle: ManuscriptBundle,
+  isThesisTitlePage: boolean,
 ): ExportPartialBlock[] => {
-  // A thesis cover page centres everything and separates its groups with
-  // deliberate vertical space; a journal masthead runs the affiliations under
-  // the author line in the journal's own alignment.
-  const isThesisTitlePage = bundle.style.titlePageTemplate === 'THESIS';
   const blocks: ExportPartialBlock[] = [
     {
       type: 'heading',
@@ -371,6 +367,21 @@ const bundleToBlocks = (
       content: bundle.metadata.correspondingAuthor,
     });
   }
+  return blocks;
+};
+
+const bundleToBlocks = (
+  editor: ExportEditor,
+  bundle: ManuscriptBundle,
+): ExportPartialBlock[] => {
+  // A thesis cover page centres everything and separates its groups with
+  // deliberate vertical space; a journal masthead runs the affiliations under
+  // the author line in the journal's own alignment.
+  const isThesisTitlePage = bundle.style.titlePageTemplate === 'THESIS';
+  const blocks: ExportPartialBlock[] =
+    bundle.style.titlePageTemplate === 'NONE'
+      ? []
+      : titlePageBlocks(bundle, isThesisTitlePage);
 
   const frontMatterLayout = bundle.style.frontMatterLayout ?? 'INLINE';
   // Two independent decisions: does the body start after the title block, and

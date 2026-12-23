@@ -1,8 +1,13 @@
 import { styled } from '@linaria/react';
 import { useState } from 'react';
-import { Button } from 'twenty-ui/input';
+import { IconArrowDown, IconArrowUp } from 'twenty-ui/display';
+import { Button, LightIconButton } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import {
+  StyledResearchField,
+  StyledResearchInput,
+} from '@/local-db/research/components/interface/ResearchFields';
 import { ManuscriptReferencePicker } from '@/local-db/research/components/editor/ManuscriptEditorPickers';
 import { isNarrativeCluster } from '@/local-db/research/manuscript/manuscriptCitationTokens';
 import {
@@ -20,7 +25,7 @@ type ManuscriptCitationClusterEditorProps = {
 const StyledEditor = styled.div`
   display: grid;
   gap: ${themeCssVariables.spacing[2]};
-  min-width: min(520px, calc(100vw - 48px));
+  width: min(520px, calc(100vw - 48px));
 `;
 
 const StyledItem = styled.fieldset`
@@ -55,23 +60,6 @@ const StyledFields = styled.div`
   }
 `;
 
-const StyledField = styled.label`
-  color: ${themeCssVariables.font.color.secondary};
-  display: grid;
-  font-size: ${themeCssVariables.font.size.xs};
-  gap: ${themeCssVariables.spacing[1]};
-`;
-
-const StyledInput = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font: inherit;
-  min-width: 0;
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
-`;
-
 const StyledCheckbox = styled.label`
   align-items: center;
   color: ${themeCssVariables.font.color.secondary};
@@ -80,21 +68,10 @@ const StyledCheckbox = styled.label`
   gap: ${themeCssVariables.spacing[1]};
 `;
 
-const StyledAdd = styled.details`
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.xs};
-
-  & > summary {
-    cursor: pointer;
-    font-weight: ${themeCssVariables.font.weight.medium};
-  }
-`;
-
 const StyledActions = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[2]};
-  justify-content: flex-end;
 `;
 
 export const ManuscriptCitationClusterEditor = ({
@@ -105,6 +82,8 @@ export const ManuscriptCitationClusterEditor = ({
   const [items, setItems] = useState(() =>
     citationClusterFromProp(citationKey),
   );
+
+  const [isAdding, setIsAdding] = useState(false);
 
   const updateItem = (
     index: number,
@@ -137,23 +116,23 @@ export const ManuscriptCitationClusterEditor = ({
         <StyledItem key={`${item.citationKey}-${index}`}>
           <StyledItemHeader>
             <StyledKey>@{item.citationKey}</StyledKey>
-            <Button
+            <LightIconButton
+              Icon={IconArrowUp}
+              aria-label={`Move ${item.citationKey} up`}
               title="Move up"
-              variant="secondary"
-              size="small"
               disabled={index === 0}
               onClick={() => moveItem(index, -1)}
             />
-            <Button
+            <LightIconButton
+              Icon={IconArrowDown}
+              aria-label={`Move ${item.citationKey} down`}
               title="Move down"
-              variant="secondary"
-              size="small"
               disabled={index === items.length - 1}
               onClick={() => moveItem(index, 1)}
             />
             <Button
               title="Remove source"
-              variant="secondary"
+              variant="tertiary"
               size="small"
               onClick={() =>
                 setItems((current) =>
@@ -172,9 +151,9 @@ export const ManuscriptCitationClusterEditor = ({
                 ['suffix', 'Suffix', 'e.g. emphasis added'],
               ] as const
             ).map(([field, label, placeholder]) => (
-              <StyledField key={field}>
+              <StyledResearchField key={field}>
                 {label}
-                <StyledInput
+                <StyledResearchInput
                   value={item[field]}
                   placeholder={placeholder}
                   onChange={(event) =>
@@ -184,7 +163,7 @@ export const ManuscriptCitationClusterEditor = ({
                     }))
                   }
                 />
-              </StyledField>
+              </StyledResearchField>
             ))}
           </StyledFields>
           <StyledCheckbox>
@@ -217,10 +196,10 @@ export const ManuscriptCitationClusterEditor = ({
           Part of the sentence, as in “Smith et al. (2020) showed”
         </StyledCheckbox>
       ) : null}
-      <StyledAdd>
-        <summary>Add another source</summary>
+      {isAdding ? (
         <ManuscriptReferencePicker
-          onSelect={(nextCitationKey) =>
+          onSelect={(nextCitationKey) => {
+            setIsAdding(false);
             setItems((current) =>
               current.some((item) => item.citationKey === nextCitationKey)
                 ? current
@@ -234,23 +213,31 @@ export const ManuscriptCitationClusterEditor = ({
                       suppressAuthor: false,
                     },
                   ],
-            )
-          }
+            );
+          }}
         />
-      </StyledAdd>
+      ) : null}
       <StyledActions>
-        <Button
-          title="Remove citation"
-          variant="secondary"
-          size="small"
-          onClick={onRemove}
-        />
         <Button
           title="Save citation"
           variant="primary"
-          size="small"
+          accent="blue"
+          size="medium"
           disabled={items.length === 0}
           onClick={() => onSave(citationClusterToProp(items))}
+        />
+        <Button
+          title={isAdding ? 'Cancel adding' : 'Add another source'}
+          variant="secondary"
+          size="medium"
+          onClick={() => setIsAdding(!isAdding)}
+        />
+        <Button
+          title="Remove citation"
+          variant="secondary"
+          accent="danger"
+          size="medium"
+          onClick={onRemove}
         />
       </StyledActions>
     </StyledEditor>

@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { equationSource } from '@/local-db/research/import-wizard/utils/importedEquation';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { StyledResearchTextarea } from '@/local-db/research/components/interface/ResearchFields';
 type ManuscriptEquationEditorProps = {
   markdown: string;
   onChange: (markdown: string) => void;
@@ -25,16 +26,9 @@ const StyledEditor = styled.div`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledTextarea = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-family: monospace;
-  font-size: ${themeCssVariables.font.size.sm};
+const StyledTextarea = styled(StyledResearchTextarea)`
+  font-family: ${themeCssVariables.code.font.family};
   min-height: 96px;
-  padding: ${themeCssVariables.spacing[2]};
-  resize: vertical;
 `;
 
 const StyledPreview = styled.div`

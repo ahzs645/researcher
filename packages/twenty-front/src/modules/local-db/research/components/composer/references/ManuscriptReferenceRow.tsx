@@ -3,6 +3,9 @@ import { useState } from 'react';
 import { IconAlertTriangle } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchButton } from '@/local-db/research/components/interface/ResearchButton';
+import { usePaperData } from '@/local-db/research/linked-data/components/PaperDataContext';
+import { ReferenceGroupSelect } from '@/local-db/research/optional-passages/components/ReferenceGroupSelect';
 import { formatReferenceEntry } from '@/local-db/research/manuscript/manuscriptCitations';
 import { type ReferenceUsage } from '@/local-db/research/manuscript/manuscriptReferenceUsage';
 import {
@@ -18,7 +21,6 @@ import {
 export { missingReferenceFields } from './manuscriptReferenceRowUtils';
 
 type ManuscriptReferenceRowProps = {
-  editor?: React.ReactNode;
   figures: FigureLike[];
   isEditing: boolean;
   onDelete: () => void;
@@ -30,15 +32,12 @@ type ManuscriptReferenceRowProps = {
 };
 
 const StyledRow = styled.div`
-  background: ${themeCssVariables.background.secondary};
-  border: 1px solid ${themeCssVariables.border.color.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
+  border-top: 1px solid ${themeCssVariables.border.color.light};
   display: flex;
   flex-direction: column;
 
-  &:hover [data-reference-hover-action],
-  &:focus-within [data-reference-hover-action] {
-    opacity: 1;
+  &[data-editing] {
+    background: ${themeCssVariables.accent.quaternary};
   }
 `;
 
@@ -46,11 +45,19 @@ const StyledRowHeader = styled.div`
   align-items: center;
   display: flex;
   gap: ${themeCssVariables.spacing[2]};
-  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
+  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[1]};
+
+  @media (max-width: 600px) {
+    flex-wrap: wrap;
+
+    & > button:first-child {
+      flex-basis: 100%;
+    }
+  }
 `;
 
 const StyledSummary = styled.button`
-  align-items: baseline;
+  align-items: center;
   background: none;
   border: 0;
   color: ${themeCssVariables.font.color.secondary};
@@ -60,6 +67,7 @@ const StyledSummary = styled.button`
   font: inherit;
   font-size: ${themeCssVariables.font.size.sm};
   gap: ${themeCssVariables.spacing[2]};
+  min-height: 24px;
   min-width: 0;
   padding: 0;
   text-align: left;
@@ -94,39 +102,9 @@ const StyledUsageBadge = styled.button`
   flex: none;
   font: inherit;
   font-size: ${themeCssVariables.font.size.xs};
+  min-height: 24px;
   padding: 1px ${themeCssVariables.spacing[2]};
-`;
-
-const StyledEditButton = styled.button`
-  background: none;
-  border: 0;
-  color: ${themeCssVariables.font.color.tertiary};
-  cursor: pointer;
-  font: inherit;
-  font-size: ${themeCssVariables.font.size.xs};
-  opacity: 0;
-  padding: ${themeCssVariables.spacing[1]};
-
-  &[aria-expanded='true'],
-  &:focus {
-    color: ${themeCssVariables.font.color.primary};
-    opacity: 1;
-  }
-`;
-
-const StyledExpandedEditButton = styled.button`
-  align-self: flex-start;
-  background: none;
-  border: 0;
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  font: inherit;
-  font-size: ${themeCssVariables.font.size.xs};
-  padding: ${themeCssVariables.spacing[1]} 0;
-
-  &:hover {
-    color: ${themeCssVariables.font.color.primary};
-  }
+  white-space: nowrap;
 `;
 
 const StyledUnusedBadge = styled(StyledUsageBadge)`
@@ -135,11 +113,10 @@ const StyledUnusedBadge = styled(StyledUsageBadge)`
 `;
 
 const StyledWhereCited = styled.div`
-  border-top: 1px solid ${themeCssVariables.border.color.light};
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[1]};
-  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
+  padding: 0 ${themeCssVariables.spacing[4]} ${themeCssVariables.spacing[3]};
 `;
 
 const StyledWhereHeading = styled.span`
@@ -173,13 +150,7 @@ const StyledUnassigned = styled.span`
   justify-content: space-between;
 `;
 
-const StyledEditor = styled.div`
-  border-top: 1px solid ${themeCssVariables.border.color.light};
-  padding: ${themeCssVariables.spacing[3]};
-`;
-
 export const ManuscriptReferenceRow = ({
-  editor,
   figures,
   isEditing,
   onDelete,
@@ -189,6 +160,7 @@ export const ManuscriptReferenceRow = ({
   sections,
   usage,
 }: ManuscriptReferenceRowProps) => {
+  const { offPartIds } = usePaperData();
   const [expanded, setExpanded] = useState(false);
   const key = reference.citationKey?.trim() || reference.id;
   const missingFields = missingReferenceFields(reference);
@@ -206,7 +178,7 @@ export const ManuscriptReferenceRow = ({
   const UsageBadge = usage.count > 0 ? StyledUsageBadge : StyledUnusedBadge;
 
   return (
-    <StyledRow>
+    <StyledRow data-editing={isEditing || undefined}>
       <StyledRowHeader>
         <StyledSummary
           type="button"
@@ -228,27 +200,29 @@ export const ManuscriptReferenceRow = ({
             <IconAlertTriangle size={14} />
           </StyledWarning>
         ) : null}
-        <StyledEditButton
-          type="button"
+        <ResearchButton
+          title="Edit"
+          level="text"
           aria-expanded={isEditing}
-          data-reference-hover-action
+          aria-label={`Edit ${key}`}
           onClick={onEdit}
-        >
-          Edit
-        </StyledEditButton>
-        <StyledEditButton
-          type="button"
-          data-reference-hover-action
+        />
+        <ResearchButton
+          title="Delete"
+          level="text"
+          aria-label={`Delete ${key}`}
           onClick={onDelete}
-        >
-          Delete
-        </StyledEditButton>
+        />
         <UsageBadge
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((current) => !current)}
         >
-          {usage.count > 0 ? `cited ${usage.count}×` : 'unused'}
+          {offPartIds.has(reference.id)
+            ? 'off'
+            : usage.count > 0
+              ? `cited ${usage.count}×`
+              : 'unused'}
         </UsageBadge>
       </StyledRowHeader>
       {expanded ? (
@@ -272,12 +246,9 @@ export const ManuscriptReferenceRow = ({
               <span>{unassignedCount}×</span>
             </StyledUnassigned>
           ) : null}
-          <StyledExpandedEditButton type="button" onClick={onEdit}>
-            {isEditing ? 'Close editor' : 'Edit reference'}
-          </StyledExpandedEditButton>
+          <ReferenceGroupSelect reference={reference} />
         </StyledWhereCited>
       ) : null}
-      {isEditing ? <StyledEditor>{editor}</StyledEditor> : null}
     </StyledRow>
   );
 };

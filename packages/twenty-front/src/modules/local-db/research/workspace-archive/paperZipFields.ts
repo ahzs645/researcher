@@ -28,7 +28,9 @@ export const COPIED_PART_FIELDS = {
     'wordLimit',
     'wordCount',
     'includeInExport',
+    'optionalGroup',
     'notes',
+    'refKey',
   ],
   figures: [
     'name',
@@ -46,6 +48,8 @@ export const COPIED_PART_FIELDS = {
     'tableData',
     'equationLatex',
     'diagramSource',
+    'dataLinks',
+    'optionalGroup',
     'notes',
     'datasetId',
   ],
@@ -62,6 +66,7 @@ export const COPIED_PART_FIELDS = {
     'doi',
     'url',
     'cslJson',
+    'optionalGroup',
     'notes',
     'zoteroKey',
   ],
@@ -85,6 +90,10 @@ export const COPIED_METADATA_FIELDS = [
   'notes',
   'progress',
   'targetDate',
+  'namedValues',
+  'optionalGroups',
+  'contributorDetails',
+  'researchAssets',
 ] as const satisfies ReadonlyArray<
   keyof PortableResearchPaperManifest['metadata']
 >;

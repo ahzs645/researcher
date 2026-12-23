@@ -1015,6 +1015,11 @@ export const recordTables = {
     status: v.optional(v.string()),
     storageLocation: v.optional(v.string()),
     dataGrid: v.optional(v.string()),
+    dataTable: v.optional(v.string()),
+    sourceFileName: v.optional(v.string()),
+    sourceNote: v.optional(v.string()),
+    dataDate: v.optional(v.string()),
+    contentHash: v.optional(v.string()),
     sizeGb: v.optional(v.number()),
     hasEthicsApproval: v.optional(v.boolean()),
     collectedAt: v.optional(v.string()),
@@ -1049,6 +1054,10 @@ export const recordTables = {
     supplementAffiliations: v.optional(v.string()),
     exportStyleOverrides: v.optional(v.string()),
     submissionExtras: v.optional(v.string()),
+    namedValues: v.optional(v.string()),
+    optionalGroups: v.optional(v.string()),
+    contributorDetails: v.optional(v.string()),
+    researchAssets: v.optional(v.string()),
     coverLetter: v.optional(v.string()),
     highlights: v.optional(v.string()),
     competingInterests: v.optional(v.string()),
@@ -1201,12 +1210,86 @@ export const recordTables = {
     level: v.optional(v.number()),
     wordLimit: v.optional(v.number()),
     wordCount: v.optional(v.number()),
+    refKey: v.optional(v.string()),
     includeInExport: v.optional(v.boolean()),
+    optionalGroup: v.optional(v.string()),
     notes: v.optional(v.string()),
     manuscriptId: v.optional(v.string()),
   })
     .index('by_external_id', ['id'])
 .index('by_manuscript_id', ['manuscriptId'])
+.index('by_updatedAt', ['updatedAt'])
+.index('by_createdAt', ['createdAt'])
+.index('by_deletedAt', ['deletedAt']),
+  manuscriptComment: defineTable({
+    id: v.string(),
+    workspaceId: v.optional(v.string()),
+    name: v.optional(v.string()),
+    createdAt: v.optional(v.string()),
+    createdBy: v.optional(v.any()),
+    deletedAt: v.optional(v.string()),
+    position: v.optional(v.number()),
+    searchVector: v.optional(v.string()),
+    updatedAt: v.optional(v.string()),
+    updatedBy: v.optional(v.any()),
+    body: v.optional(v.string()),
+    authorName: v.optional(v.string()),
+    authorInitials: v.optional(v.string()),
+    writtenAt: v.optional(v.string()),
+    isResolved: v.optional(v.boolean()),
+    parentCommentId: v.optional(v.string()),
+    quote: v.optional(v.string()),
+    anchorObject: v.optional(v.string()),
+    anchorRecordId: v.optional(v.string()),
+    anchorField: v.optional(v.string()),
+    anchorStart: v.optional(v.number()),
+    anchorBefore: v.optional(v.string()),
+    anchorAfter: v.optional(v.string()),
+    sourceKey: v.optional(v.string()),
+    manuscriptId: v.optional(v.string()),
+  })
+    .index('by_external_id', ['id'])
+.index('by_manuscript_id', ['manuscriptId'])
+.index('by_updatedAt', ['updatedAt'])
+.index('by_createdAt', ['createdAt'])
+.index('by_deletedAt', ['deletedAt']),
+  wordReview: defineTable({
+    id: v.string(),
+    workspaceId: v.optional(v.string()),
+    name: v.optional(v.string()),
+    createdAt: v.optional(v.string()),
+    createdBy: v.optional(v.any()),
+    deletedAt: v.optional(v.string()),
+    position: v.optional(v.number()),
+    searchVector: v.optional(v.string()),
+    updatedAt: v.optional(v.string()),
+    updatedBy: v.optional(v.any()),
+    paperId: v.optional(v.string()),
+    kind: v.optional(v.string()),
+    sentCopyId: v.optional(v.string()),
+    fileHash: v.optional(v.string()),
+    content: v.optional(v.string()),
+    decisions: v.optional(v.string()),
+  })
+    .index('by_external_id', ['id'])
+.index('by_updatedAt', ['updatedAt'])
+.index('by_createdAt', ['createdAt'])
+.index('by_deletedAt', ['deletedAt']),
+  chartStyle: defineTable({
+    id: v.string(),
+    workspaceId: v.optional(v.string()),
+    name: v.optional(v.string()),
+    createdAt: v.optional(v.string()),
+    createdBy: v.optional(v.any()),
+    deletedAt: v.optional(v.string()),
+    position: v.optional(v.number()),
+    searchVector: v.optional(v.string()),
+    updatedAt: v.optional(v.string()),
+    updatedBy: v.optional(v.any()),
+    kind: v.optional(v.string()),
+    content: v.optional(v.string()),
+  })
+    .index('by_external_id', ['id'])
 .index('by_updatedAt', ['updatedAt'])
 .index('by_createdAt', ['createdAt'])
 .index('by_deletedAt', ['deletedAt']),
@@ -1229,6 +1312,8 @@ export const recordTables = {
     tableData: v.optional(v.string()),
     equationLatex: v.optional(v.string()),
     diagramSource: v.optional(v.string()),
+    dataLinks: v.optional(v.string()),
+    optionalGroup: v.optional(v.string()),
     imageSource: v.optional(v.string()),
     imageUrl: v.optional(v.string()),
     altText: v.optional(v.string()),
@@ -1269,6 +1354,7 @@ export const recordTables = {
     doi: v.optional(v.string()),
     url: v.optional(v.string()),
     cslJson: v.optional(v.string()),
+    optionalGroup: v.optional(v.string()),
     zoteroKey: v.optional(v.string()),
     notes: v.optional(v.string()),
     manuscriptId: v.optional(v.string()),
@@ -1320,6 +1406,7 @@ export const recordTables = {
     keywordMaximum: v.optional(v.number()),
     requiredArtifacts: v.optional(v.array(v.string())),
     submissionRequirements: v.optional(v.string()),
+    submissionPackage: v.optional(v.string()),
     lineNumbering: v.optional(v.boolean()),
     pageNumbering: v.optional(v.boolean()),
     sectionNumbering: v.optional(v.boolean()),
@@ -1436,6 +1523,63 @@ export const recordTables = {
   })
     .index('by_external_id', ['id'])
 .index('by_obligation_id', ['obligationId'])
+.index('by_updatedAt', ['updatedAt'])
+.index('by_createdAt', ['createdAt'])
+.index('by_deletedAt', ['deletedAt']),
+  submissionRound: defineTable({
+    id: v.string(),
+    workspaceId: v.optional(v.string()),
+    name: v.optional(v.string()),
+    createdAt: v.optional(v.string()),
+    createdBy: v.optional(v.any()),
+    deletedAt: v.optional(v.string()),
+    position: v.optional(v.number()),
+    searchVector: v.optional(v.string()),
+    updatedAt: v.optional(v.string()),
+    updatedBy: v.optional(v.any()),
+    journalName: v.optional(v.string()),
+    stage: v.optional(v.string()),
+    submittedAt: v.optional(v.string()),
+    decision: v.optional(v.string()),
+    decidedAt: v.optional(v.string()),
+    manuscriptNumber: v.optional(v.string()),
+    savePointId: v.optional(v.string()),
+    files: v.optional(v.string()),
+    orderIndex: v.optional(v.number()),
+    notes: v.optional(v.string()),
+    manuscriptId: v.optional(v.string()),
+  })
+    .index('by_external_id', ['id'])
+.index('by_manuscript_id', ['manuscriptId'])
+.index('by_updatedAt', ['updatedAt'])
+.index('by_createdAt', ['createdAt'])
+.index('by_deletedAt', ['deletedAt']),
+  reviewerComment: defineTable({
+    id: v.string(),
+    workspaceId: v.optional(v.string()),
+    name: v.optional(v.string()),
+    createdAt: v.optional(v.string()),
+    createdBy: v.optional(v.any()),
+    deletedAt: v.optional(v.string()),
+    position: v.optional(v.number()),
+    searchVector: v.optional(v.string()),
+    updatedAt: v.optional(v.string()),
+    updatedBy: v.optional(v.any()),
+    reviewer: v.optional(v.string()),
+    commentNumber: v.optional(v.number()),
+    commentText: v.optional(v.string()),
+    replyText: v.optional(v.string()),
+    changeText: v.optional(v.string()),
+    passages: v.optional(v.string()),
+    status: v.optional(v.string()),
+    hasNoChange: v.optional(v.boolean()),
+    orderIndex: v.optional(v.number()),
+    submissionRoundId: v.optional(v.string()),
+    manuscriptId: v.optional(v.string()),
+  })
+    .index('by_external_id', ['id'])
+.index('by_submissionRound_id', ['submissionRoundId'])
+.index('by_manuscript_id', ['manuscriptId'])
 .index('by_updatedAt', ['updatedAt'])
 .index('by_createdAt', ['createdAt'])
 .index('by_deletedAt', ['deletedAt']),

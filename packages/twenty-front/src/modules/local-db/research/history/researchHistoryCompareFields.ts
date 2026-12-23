@@ -1,3 +1,4 @@
+import { parseTableText } from '@/local-db/research/linked-data/dataTable';
 import { isGraphKitSource } from '@/local-db/research/manuscript/manuscriptDiagram';
 import { parseMarkdownTable } from '@/local-db/research/manuscript/manuscriptTables';
 import { RESEARCH_OBJECT_SPECS } from '@/local-db/research/researchObjectModel';
@@ -8,6 +9,11 @@ import {
   describeChartChanges,
 } from './researchHistoryChartDiff';
 import { canonicalJson } from './researchHistoryHash';
+import {
+  describeGroupChanges,
+  describeLinkChanges,
+  describeNamedValueChanges,
+} from './researchHistoryLinkedData';
 import { diffSequences, listReplacements } from './researchHistorySequenceDiff';
 import {
   describeValue,
@@ -102,9 +108,34 @@ const describeImage = (value: unknown): string => {
 const plural = (count: number, noun: string) =>
   `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-const describeTableChanges = (before: string, after: string): string[] => {
-  const first = parseMarkdownTable(before);
-  const second = parseMarkdownTable(after);
+const readTableRows = (text: string): string[][] => {
+  try {
+    const { columns, rows } = parseTableText(text);
+    return [columns, ...rows];
+  } catch {
+    return [];
+  }
+};
+
+// Comparing row by row takes too long above this, and nobody reads it.
+const MAX_COMPARED_ROWS = 3000;
+
+const describeDataChanges = (before: string, after: string): string[] => {
+  const [first, second] = [readTableRows(before), readTableRows(after)];
+  const longest = Math.max(first.length, second.length);
+  return first.length === 0 ||
+    second.length === 0 ||
+    longest > MAX_COMPARED_ROWS
+    ? [
+        `${plural(Math.max(0, first.length - 1), 'row')} → ${plural(Math.max(0, second.length - 1), 'row')}, with other contents`,
+      ]
+    : describeTableChanges(first, second);
+};
+
+const describeTableChanges = (
+  first: string[][],
+  second: string[][],
+): string[] => {
   const header = second[0] ?? first[0] ?? [];
   const cells: string[] = [];
   let changedCells = 0;
@@ -202,6 +233,15 @@ const isJsonText = (value: unknown): boolean => {
   }
 };
 
+const LINKED_DATA_FIELDS: Record<
+  string,
+  ((before: string, after: string) => string[]) | undefined
+> = {
+  namedValues: describeNamedValueChanges,
+  optionalGroups: describeGroupChanges,
+  dataLinks: describeLinkChanges,
+};
+
 const compareDiagrams = (before: string, after: string): FieldChange => {
   const field = 'diagramSource';
   const isChart = isGraphKitSource(after.length > 0 ? after : before);
@@ -251,7 +291,28 @@ export const compareField = (
       kind: 'NOTE',
       field,
       label: 'Table',
-      details: describeTableChanges(textOf(before), textOf(after)),
+      details: describeTableChanges(
+        parseMarkdownTable(textOf(before)),
+        parseMarkdownTable(textOf(after)),
+      ),
+    };
+  }
+  if (field === 'dataTable') {
+    return {
+      kind: 'NOTE',
+      field,
+      label,
+      details: describeDataChanges(textOf(before), textOf(after)),
+    };
+  }
+  const describeLinkedData = LINKED_DATA_FIELDS[field];
+  if (describeLinkedData !== undefined) {
+    const details = describeLinkedData(textOf(before), textOf(after));
+    return {
+      kind: 'NOTE',
+      field,
+      label,
+      details: details.length > 0 ? details : ['Written another way'],
     };
   }
   if (field === 'titlePageExtraLines') {

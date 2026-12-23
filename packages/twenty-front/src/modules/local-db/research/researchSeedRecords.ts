@@ -1602,6 +1602,7 @@ const journalTemplateRecords = (): SeedRecord[] => [
     citationStyleId: 'copernicus-publications',
     sectionSkeleton: COPERNICUS_SECTION_SKELETON,
     submissionRequirements: COPERNICUS_SUBMISSION_REQUIREMENTS,
+    submissionPackage: 'copernicus-publications',
     figureLabelFormat: 'Figure {n}',
     tableLabelFormat: 'Table {n}',
     supplementPrefix: 'S',

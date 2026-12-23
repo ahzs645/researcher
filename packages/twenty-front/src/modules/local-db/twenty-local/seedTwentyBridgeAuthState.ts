@@ -7,6 +7,7 @@ import { currentWorkspaceMembersState } from '@/auth/states/currentWorkspaceMemb
 import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
 import { isCurrentUserLoadedState } from '@/auth/states/isCurrentUserLoadedState';
 import { tokenPairState } from '@/auth/states/tokenPairState';
+import { readChosenColorScheme } from '@/local-db/twenty-local/readChosenColorScheme';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { PermissionFlagType } from '~/generated-metadata/graphql';
 import { mockedUserData } from '~/testing/mock-data/users';
@@ -47,6 +48,16 @@ export const seedTwentyBridgeAuthState = () => {
   jotaiStore.set(
     currentWorkspaceMemberState.atom,
     mockedUserData.workspaceMember,
+  );
+  // There is no account to keep the choice of a dark screen, and the member it
+  // is read from is made anew each time.
+  jotaiStore.set(currentWorkspaceMemberState.atom, (member) =>
+    member === null
+      ? null
+      : {
+          ...member,
+          colorScheme: readChosenColorScheme() ?? member.colorScheme,
+        },
   );
   jotaiStore.set(
     currentWorkspaceMembersState.atom,

@@ -1,5 +1,4 @@
 import { styled } from '@linaria/react';
-import { H2Title } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptChartTools } from '@/local-db/research/components/ManuscriptChartTools';
@@ -25,10 +24,6 @@ const StyledTab = styled.div`
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[3]};
-
-  & h2 {
-    margin-bottom: 0;
-  }
 `;
 
 export const ManuscriptFiguresTab = ({
@@ -41,7 +36,6 @@ export const ManuscriptFiguresTab = ({
   onFigureStyleChange,
 }: ManuscriptFiguresTabProps) => (
   <StyledTab>
-    <H2Title title="Figures, tables & equations" />
     <ManuscriptChartTools
       manuscriptId={manuscriptId}
       figures={figures}
@@ -49,15 +43,19 @@ export const ManuscriptFiguresTab = ({
       style={style}
       onChanged={onChanged}
     >
-      <ManuscriptFigurePanel
-        manuscriptId={manuscriptId}
-        figures={figures}
-        sections={sections}
-        style={style}
-        onChanged={onChanged}
-        onSelectSection={onSelectSection}
-        onFigureStyleChange={onFigureStyleChange}
-      />
+      {(combineAction, combineForm) => (
+        <ManuscriptFigurePanel
+          toolbarActions={combineAction}
+          toolbarForm={combineForm}
+          manuscriptId={manuscriptId}
+          figures={figures}
+          sections={sections}
+          style={style}
+          onChanged={onChanged}
+          onSelectSection={onSelectSection}
+          onFigureStyleChange={onFigureStyleChange}
+        />
+      )}
     </ManuscriptChartTools>
   </StyledTab>
 );

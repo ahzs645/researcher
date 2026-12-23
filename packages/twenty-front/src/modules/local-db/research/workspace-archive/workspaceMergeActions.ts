@@ -1,5 +1,8 @@
 import { type DataSourceRecord } from 'twenty-shared/data-source';
 
+import { COMMENT_OBJECT_NAME } from '@/local-db/research/word-review/comments/commentFields';
+import { withCopiedCommentLinks } from '@/local-db/research/word-review/comments/commentStore';
+
 import {
   type IncomingWorkspace,
   loadIncomingRecord,
@@ -208,6 +211,14 @@ export const copyIncomingPaper = async ({
         ? newIds.get(record.sectionId)
         : undefined;
     if (newSectionId !== undefined) record.sectionId = newSectionId;
+    if (objectName === COMMENT_OBJECT_NAME) {
+      Object.assign(
+        record,
+        withCopiedCommentLinks(record, (id) =>
+          id === manuscriptId ? newManuscriptId : newIds.get(id),
+        ),
+      );
+    }
   }
   return { manuscriptId: newManuscriptId, writes };
 };

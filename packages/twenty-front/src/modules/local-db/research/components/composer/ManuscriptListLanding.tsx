@@ -3,6 +3,8 @@ import { isDefined } from 'twenty-shared/utils';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 import { useMemo, useState } from 'react';
 
+import { ResearchSelect } from '@/local-db/research/components/interface/ResearchSelect';
+import { StyledResearchInput } from '@/local-db/research/components/interface/ResearchFields';
 import {
   type ManuscriptRecord,
   type SectionRecord,
@@ -16,8 +18,16 @@ type ManuscriptListLandingProps = {
 
 const StyledTable = styled.table`
   border-collapse: collapse;
+  color: ${themeCssVariables.font.color.secondary};
   font-size: ${themeCssVariables.font.size.md};
   width: 100%;
+
+  /* A phone shows the title, the status and the date. */
+  @media (max-width: 600px) {
+    & :is(th, td):is(:nth-child(2), :nth-child(4), :nth-child(n + 6)) {
+      display: none;
+    }
+  }
 `;
 
 const StyledControls = styled.div`
@@ -26,23 +36,9 @@ const StyledControls = styled.div`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledControl = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font: inherit;
+const StyledControl = styled(StyledResearchInput)`
   min-width: min(280px, 100%);
-  padding: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledSelect = styled.select`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font: inherit;
-  padding: ${themeCssVariables.spacing[2]};
+  width: auto;
 `;
 
 const StyledHeaderCell = styled.th`
@@ -69,9 +65,18 @@ const StyledCell = styled.td`
   vertical-align: top;
 `;
 
-const StyledTitle = styled.span`
+const StyledTitle = styled.button`
+  background: none;
+  border: 0;
   color: ${themeCssVariables.font.color.primary};
-  font-weight: ${themeCssVariables.font.weight.medium};
+  cursor: pointer;
+  font-size: ${themeCssVariables.font.size.md};
+  font-weight: ${themeCssVariables.font.weight.semiBold};
+  min-height: 24px;
+  padding: 0;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 `;
 
 const StyledMuted = styled.span`
@@ -150,7 +155,7 @@ export const ManuscriptListLanding = ({
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <StyledSelect
+        <ResearchSelect
           aria-label="Sort manuscripts"
           value={sort}
           onChange={(event) =>
@@ -160,7 +165,7 @@ export const ManuscriptListLanding = ({
           <option value="modified">Recently modified</option>
           <option value="title">Title</option>
           <option value="status">Status</option>
-        </StyledSelect>
+        </ResearchSelect>
       </StyledControls>
       <StyledTable>
         <thead>
@@ -181,20 +186,19 @@ export const ManuscriptListLanding = ({
               words: 0,
             };
             return (
+              // The title is the button; the rest of the row only helps a mouse.
               <StyledRow
                 key={manuscript.id}
-                tabIndex={0}
-                role="button"
                 onClick={() => onOpen(manuscript.id)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    onOpen(manuscript.id);
-                  }
-                }}
               >
                 <StyledCell>
-                  <StyledTitle>
+                  <StyledTitle
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onOpen(manuscript.id);
+                    }}
+                  >
                     {manuscript.name ?? 'Untitled manuscript'}
                   </StyledTitle>
                 </StyledCell>

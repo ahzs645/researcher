@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useEffect, useMemo } from 'react';
 import { type ManuscriptGraphKitEditorProps } from '@/local-db/research/components/ManuscriptGraphKitEditor';
 import { ManuscriptGraphKitToolbar } from '@/local-db/research/components/ManuscriptGraphKitToolbar';
 import { useManuscriptChartLibrary } from '@/local-db/research/components/ManuscriptChartLibraryContext';
+import { useChartStyleStore } from '@/local-db/research/hooks/useChartStyleStore';
 import { loadFigureFonts } from '@/local-db/research/manuscript/manuscriptFigureFonts';
 import {
   figureDotsPerInch,
@@ -82,6 +83,7 @@ export const ManuscriptGraphKitChartEditor = ({
         }),
     [library, source],
   );
+  const styleStore = useChartStyleStore();
   const checkOptions = useMemo(() => figureCheckOptions(style), [style]);
   const render = useCallback(
     (figure: Figure) =>
@@ -104,6 +106,7 @@ export const ManuscriptGraphKitChartEditor = ({
       fileName={fileName}
       applyLabel={applyLabel}
       charts={charts}
+      styleStore={styleStore}
       checkOptions={checkOptions}
       pngDpi={figureDotsPerInch(style)}
       pdfFonts={loadFigureFonts}

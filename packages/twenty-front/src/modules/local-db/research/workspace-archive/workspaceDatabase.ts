@@ -86,7 +86,10 @@ export const describeLocalRecord = async (
   label: labelOf(record),
   ...(typeof record.manuscriptId === 'string'
     ? { manuscriptId: record.manuscriptId }
-    : {}),
+    : // How a Word file names its paper.
+      typeof record.paperId === 'string'
+      ? { manuscriptId: record.paperId }
+      : {}),
   ...(typeof record.updatedAt === 'string'
     ? { updatedAt: record.updatedAt }
     : {}),

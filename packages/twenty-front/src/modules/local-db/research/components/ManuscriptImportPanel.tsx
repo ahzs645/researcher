@@ -67,7 +67,7 @@ export const ManuscriptImportPanel = ({
         title="Import document…"
         variant={variant}
         accent={variant === 'primary' ? 'blue' : 'default'}
-        size="small"
+        size="medium"
         onClick={() =>
           openManuscriptImportWizard({
             manuscriptId,

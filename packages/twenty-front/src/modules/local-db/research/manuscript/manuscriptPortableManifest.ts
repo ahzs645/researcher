@@ -1,3 +1,7 @@
+import { isNonEmptyString } from '@sniptt/guards';
+
+import { fillOptionalPassages } from '@/local-db/research/optional-passages/optionalPassages';
+
 import {
   parseManuscriptAffiliations,
   parseManuscriptAuthors,
@@ -39,6 +43,11 @@ export type PortableManuscriptMetadata = {
   progress?: number;
   targetDate?: string;
   exportStyleOverrides?: string;
+  // As stored, see linked-data and optional-passages.
+  namedValues?: string;
+  optionalGroups?: string;
+  contributorDetails?: string;
+  researchAssets?: string;
 };
 
 export type PortableManuscriptSource = {
@@ -75,9 +84,11 @@ export type PortableResearchPaperManifest = {
     status: string;
     orderIndex: number;
     level?: number;
+    refKey?: string;
     wordLimit?: number;
     wordCount: number;
     includeInExport: boolean;
+    optionalGroup?: string;
     notes?: string;
   }>;
   figures: Array<{
@@ -99,6 +110,8 @@ export type PortableResearchPaperManifest = {
     tableData?: string;
     equationLatex?: string;
     diagramSource?: string;
+    dataLinks?: string;
+    optionalGroup?: string;
     notes?: string;
     datasetId?: string;
   }>;
@@ -116,14 +129,21 @@ export type PortableResearchPaperManifest = {
     doi?: string;
     url?: string;
     cslJson?: string;
+    optionalGroup?: string;
     notes?: string;
     zoteroKey?: string;
   }>;
   exportStyle: JournalStyle;
   citationProvenance?: ManuscriptCitationProvenance;
   submissionMaterials: SubmissionMaterials;
+  // Remarks on the paper, when the author chose to send them along.
+  comments?: PortablePaperRecords['comments'];
   identity?: PortablePaperIdentity;
   linkedRecords?: PortableLinkedRecords;
+  // For a script that keeps optional passages in files of their own: the text
+  // by "group/passage", put into the marks of the sections on the way in.
+  // The app never writes this, it keeps each passage where it stands.
+  optionalPassages?: Record<string, string>;
 };
 
 export const buildPortableResearchPaperManifest = (
@@ -177,11 +197,17 @@ export const buildPortableResearchPaperManifest = (
       status: section.status ?? 'DRAFTING',
       orderIndex: section.orderIndex ?? index,
       level: section.level ?? 1,
+      ...(typeof section.refKey === 'string' && section.refKey.length > 0
+        ? { refKey: section.refKey }
+        : {}),
       ...(section.wordLimit !== null && section.wordLimit !== undefined
         ? { wordLimit: section.wordLimit }
         : {}),
       wordCount: section.wordCount ?? 0,
       includeInExport: section.includeInExport !== false,
+      ...(isNonEmptyString(section.optionalGroup)
+        ? { optionalGroup: section.optionalGroup }
+        : {}),
     })),
     figures: source.figures.map((figure, index) => {
       const { refKey, path: imagePath } = figureAssets[index];
@@ -223,6 +249,12 @@ export const buildPortableResearchPaperManifest = (
         ...(figure.diagramSource !== null && figure.diagramSource !== undefined
           ? { diagramSource: figure.diagramSource }
           : {}),
+        ...(isNonEmptyString(figure.dataLinks)
+          ? { dataLinks: figure.dataLinks }
+          : {}),
+        ...(isNonEmptyString(figure.optionalGroup)
+          ? { optionalGroup: figure.optionalGroup }
+          : {}),
       };
     }),
     references: source.references.map((reference, index) => ({
@@ -257,6 +289,9 @@ export const buildPortableResearchPaperManifest = (
         : {}),
       ...(reference.cslJson !== null && reference.cslJson !== undefined
         ? { cslJson: reference.cslJson }
+        : {}),
+      ...(isNonEmptyString(reference.optionalGroup)
+        ? { optionalGroup: reference.optionalGroup }
         : {}),
       ...(reference.notes !== null && reference.notes !== undefined
         ? { notes: reference.notes }
@@ -293,11 +328,22 @@ export const parsePortableResearchPaperManifest = (
   ) {
     throw new Error('Unsupported or invalid research-paper manifest');
   }
-  const manifest = parsed as PortableResearchPaperManifest;
+  const { optionalPassages, ...manifest } =
+    parsed as PortableResearchPaperManifest;
+  const passages: Record<string, string> = isRecord(optionalPassages)
+    ? Object.fromEntries(
+        Object.entries(optionalPassages).filter(
+          (entry): entry is [string, string] => typeof entry[1] === 'string',
+        ),
+      )
+    : {};
   return {
     ...manifest,
     sections: manifest.sections.map((section) => ({
       ...section,
+      ...(typeof section.content === 'string'
+        ? { content: fillOptionalPassages(section.content, passages) }
+        : {}),
       level: section.level ?? 1,
     })),
   };

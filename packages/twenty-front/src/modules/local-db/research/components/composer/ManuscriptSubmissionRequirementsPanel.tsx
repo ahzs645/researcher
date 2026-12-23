@@ -4,6 +4,10 @@ import { useDebouncedCallback } from 'use-debounce';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import {
+  StyledCard,
+  StyledCardTitle,
+} from '@/local-db/research/submission/components/submissionCardStyles';
 import { useManuscriptSaveStatus } from '@/local-db/research/components/composer/ManuscriptSaveStatusContext';
 import { ManuscriptSubmissionRequirementRow } from '@/local-db/research/components/composer/ManuscriptSubmissionRequirementRow';
 import { ManuscriptSubmissionRequirementPicker } from '@/local-db/research/components/composer/ManuscriptSubmissionRequirementPicker';
@@ -34,12 +38,6 @@ type ManuscriptSubmissionRequirementsPanelProps = {
   onKeepJournalValue: (key: string, value: string) => Promise<void>;
 };
 
-const StyledPanel = styled.section`
-  display: flex;
-  flex-direction: column;
-  gap: ${themeCssVariables.spacing[3]};
-`;
-
 const StyledHeader = styled.div`
   align-items: baseline;
   display: flex;
@@ -48,25 +46,17 @@ const StyledHeader = styled.div`
   justify-content: space-between;
 `;
 
-const StyledTitle = styled.h3`
-  color: ${themeCssVariables.font.color.primary};
-  font-size: ${themeCssVariables.font.size.lg};
-  margin: 0;
-`;
-
 const StyledMeta = styled.span`
   color: ${themeCssVariables.font.color.tertiary};
   font-size: ${themeCssVariables.font.size.xs};
 `;
 
 const StyledEmpty = styled.div`
-  background: ${themeCssVariables.background.secondary};
-  border-radius: ${themeCssVariables.border.radius.sm};
   color: ${themeCssVariables.font.color.secondary};
   display: flex;
   flex-direction: column;
+  font-size: ${themeCssVariables.font.size.sm};
   gap: ${themeCssVariables.spacing[2]};
-  padding: ${themeCssVariables.spacing[3]};
 `;
 
 const StyledWarning = styled.div`
@@ -157,20 +147,20 @@ export const ManuscriptSubmissionRequirementsPanel = ({
 
   if (template === undefined) {
     return (
-      <StyledPanel>
-        <StyledTitle>Journal submission checklist</StyledTitle>
+      <StyledCard>
+        <StyledCardTitle>Journal submission checklist</StyledCardTitle>
         <StyledEmpty>
           Pick a target journal to see and complete its submission checklist.
           <div>
             <Button
               title="Pick target journal"
               variant="secondary"
-              size="small"
+              size="medium"
               onClick={onPickTargetJournal}
             />
           </div>
         </StyledEmpty>
-      </StyledPanel>
+      </StyledCard>
     );
   }
 
@@ -225,11 +215,11 @@ export const ManuscriptSubmissionRequirementsPanel = ({
     }
   };
   return (
-    <StyledPanel>
+    <StyledCard>
       <StyledHeader>
-        <StyledTitle>
+        <StyledCardTitle>
           {template.name ?? 'Journal'} submission checklist
-        </StyledTitle>
+        </StyledCardTitle>
         <StyledMeta>
           {filledCount} of {resolvedItems.length} complete
         </StyledMeta>
@@ -242,7 +232,7 @@ export const ManuscriptSubmissionRequirementsPanel = ({
             <Button
               title={`Set ${template.name ?? 'journal'} as target`}
               variant="secondary"
-              size="small"
+              size="medium"
               onClick={() =>
                 void onConfirmTargetJournal().catch(() =>
                   enqueueErrorSnackBar({
@@ -319,6 +309,6 @@ export const ManuscriptSubmissionRequirementsPanel = ({
           void saveRequirements([...requirements, requirement])
         }
       />
-    </StyledPanel>
+    </StyledCard>
   );
 };

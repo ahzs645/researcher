@@ -1,6 +1,5 @@
 import { styled } from '@linaria/react';
 import { useEffect, useState } from 'react';
-import { H2Title } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { useHeldRecord } from '@/local-db/research/components/composer/hooks/useHeldRecord';
@@ -56,11 +55,7 @@ type ManuscriptTitlePageTabProps = {
 const StyledTab = styled.div`
   display: flex;
   flex-direction: column;
-  gap: ${themeCssVariables.spacing[3]};
-
-  & h2 {
-    margin-bottom: 0;
-  }
+  gap: ${themeCssVariables.spacing[4]};
 `;
 
 export const ManuscriptTitlePageTab = ({
@@ -188,7 +183,6 @@ export const ManuscriptTitlePageTab = ({
 
   return (
     <StyledTab>
-      <H2Title title="Front matter" />
       <StyledTitlePageColumns>
         <ManuscriptTitlePageFields
           contributors={contributors}

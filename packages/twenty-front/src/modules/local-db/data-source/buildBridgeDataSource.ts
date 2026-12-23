@@ -175,7 +175,14 @@ export const getBridgeDataSource = () => {
       //   7 → 8  journal export page-layout and typography fields
       //   8 → 9  figure.diagramSource (Mermaid) and journal.titlePageTemplate
       //   9 → 10 journal.paragraphFirstLineIndent
-      schemaVersion: 10,
+      //   10 → 11 a dataset's table and where it came from, chart links, named
+      //          numbers and optional groups
+      //   11 → 12 comments on a paper and Word files under review:
+      //          manuscriptComment + its relation, wordReview
+      //   12 → 13 submissionRound / reviewerComment objects, and fields for the
+      //          submission package
+      //   13 → 14 chartStyle, the looks saved for charts
+      schemaVersion: 14,
     });
   }
   return cachedDataSource;

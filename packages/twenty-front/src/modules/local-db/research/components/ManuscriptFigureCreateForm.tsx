@@ -3,6 +3,8 @@ import { type ChangeEvent, useRef } from 'react';
 import { Button, type SelectOption } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { StyledResearchInput } from '@/local-db/research/components/interface/ResearchFields';
+import { ResearchFormRow } from '@/local-db/research/components/interface/ResearchFormRow';
 import { ManuscriptDiagramEditor } from '@/local-db/research/components/ManuscriptDiagramEditor';
 import { ManuscriptGraphKitEditor } from '@/local-db/research/components/ManuscriptGraphKitEditor';
 import { ManuscriptTableEditor } from '@/local-db/research/components/ManuscriptTableEditor';
@@ -80,15 +82,6 @@ const StyledForm = styled.div`
   padding-top: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledInput = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-size: ${themeCssVariables.font.size.sm};
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
-`;
-
 const StyledActions = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -144,20 +137,27 @@ export const ManuscriptFigureCreateForm = ({
 
   return (
     <StyledForm>
-      <StyledInput
-        placeholder="Caption / title"
-        value={caption}
-        onChange={(event) => onCaptionChange(event.target.value)}
-      />
+      <ResearchFormRow
+        label="Caption"
+        hint="Needed before it can be added. The first words become its name."
+      >
+        <StyledResearchInput
+          placeholder="What the figure or table shows"
+          value={caption}
+          onChange={(event) => onCaptionChange(event.target.value)}
+        />
+      </ResearchFormRow>
       <StyledActions>
         <Select
           dropdownId="figure-asset-kind-select"
+          label="Kind"
           options={ASSET_KIND_OPTIONS}
           value={assetKind}
           onChange={onAssetKindChange}
         />
         <Select
           dropdownId="figure-placement-select"
+          label="Place"
           options={PLACEMENT_OPTIONS}
           value={placement}
           onChange={onPlacementChange}
@@ -167,12 +167,14 @@ export const ManuscriptFigureCreateForm = ({
         <StyledActions>
           <Select
             dropdownId="chart-kind-select"
+            label="Chart type"
             options={CHART_KIND_OPTIONS}
             value={chartKind}
             onChange={(value) => onChartKindChange(value as ChartKind)}
           />
           <Select
             dropdownId="chart-dataset-select"
+            label="Data"
             options={datasetOptions}
             value={chartDatasetId ?? NO_DATASET}
             onChange={(value) =>
@@ -215,11 +217,16 @@ export const ManuscriptFigureCreateForm = ({
           onChange={onDiagramSourceChange}
         />
       ) : (
-        <StyledInput
-          placeholder="Image URL (optional)"
-          value={imageUrl}
-          onChange={(event) => onImageUrlChange(event.target.value)}
-        />
+        <ResearchFormRow
+          label="Image address (optional)"
+          hint="Leave it empty to upload an image instead."
+        >
+          <StyledResearchInput
+            placeholder="https://…"
+            value={imageUrl}
+            onChange={(event) => onImageUrlChange(event.target.value)}
+          />
+        </ResearchFormRow>
       )}
       <StyledActions>
         {assetKind === 'GRAPH_KIT' ? null : (
@@ -227,7 +234,7 @@ export const ManuscriptFigureCreateForm = ({
             title="Add"
             variant="primary"
             accent="blue"
-            size="small"
+            size="medium"
             disabled={isAdding || !canAdd}
             onClick={onAdd}
           />
@@ -238,7 +245,7 @@ export const ManuscriptFigureCreateForm = ({
           <Button
             title="Upload image…"
             variant="secondary"
-            size="small"
+            size="medium"
             disabled={isAdding || !canAdd}
             onClick={() => fileInputRef.current?.click()}
           />

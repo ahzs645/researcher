@@ -96,7 +96,9 @@ const ManuscriptMermaidDiagramNode = ({
           <StyledActions>
             <Button
               title="Save diagram"
-              size="small"
+              variant="primary"
+              accent="blue"
+              size="medium"
               disabled={draft.trim().length === 0}
               onClick={(event) => {
                 event.stopPropagation();

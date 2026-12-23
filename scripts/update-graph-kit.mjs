@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // Pin GraphKit, the chart library behind Researcher's publication figures.
 //
-//   node scripts/update-graph-kit.mjs [branch, tag or commit]   (default: main)
+//   node scripts/update-graph-kit.mjs [branch, tag or commit] [repository]
+//
+// The defaults are `main` of the repository on GitHub; a folder with a checkout
+// works as the repository too.
 //
 // GraphKit is distributed by Git commit, not by npm, and its repository holds
 // no build output. A Git dependency would make every install clone and compile
@@ -23,13 +26,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const REPOSITORY = 'https://github.com/ahzs645/graph-kit';
 const PACKAGE_NAME = '@ahzs645/graph-kit';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const frontend = join(root, 'packages/twenty-front');
 const vendor = join(frontend, 'vendor');
 const revision = process.argv[2] ?? 'main';
+const repository = process.argv[3] ?? 'https://github.com/ahzs645/graph-kit';
 const work = mkdtempSync(join(tmpdir(), 'graph-kit-'));
 
 const run = (command, args, cwd) =>
@@ -42,7 +45,7 @@ const run = (command, args, cwd) =>
 try {
   const source = join(work, 'source');
   const staged = join(work, 'package');
-  run('git', ['clone', '--quiet', REPOSITORY, source], work);
+  run('git', ['clone', '--quiet', repository, source], work);
   run('git', ['checkout', '--quiet', revision], source);
   const commit = run('git', ['rev-parse', '--short=12', 'HEAD'], source).trim();
   run('npm', ['ci', '--silent'], source);
@@ -53,7 +56,10 @@ try {
   for (const entry of ['dist', 'package.json', 'README.md']) {
     cpSync(join(source, entry), join(staged, entry), { recursive: true });
   }
-  const [{ filename }] = JSON.parse(run('npm', ['pack', '--json'], staged));
+  // It is compiled already, and its `prepare` script would look for the source.
+  const [{ filename }] = JSON.parse(
+    run('npm', ['pack', '--json', '--ignore-scripts'], staged),
+  );
 
   mkdirSync(vendor, { recursive: true });
   for (const name of readdirSync(vendor)) {

@@ -3,12 +3,20 @@ import { useState } from 'react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSelect } from '@/local-db/research/components/interface/ResearchSelect';
+import {
+  StyledResearchField,
+  StyledResearchInput,
+  StyledResearchTextarea,
+} from '@/local-db/research/components/interface/ResearchFields';
 import { useManuscriptDraft } from '@/local-db/research/components/composer/hooks/useManuscriptDraft';
 import {
   referenceFormValuesWithEditedCsl,
   type ReferenceFormValues,
   validateReferenceCslJson,
 } from '@/local-db/research/manuscript/manuscriptReferenceForm';
+
+export const REFERENCE_FORM_SOURCE = 'reference-form';
 
 type ManuscriptReferenceEditorProps = {
   initialValues: ReferenceFormValues;
@@ -24,69 +32,17 @@ const StyledForm = styled.form`
   gap: ${themeCssVariables.spacing[3]};
 `;
 
+// Two columns in a wide place, one in a side panel or on a phone.
 const StyledGrid = styled.div`
   display: grid;
-  gap: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-
-  @media (max-width: 720px) {
-    grid-template-columns: 1fr;
-  }
+  gap: ${themeCssVariables.spacing[3]};
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
 `;
 
-const StyledField = styled.label`
-  color: ${themeCssVariables.font.color.secondary};
-  display: flex;
-  flex-direction: column;
-  font-size: ${themeCssVariables.font.size.xs};
-  gap: ${themeCssVariables.spacing[1]};
-`;
-
-const StyledInput = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font: inherit;
+const StyledTextarea = styled(StyledResearchTextarea)`
+  font-family: ${themeCssVariables.code.font.family};
   font-size: ${themeCssVariables.font.size.sm};
-  min-width: 0;
-  padding: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledSelect = styled.select`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font: inherit;
-  font-size: ${themeCssVariables.font.size.sm};
-  min-width: 0;
-  padding: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledAdvanced = styled.details`
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.xs};
-
-  & > summary {
-    cursor: pointer;
-    font-weight: ${themeCssVariables.font.weight.medium};
-  }
-`;
-
-const StyledTextarea = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  display: block;
-  font-family: monospace;
-  font-size: ${themeCssVariables.font.size.xs};
-  margin-top: ${themeCssVariables.spacing[2]};
   min-height: 120px;
-  padding: ${themeCssVariables.spacing[2]};
-  resize: vertical;
-  width: 100%;
 `;
 
 const StyledError = styled.span`
@@ -100,9 +56,16 @@ const StyledHint = styled.span`
 `;
 
 const StyledActions = styled.div`
+  background: ${themeCssVariables.background.primary};
+  border-top: 1px solid ${themeCssVariables.border.color.light};
+  /* Stays in view at the end of its panel while the fields scroll. */
+  bottom: calc(-1 * ${themeCssVariables.spacing[4]});
   display: flex;
   gap: ${themeCssVariables.spacing[2]};
-  justify-content: flex-end;
+  margin: 0 calc(-1 * ${themeCssVariables.spacing[4]})
+    calc(-1 * ${themeCssVariables.spacing[4]});
+  padding: ${themeCssVariables.spacing[3]} ${themeCssVariables.spacing[4]};
+  position: sticky;
 `;
 
 const TEXT_FIELDS: Array<{
@@ -157,7 +120,7 @@ export const ManuscriptReferenceEditor = ({
   // Saving can need an answer first, such as whether to rewrite citations, so
   // this form only saves when asked to.
   useManuscriptDraft({
-    source: 'reference-form',
+    source: REFERENCE_FORM_SOURCE,
     value: JSON.stringify(values),
     isDirty: JSON.stringify(values) !== JSON.stringify(initialFormValues),
   });
@@ -193,9 +156,9 @@ export const ManuscriptReferenceEditor = ({
       }}
     >
       <StyledGrid>
-        <StyledField>
+        <StyledResearchField>
           Reference type
-          <StyledSelect
+          <ResearchSelect
             value={values.cslType}
             onChange={(event) => updateValue('cslType', event.target.value)}
           >
@@ -204,12 +167,12 @@ export const ManuscriptReferenceEditor = ({
                 {label}
               </option>
             ))}
-          </StyledSelect>
-        </StyledField>
+          </ResearchSelect>
+        </StyledResearchField>
         {TEXT_FIELDS.map((field) => (
-          <StyledField key={field.key}>
+          <StyledResearchField key={field.key}>
             {field.label}
-            <StyledInput
+            <StyledResearchInput
               disabled={field.key === 'citationKey' && isCitationKeyGenerated}
               inputMode={field.key === 'year' ? 'numeric' : undefined}
               placeholder={
@@ -232,11 +195,15 @@ export const ManuscriptReferenceEditor = ({
                 Generated uniquely when the reference is added.
               </StyledHint>
             ) : null}
-          </StyledField>
+          </StyledResearchField>
         ))}
       </StyledGrid>
-      <StyledAdvanced open={cslError !== null}>
-        <summary>CSL-JSON (advanced)</summary>
+      <StyledResearchField>
+        CSL-JSON (advanced)
+        <StyledHint>
+          What a citation style reads. The fields above fill it in, so change it
+          only for something they do not cover.
+        </StyledHint>
         <StyledTextarea
           aria-label="CSL-JSON (advanced)"
           aria-invalid={cslError !== null}
@@ -246,21 +213,22 @@ export const ManuscriptReferenceEditor = ({
         {cslError === null ? null : (
           <StyledError role="alert">{cslError}</StyledError>
         )}
-      </StyledAdvanced>
+      </StyledResearchField>
       <StyledActions>
-        <Button
-          title="Cancel"
-          variant="secondary"
-          size="small"
-          type="button"
-          onClick={onCancel}
-        />
         <Button
           title={isSaving ? 'Saving…' : saveTitle}
           variant="primary"
-          size="small"
+          accent="blue"
+          size="medium"
           disabled={isSaving}
           type="submit"
+        />
+        <Button
+          title="Cancel"
+          variant="secondary"
+          size="medium"
+          type="button"
+          onClick={onCancel}
         />
       </StyledActions>
     </StyledForm>

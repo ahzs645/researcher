@@ -68,6 +68,23 @@ const rebuildWithOutcome = (
   return prepared;
 };
 
+// For a bundle made from a prepared one, such as its supplement alone. Without
+// this an exporter would format it again from the whole paper.
+export const keepPreparedCitations = (
+  derived: ManuscriptBundle,
+  prepared: ManuscriptBundle,
+): ManuscriptBundle => {
+  const cached = preparedCitations.get(prepared);
+  if (cached !== undefined) {
+    preparedCitations.set(derived, {
+      ...cached,
+      sourceInput: derived.sourceInput,
+      styleSignature: JSON.stringify(derived.style),
+    });
+  }
+  return derived;
+};
+
 export const prepareManuscriptBundleWithCsl = async (
   bundle: ManuscriptBundle,
   options: ManuscriptBundleOptions = {},

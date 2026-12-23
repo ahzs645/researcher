@@ -1,6 +1,10 @@
 import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
 
+import { printSubmissionMaterials } from '@/local-db/research/paper-text/printSubmissionMaterials';
+import { type PaperTextProblem } from '@/local-db/research/paper-text/paperTextTypes';
+
+import { createReferencePrinter } from './printPaperReferences';
 import {
   countWords,
   manuscriptSectionsForExport,
@@ -31,6 +35,8 @@ export type SubmissionCheckTarget =
   | 'figures'
   | 'references'
   | 'submission'
+  | 'data'
+  | 'optional'
   | 'export';
 
 export type SubmissionCheck = {
@@ -39,6 +45,8 @@ export type SubmissionCheck = {
   detail: string;
   severity: SubmissionCheckSeverity;
   target?: SubmissionCheckTarget;
+  // The section to open, where the fix is in one.
+  sectionId?: string;
 };
 
 export type SubmissionReadiness = {
@@ -226,14 +234,33 @@ const uncitedReferencesCheck = (
   ];
 };
 
+const PAPER_TEXT_CHECK_LABELS: Record<PaperTextProblem['target'], string> = {
+  write: 'Optional passage',
+  figures: 'Figure',
+  references: 'Reference',
+  data: 'Number or linked chart',
+  optional: 'Optional group',
+};
+
 const bundleWarningCheck = (
   warning: string,
   index: number,
+  paperTextProblems: PaperTextProblem[],
 ): SubmissionCheck => {
+  const problem = paperTextProblems.find(({ message }) => message === warning);
+  if (problem !== undefined) {
+    return {
+      id: `bundle-warning-${index}`,
+      label: PAPER_TEXT_CHECK_LABELS[problem.target],
+      detail: warning,
+      severity: problem.severity,
+      target: problem.target,
+    };
+  }
   const isCitation = warning.startsWith('Citation [@');
-  const isUnknownCrossReference = warning.includes(
-    'references unknown asset [#',
-  );
+  const isUnknownCrossReference =
+    warning.includes('references unknown asset [#') ||
+    warning.includes('references unknown section [#');
   const isUnknownPlacement = warning.includes(
     'has an unknown asset placement [[asset:',
   );
@@ -284,6 +311,14 @@ export const validateSubmission = (
   figureChecks: SubmissionCheck[] = [],
 ): SubmissionReadiness => {
   const checks: SubmissionCheck[] = [];
+  const printed = printSubmissionMaterials(
+    materials,
+    bundle.sourceInput.manuscript,
+    bundle.paperText,
+    bundle.style,
+    createReferencePrinter(bundle),
+  );
+  materials = printed.materials;
   const abstractWords = countWords(bundle.metadata.abstract);
   const style = bundle.style;
   // A style override must not inherit a successful check for another request.
@@ -356,8 +391,15 @@ export const validateSubmission = (
 
   checks.push(
     ...bundle.warnings.map((warning, index) =>
-      bundleWarningCheck(warning, index),
+      bundleWarningCheck(warning, index, bundle.paperText?.problems ?? []),
     ),
+    ...printed.problems.map((problem, index) => ({
+      id: `material-${index}`,
+      label: PAPER_TEXT_CHECK_LABELS[problem.target],
+      detail: problem.message,
+      severity: problem.severity,
+      target: problem.target,
+    })),
   );
 
   checks.push(...figureChecks);

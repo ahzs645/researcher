@@ -1,12 +1,20 @@
 import { styled } from '@linaria/react';
 import { useState } from 'react';
+import { IconPlus } from 'twenty-ui/display';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchDialog } from '@/local-db/research/components/interface/ResearchDialog';
+import { ResearchSelect } from '@/local-db/research/components/interface/ResearchSelect';
+import {
+  StyledResearchField,
+  StyledResearchInput,
+} from '@/local-db/research/components/interface/ResearchFields';
 import {
   SUBMISSION_REQUIREMENT_CATALOG,
   type JournalSubmissionRequirement,
 } from '@/local-db/research/manuscript/manuscriptSubmissionRequirements';
+import { useModal } from '@/ui/layout/modal/hooks/useModal';
 
 type ManuscriptSubmissionRequirementPickerProps = {
   journalName: string;
@@ -14,47 +22,14 @@ type ManuscriptSubmissionRequirementPickerProps = {
   onAdd: (requirement: JournalSubmissionRequirement) => void;
 };
 
-const StyledAdd = styled.div`
+const StyledCheckbox = styled.label`
   align-items: center;
-  background: ${themeCssVariables.background.secondary};
-  border-radius: ${themeCssVariables.border.radius.sm};
   display: flex;
-  flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[2]};
-  padding: ${themeCssVariables.spacing[2]};
+  min-height: 24px;
 `;
 
-const StyledPicker = styled.details`
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.sm};
-
-  & > summary {
-    cursor: pointer;
-    width: fit-content;
-  }
-`;
-
-const StyledControl = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  min-height: 30px;
-  padding: 0 ${themeCssVariables.spacing[2]};
-`;
-
-const StyledSelect = styled.select`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  min-height: 32px;
-`;
-
-const StyledMeta = styled.span`
-  color: ${themeCssVariables.font.color.tertiary};
-  font-size: ${themeCssVariables.font.size.xs};
-`;
+const DIALOG_ID = 'add-submission-requirement';
 
 const CUSTOM = '__CUSTOM__';
 
@@ -73,6 +48,7 @@ export const ManuscriptSubmissionRequirementPicker = ({
   const [selectedKey, setSelectedKey] = useState('');
   const [customLabel, setCustomLabel] = useState('');
   const [required, setRequired] = useState(true);
+  const { openModal, closeModal } = useModal();
   const unusedCatalog = SUBMISSION_REQUIREMENT_CATALOG.filter(
     (definition) => !usedKeys.has(definition.key),
   );
@@ -87,50 +63,68 @@ export const ManuscriptSubmissionRequirementPicker = ({
     });
     setSelectedKey('');
     setCustomLabel('');
+    closeModal(DIALOG_ID);
   };
 
   return (
-    <StyledPicker>
-      <summary>Add requirement</summary>
-      <StyledAdd>
-        <StyledSelect
-          aria-label="Requirement to add"
-          value={selectedKey}
-          onChange={(event) => setSelectedKey(event.target.value)}
-        >
-          <option value="">Choose requirement…</option>
-          {unusedCatalog.map((definition) => (
-            <option key={definition.key} value={definition.key}>
-              {definition.label}
-            </option>
-          ))}
-          <option value={CUSTOM}>Custom requirement…</option>
-        </StyledSelect>
-        {selectedKey === CUSTOM ? (
-          <StyledControl
-            aria-label="Custom requirement label"
-            placeholder="Requirement label"
-            value={customLabel}
-            onChange={(event) => setCustomLabel(event.target.value)}
+    <>
+      <Button
+        title="Add requirement…"
+        Icon={IconPlus}
+        variant="secondary"
+        size="medium"
+        onClick={() => openModal(DIALOG_ID)}
+      />
+      <ResearchDialog
+        dialogId={DIALOG_ID}
+        title="Add requirement"
+        footer={
+          <Button
+            title="Add requirement"
+            variant="primary"
+            accent="blue"
+            size="medium"
+            disabled={key.length === 0 || usedKeys.has(key)}
+            onClick={add}
           />
+        }
+      >
+        <StyledResearchField>
+          Requirement
+          <ResearchSelect
+            aria-label="Requirement to add"
+            value={selectedKey}
+            onChange={(event) => setSelectedKey(event.target.value)}
+          >
+            <option value="">Choose requirement…</option>
+            {unusedCatalog.map((definition) => (
+              <option key={definition.key} value={definition.key}>
+                {definition.label}
+              </option>
+            ))}
+            <option value={CUSTOM}>Custom requirement…</option>
+          </ResearchSelect>
+        </StyledResearchField>
+        {selectedKey === CUSTOM ? (
+          <StyledResearchField>
+            What the journal calls it
+            <StyledResearchInput
+              aria-label="Custom requirement label"
+              value={customLabel}
+              onChange={(event) => setCustomLabel(event.target.value)}
+            />
+          </StyledResearchField>
         ) : null}
-        <label>
+        <StyledCheckbox>
           <input
             type="checkbox"
             checked={required}
             onChange={(event) => setRequired(event.target.checked)}
-          />{' '}
+          />
           Required
-        </label>
-        <Button
-          title="Add"
-          variant="secondary"
-          size="small"
-          disabled={key.length === 0 || usedKeys.has(key)}
-          onClick={add}
-        />
-        <StyledMeta>Edits the {journalName} checklist.</StyledMeta>
-      </StyledAdd>
-    </StyledPicker>
+        </StyledCheckbox>
+        <span>This changes the {journalName} checklist.</span>
+      </ResearchDialog>
+    </>
   );
 };

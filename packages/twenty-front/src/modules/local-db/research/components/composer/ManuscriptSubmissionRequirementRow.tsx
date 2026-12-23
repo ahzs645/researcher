@@ -1,6 +1,11 @@
 import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchButton } from '@/local-db/research/components/interface/ResearchButton';
+import {
+  StyledResearchInput,
+  StyledResearchTextarea,
+} from '@/local-db/research/components/interface/ResearchFields';
 import {
   type ResolvedSubmissionRequirementItem,
   type SubmissionConflict,
@@ -16,12 +21,11 @@ type ManuscriptSubmissionRequirementRowProps = {
 };
 
 const StyledRow = styled.div`
-  border: 1px solid ${themeCssVariables.border.color.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
+  border-top: 1px solid ${themeCssVariables.border.color.light};
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[2]};
-  padding: ${themeCssVariables.spacing[3]};
+  padding: ${themeCssVariables.spacing[3]} 0;
 `;
 
 const StyledHeading = styled.div`
@@ -49,34 +53,8 @@ const StyledRequired = styled.span`
   color: ${themeCssVariables.color.red};
 `;
 
-const StyledButton = styled.button`
-  background: transparent;
-  border: 0;
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  font: inherit;
-  font-size: ${themeCssVariables.font.size.xs};
-  padding: ${themeCssVariables.spacing[1]};
-`;
-
-const StyledInput = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font: inherit;
-  padding: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledTextarea = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font: inherit;
+const StyledTextarea = styled(StyledResearchTextarea)`
   min-height: 80px;
-  padding: ${themeCssVariables.spacing[2]};
-  resize: vertical;
 `;
 
 const StyledHint = styled.span`
@@ -120,7 +98,7 @@ export const ManuscriptSubmissionRequirementRow = ({
   const label = item.definition.label;
   const editor =
     item.definition.kind === 'SHORT_TEXT' ? (
-      <StyledInput
+      <StyledResearchInput
         aria-label={label}
         value={item.value}
         onChange={(event) => onChange(event.target.value)}
@@ -149,9 +127,12 @@ export const ManuscriptSubmissionRequirementRow = ({
         {conflict !== undefined ? (
           <StyledConflictBadge>Conflict</StyledConflictBadge>
         ) : null}
-        <StyledButton type="button" onClick={onRemove}>
-          Remove
-        </StyledButton>
+        <ResearchButton
+          title="Remove"
+          level="text"
+          aria-label={`Remove ${label}`}
+          onClick={onRemove}
+        />
       </StyledHeading>
       {editor}
       {item.definition.kind === 'LIST' ? (
@@ -169,12 +150,14 @@ export const ManuscriptSubmissionRequirementRow = ({
           <span>Journal snapshot: {conflict.journalValue || 'Empty'}</span>
           <span>Manuscript: {conflict.manuscriptValue || 'Empty'}</span>
           <StyledConflictActions>
-            <StyledButton type="button" onClick={onUseManuscriptValue}>
-              Use manuscript value
-            </StyledButton>
-            <StyledButton type="button" onClick={onKeepJournalValue}>
-              Keep journal value
-            </StyledButton>
+            <ResearchButton
+              title="Use manuscript value"
+              onClick={onUseManuscriptValue}
+            />
+            <ResearchButton
+              title="Keep journal value"
+              onClick={onKeepJournalValue}
+            />
           </StyledConflictActions>
         </StyledConflict>
       ) : null}

@@ -29,7 +29,7 @@
     "workerDirectory": "public"
   },
   "dependencies": {
-    "@ahzs645/graph-kit": "file:./vendor/graph-kit-43679f24812a.tgz",
+    "@ahzs645/graph-kit": "file:./vendor/graph-kit-bc5d0a358e17.tgz",
     "@apollo/client": "^4.0.0",
     "@blocknote/mantine": "^0.47.3",
     "@blocknote/react": "^0.47.3",
@@ -93,6 +93,7 @@
     "date-fns-tz": "^2.0.0",
     "deep-equal": "^2.2.2",
     "dexie": "^4.4.2",
+    "document-kit": "file:./vendor/document-kit-word-review-93bcc329f812.tgz",
     "docx": "9.6.0",
     "fflate": "^0.8.2",
     "file-saver": "^2.0.5",

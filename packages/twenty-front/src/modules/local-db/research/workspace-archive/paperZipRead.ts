@@ -13,6 +13,11 @@ import { bytesToDataUrl } from '@/local-db/research/manuscript/manuscriptPortabl
 
 import { type IncomingHistory } from './incomingWorkspace';
 import {
+  PAPER_REVIEWS_FILENAME,
+  type PaperReviews,
+  parsePaperReviews,
+} from './paperZipReviews';
+import {
   HISTORY_FOLDER,
   WorkspaceArchiveError,
   type WorkspaceArchiveManifest,
@@ -34,6 +39,8 @@ export type PaperZip = {
   manifest: PortableResearchPaperManifest;
   keptPictures: KeptChartPicture[];
   history: IncomingHistory;
+  // Null unless the author chose to send them along.
+  reviews: PaperReviews | null;
 };
 
 const refuse = (message: string) =>
@@ -135,5 +142,13 @@ export const readPaperZip = async (source: ByteSource): Promise<PaperZip> => {
     manifest: { ...manifest, figures: checked.figures },
     keptPictures: checked.keptPictures,
     history: await readHistory(zip),
+    reviews: zip.paths.includes(PAPER_REVIEWS_FILENAME)
+      ? parsePaperReviews(
+          decodeArchiveText(
+            await zip.read(PAPER_REVIEWS_FILENAME),
+            PAPER_REVIEWS_FILENAME,
+          ),
+        )
+      : null,
   };
 };

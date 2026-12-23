@@ -20,7 +20,22 @@ describe('renameFigureKey', () => {
     const paper = { manuscriptId: 'paper' };
     await dataSource.createOne(
       'manuscript',
-      { id: 'paper', name: 'Paper', coverLetter: 'See [#fig-a].' },
+      {
+        id: 'paper',
+        name: 'Paper',
+        coverLetter: 'See [#fig-a].',
+        submissionExtras: '{"amt":{"SHORT_SUMMARY":"In [#fig-a]."}}',
+      },
+      {},
+    );
+    await dataSource.createOne(
+      'reviewerComment',
+      {
+        ...paper,
+        id: 'review',
+        commentText: 'What is [#fig-a]?',
+        replyText: 'See [#fig-a].',
+      },
       {},
     );
     await dataSource.createOne(
@@ -56,6 +71,15 @@ describe('renameFigureKey', () => {
     await renameFigureKey({ database: db, figureId: 'a', nextKey: 'fig-z' });
 
     expect(await readField('figure', 'a', 'refKey')).toBe('fig-z');
+    expect(await readField('manuscript', 'paper', 'submissionExtras')).toBe(
+      '{"amt":{"SHORT_SUMMARY":"In [#fig-z]."}}',
+    );
+    expect(await readField('reviewerComment', 'review', 'replyText')).toBe(
+      'See [#fig-z].',
+    );
+    expect(await readField('reviewerComment', 'review', 'commentText')).toBe(
+      'What is [#fig-a]?',
+    );
     expect(await readField('figure', 'a', 'caption')).toBe('Compare [#fig-z].');
     expect(await readField('figure', 'b', 'caption')).toBe('As in [#fig-z].');
     expect(await readField('figure', 'b', 'tableData')).toBe('| [#fig-z] |');

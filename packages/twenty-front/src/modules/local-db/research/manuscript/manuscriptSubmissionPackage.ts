@@ -1,6 +1,7 @@
 import { isNonEmptyString } from '@sniptt/guards';
 import { strToU8, zip } from 'fflate';
 
+import { createReferencePrinter } from './printPaperReferences';
 import { type ManuscriptBundle, slugifyTitle } from './manuscriptAssembly';
 import { prepareManuscriptBundleWithCsl } from './manuscriptCslIntegration';
 import { type ManuscriptCitationProvenance } from './manuscriptCitationProvenance';
@@ -17,6 +18,7 @@ import {
   isGraphKitSource,
   prepareManuscriptDiagramImages,
 } from './manuscriptDiagram';
+import { printSubmissionMaterials } from '@/local-db/research/paper-text/printSubmissionMaterials';
 import { checkManuscriptFigures } from './manuscriptFigureCheck';
 import { addChartPrintFiles } from './manuscriptChartFiles';
 import { buildJatsArticle } from './manuscriptJatsExport';
@@ -307,6 +309,13 @@ export const createSubmissionPackage = async (
       .map((check) => `${check.label}: ${check.detail}`);
     throw new Error(`Submission package blocked. ${failures.join(' ')}`);
   }
+  const { materials: printedMaterials } = printSubmissionMaterials(
+    materials,
+    bundle.sourceInput.manuscript,
+    bundle.paperText,
+    bundle.style,
+    createReferencePrinter(bundle),
+  );
   const files: Zippable = {};
   const base = slugifyTitle(bundle.metadata.title);
   files[`${base}-manuscript.docx`] = await blobToBytes(
@@ -319,7 +328,11 @@ export const createSubmissionPackage = async (
   // humans edit the DOCX. Both are the same manuscript.
   files[`${base}.jats.xml`] = strToU8(buildJatsArticle(bundle));
   addText(files, 'references.json', JSON.stringify(bundle.cslJson, null, 2));
-  const submissionExtraFiles = addSubmissionExtras(files, bundle, materials);
+  const submissionExtraFiles = addSubmissionExtras(
+    files,
+    bundle,
+    printedMaterials,
+  );
   addText(
     files,
     'submission-readiness.txt',
@@ -352,23 +365,33 @@ export const createSubmissionPackage = async (
     files,
     'cover-letter.docx',
     'Cover letter',
-    materials.coverLetter,
+    printedMaterials.coverLetter,
   );
-  await addDocx(files, 'highlights.docx', 'Highlights', materials.highlights);
+  await addDocx(
+    files,
+    'highlights.docx',
+    'Highlights',
+    printedMaterials.highlights,
+  );
   await addDocx(
     files,
     'competing-interests.docx',
     'Declaration of competing interests',
-    materials.competingInterests,
+    printedMaterials.competingInterests,
   );
   await addDocx(
     files,
     'suggested-reviewers.docx',
     'Suggested reviewers',
-    materials.suggestedReviewers,
+    printedMaterials.suggestedReviewers,
   );
   await addFigures(files, bundle);
-  if (portableSource !== undefined) {
+  // The portable copy holds the paper as stored. A journal must not find the
+  // passages in it that were set aside.
+  if (
+    portableSource !== undefined &&
+    bundle.paperText.switchedOffGroups.length === 0
+  ) {
     addPortableResearchPaperFiles(
       files,
       portableSource,

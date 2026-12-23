@@ -3,48 +3,26 @@ import { useMemo, useState } from 'react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { StyledResearchInput } from '@/local-db/research/components/interface/ResearchFields';
 import {
   manuscriptReferenceKey,
   useManuscriptEditorContext,
 } from '@/local-db/research/components/editor/ManuscriptEditorContext';
+import {
+  StyledPickerItem,
+  StyledPickerItemMeta,
+} from '@/local-db/research/components/editor/manuscriptPickerStyles';
+import { ManuscriptSectionReferenceList } from '@/local-db/research/components/editor/ManuscriptSectionReferenceList';
 import { type ReferenceLike } from '@/local-db/research/manuscript/manuscriptTypes';
 
-const StyledSearch = styled.input`
-  background: ${themeCssVariables.background.secondary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  padding: ${themeCssVariables.spacing[2]};
-  width: 100%;
-`;
+export const StyledPickerSearch = StyledResearchInput;
 
-const StyledList = styled.div`
+export const StyledPickerList = styled.div`
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[1]};
   max-height: 240px;
   overflow-y: auto;
-`;
-
-const StyledItem = styled.button`
-  background: transparent;
-  border: 0;
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  cursor: pointer;
-  padding: ${themeCssVariables.spacing[2]};
-  text-align: left;
-
-  &:hover {
-    background: ${themeCssVariables.background.transparent.light};
-  }
-`;
-
-const StyledItemMeta = styled.span`
-  color: ${themeCssVariables.font.color.tertiary};
-  display: block;
-  font-size: ${themeCssVariables.font.size.xs};
-  margin-top: ${themeCssVariables.spacing[0.5]};
 `;
 
 const referenceSearchText = (reference: ReferenceLike): string =>
@@ -75,32 +53,32 @@ export const ManuscriptReferencePicker = ({
 
   return (
     <>
-      <StyledSearch
+      <StyledPickerSearch
         autoFocus
         aria-label="Search references"
         placeholder="Search key, author, or title"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      <StyledList>
+      <StyledPickerList>
         {filtered.map((reference) => {
           const key = manuscriptReferenceKey(reference);
           return (
-            <StyledItem key={reference.id} onClick={() => onSelect(key)}>
+            <StyledPickerItem key={reference.id} onClick={() => onSelect(key)}>
               {reference.name ?? key}
-              <StyledItemMeta>
+              <StyledPickerItemMeta>
                 {key}
                 {reference.authors ? ` · ${reference.authors}` : ''}
-              </StyledItemMeta>
-            </StyledItem>
+              </StyledPickerItemMeta>
+            </StyledPickerItem>
           );
         })}
-      </StyledList>
+      </StyledPickerList>
       {onRemove === undefined ? null : (
         <Button
           title="Remove citation"
           variant="secondary"
-          size="small"
+          size="medium"
           onClick={onRemove}
         />
       )}
@@ -109,27 +87,33 @@ export const ManuscriptReferencePicker = ({
 };
 
 type ManuscriptCrossRefPickerProps = {
+  // Not where the picker places a figure or table.
+  showsSections?: boolean;
   onSelect: (refKey: string) => void;
 };
 
 export const ManuscriptCrossRefPicker = ({
   onSelect,
+  showsSections = false,
 }: ManuscriptCrossRefPickerProps) => {
   const { figures } = useManuscriptEditorContext();
   return (
-    <StyledList>
+    <StyledPickerList>
       {figures.map((figure) => {
         const key = figure.refKey?.trim() || figure.id;
         return (
-          <StyledItem key={figure.id} onClick={() => onSelect(key)}>
+          <StyledPickerItem key={figure.id} onClick={() => onSelect(key)}>
             {figure.crossRefLabel}
-            <StyledItemMeta>
+            <StyledPickerItemMeta>
               {key}
               {figure.name ? ` · ${figure.name}` : ''}
-            </StyledItemMeta>
-          </StyledItem>
+            </StyledPickerItemMeta>
+          </StyledPickerItem>
         );
       })}
-    </StyledList>
+      {showsSections ? (
+        <ManuscriptSectionReferenceList onSelect={onSelect} />
+      ) : null}
+    </StyledPickerList>
   );
 };

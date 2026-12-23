@@ -34,13 +34,26 @@ type LayoutNode = {
 
 export type PdfLayout = { children?: LayoutNode[] };
 
-const lineBaselines = (node: LayoutNode, offset: number): number[] => {
+type PrintedLine = { baseline: number; text: string };
+
+const textIn = (node: LayoutNode): string =>
+  [
+    ...(node.lines ?? []).map((line) => line.string ?? ''),
+    ...(node.children ?? []).map(textIn),
+  ].join(' ');
+
+const linesIn = (node: LayoutNode, offset: number): PrintedLine[] => {
   if (node.props?.fixed === true || node.props?.lineNumbers === 'skip') {
     return [];
   }
   const top = offset + (node.box?.top ?? 0);
   if (node.props?.lineNumbers === 'single') {
-    return [top + (node.box?.height ?? 0) / 2 + FONT_SIZE / 3];
+    return [
+      {
+        baseline: top + (node.box?.height ?? 0) / 2 + FONT_SIZE / 3,
+        text: textIn(node),
+      },
+    ];
   }
   if (node.type === 'TEXT') {
     const lines = node.lines ?? [];
@@ -49,22 +62,36 @@ const lineBaselines = (node: LayoutNode, offset: number): number[] => {
     const first = lines[0]?.box?.y ?? 0;
     return lines
       .filter((line) => (line.string ?? '').trim().length > 0)
-      .map((line) => top + (line.box?.y ?? 0) - first + (line.ascent ?? 0));
+      .map((line) => ({
+        baseline: top + (line.box?.y ?? 0) - first + (line.ascent ?? 0),
+        text: line.string ?? '',
+      }));
   }
-  return (node.children ?? []).flatMap((child) => lineBaselines(child, top));
+  return (node.children ?? []).flatMap((child) => linesIn(child, top));
 };
 
-// The baseline of every counted line, page by page.
-export const pdfLineBaselines = (layout: PdfLayout): number[][] =>
-  (layout.children ?? []).map((page) =>
-    (page.children ?? [])
-      .flatMap((child) => lineBaselines(child, 0))
-      .sort((first, second) => first - second)
+// Every counted line, page by page.
+export const pdfPrintedLines = (layout: PdfLayout): PrintedLine[][] =>
+  (layout.children ?? []).map((page) => {
+    const lines: PrintedLine[] = [];
+    let previous = Number.NEGATIVE_INFINITY;
+    for (const line of (page.children ?? [])
+      .flatMap((child) => linesIn(child, 0))
+      .sort((first, second) => first.baseline - second.baseline)) {
+      const last = lines.at(-1);
       // A list item's bullet and its text are two elements on one line.
-      .filter(
-        (baseline, index, all) => index === 0 || baseline - all[index - 1] > 2,
-      ),
-  );
+      if (last !== undefined && line.baseline - previous <= 2) {
+        last.text = `${last.text} ${line.text}`;
+      } else {
+        lines.push({ ...line });
+      }
+      previous = line.baseline;
+    }
+    return lines;
+  });
+
+export const pdfLineBaselines = (layout: PdfLayout): number[][] =>
+  pdfPrintedLines(layout).map((lines) => lines.map(({ baseline }) => baseline));
 
 export const createPdfLineNumbers = (
   baselinesByPage: number[][],

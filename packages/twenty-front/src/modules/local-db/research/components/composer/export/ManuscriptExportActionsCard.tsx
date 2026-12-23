@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchStatus } from '@/local-db/research/components/interface/ResearchStatus';
 import { ManuscriptSubmissionReadinessPanel } from '@/local-db/research/components/ManuscriptSubmissionReadinessPanel';
 import {
   StyledExportCard,
@@ -15,6 +16,11 @@ import {
   type SubmissionReadiness,
 } from '@/local-db/research/manuscript/manuscriptSubmission';
 
+type ExportOption = {
+  isIncluded: boolean;
+  onChange: (isIncluded: boolean) => void;
+};
+
 type ManuscriptExportActionsCardProps = {
   activeExportId: string | null;
   isPreparing?: boolean;
@@ -26,12 +32,13 @@ type ManuscriptExportActionsCardProps = {
   onExport: (exporterId: string) => void;
   onPortableResearchExport: () => void;
   // Absent when this app keeps no history to include.
-  historyOption?: {
-    isIncluded: boolean;
-    onChange: (isIncluded: boolean) => void;
-  };
-  onSubmissionPackageExport: () => void;
-  onNavigateToFix?: (target: SubmissionCheckTarget) => void;
+  historyOption?: ExportOption;
+  // Absent when the paper has no comments.
+  commentsOption?: { count: number; word: ExportOption; zip: ExportOption };
+  reviewsOption?: ExportOption;
+  // Absent for a journal with a package of its own, which has its own card.
+  onSubmissionPackageExport?: () => void;
+  onNavigateToFix?: (target: SubmissionCheckTarget, sectionId?: string) => void;
 };
 
 type ExportAction = {
@@ -49,7 +56,8 @@ const EXPORTER_PRESENTATION: Record<
 > = {
   'blocknote-docx': {
     label: 'Word (.docx)',
-    description: 'Editable manuscript document for journal submission.',
+    description:
+      'Editable document for a co-author or a journal. Bring it back with comments and changes under Word review.',
   },
   'blocknote-pdf': {
     label: 'PDF',
@@ -90,7 +98,7 @@ const StyledActionCopy = styled.div`
 
 const StyledActionTitle = styled.div`
   color: ${themeCssVariables.font.color.primary};
-  font-size: ${themeCssVariables.font.size.sm};
+  font-size: ${themeCssVariables.font.size.md};
   font-weight: ${themeCssVariables.font.weight.medium};
 `;
 
@@ -107,22 +115,18 @@ const StyledOption = styled.label`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledWarnings = styled.details`
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.xs};
-
-  & > summary {
-    color: ${themeCssVariables.color.orange};
-    cursor: pointer;
-    font-weight: ${themeCssVariables.font.weight.medium};
-  }
-`;
-
 const StyledWarningList = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: ${themeCssVariables.spacing[1]};
-  padding: ${themeCssVariables.spacing[2]} 0 0 ${themeCssVariables.spacing[3]};
+  color: ${themeCssVariables.font.color.secondary};
+  font-size: ${themeCssVariables.font.size.sm};
+
+  & > ul {
+    display: flex;
+    flex-direction: column;
+    gap: ${themeCssVariables.spacing[1]};
+    margin: ${themeCssVariables.spacing[2]} 0 0;
+    overflow-wrap: anywhere;
+    padding-left: ${themeCssVariables.spacing[5]};
+  }
 `;
 
 export const ManuscriptExportActionsCard = ({
@@ -136,12 +140,19 @@ export const ManuscriptExportActionsCard = ({
   onExport,
   onPortableResearchExport,
   historyOption,
+  commentsOption,
+  reviewsOption,
   onSubmissionPackageExport,
   onNavigateToFix,
 }: ManuscriptExportActionsCardProps) => {
   const citationCheck = readiness.checks.find(
     (check) => check.id === 'citation-style',
   );
+  const includesHistory = historyOption?.isIncluded === true;
+  const commentCount =
+    commentsOption?.count === 1
+      ? 'one comment'
+      : `${commentsOption?.count ?? 0} comments`;
   const actions: ExportAction[] = [
     ...exporters.map((exporter) => ({
       id: exporter.id,
@@ -160,25 +171,28 @@ export const ManuscriptExportActionsCard = ({
         'Re-importable research package with sections, figures, references, and settings.',
       onClick: onPortableResearchExport,
     },
-    {
-      id: 'submission-package',
-      label: 'Submission package',
-      busyLabel: 'Packaging…',
-      description: readiness.ready
-        ? 'Journal-ready ZIP with the manuscript, materials, figures, and readiness manifest.'
-        : `Resolve ${readiness.errorCount} required item${readiness.errorCount === 1 ? '' : 's'} before creating the submission package.`,
-      onClick: onSubmissionPackageExport,
-      disabled: !readiness.ready,
-    },
+    ...(onSubmissionPackageExport === undefined
+      ? []
+      : [
+          {
+            id: 'submission-package',
+            label: 'Submission package',
+            busyLabel: 'Packaging…',
+            description: readiness.ready
+              ? 'Journal-ready ZIP with the manuscript, materials, figures, and readiness manifest.'
+              : `Resolve ${readiness.errorCount} required item${readiness.errorCount === 1 ? '' : 's'} before creating the submission package.`,
+            onClick: onSubmissionPackageExport,
+            disabled: !readiness.ready,
+          },
+        ]),
   ];
 
   return (
     <StyledExportCard>
       <StyledExportCardHeader>
-        <StyledExportCardTitle>Export</StyledExportCardTitle>
+        <StyledExportCardTitle>Download the paper</StyledExportCardTitle>
         <StyledExportCardDescription>
-          Download the manuscript in the format needed for review, handoff, or
-          submission.
+          In the format needed for review, handoff, or submission.
         </StyledExportCardDescription>
       </StyledExportCardHeader>
       {preparationError !== null ? (
@@ -195,23 +209,50 @@ export const ManuscriptExportActionsCard = ({
         <Button
           title="Recheck citation formatting"
           variant="secondary"
-          size="small"
+          size="medium"
           disabled={isPreparing || activeExportId !== null}
           onClick={onRetryCitationFormatting}
         />
       ) : null}
-      <ManuscriptSubmissionReadinessPanel
-        readiness={readiness}
-        onNavigate={onNavigateToFix}
-      />
       <StyledActions>
-        {actions.map((action) => (
+        {actions.map((action, index) => (
           <StyledAction key={action.id}>
             <StyledActionCopy>
               <StyledActionTitle>{action.label}</StyledActionTitle>
               <StyledActionDescription>
                 {action.description}
               </StyledActionDescription>
+              {action.id === 'blocknote-docx' &&
+              commentsOption !== undefined ? (
+                <StyledOption>
+                  <input
+                    type="checkbox"
+                    checked={commentsOption.word.isIncluded}
+                    disabled={activeExportId !== null}
+                    onChange={(event) =>
+                      commentsOption.word.onChange(event.target.checked)
+                    }
+                  />
+                  Include the {commentCount} with names and replies, as comments
+                  in Word. Leave this off for a journal.
+                </StyledOption>
+              ) : null}
+              {action.id === 'portable-research' &&
+              commentsOption !== undefined ? (
+                <StyledOption>
+                  <input
+                    type="checkbox"
+                    checked={commentsOption.zip.isIncluded || includesHistory}
+                    disabled={activeExportId !== null || includesHistory}
+                    onChange={(event) =>
+                      commentsOption.zip.onChange(event.target.checked)
+                    }
+                  />
+                  {includesHistory
+                    ? `The ${commentCount} go along, because save points hold them too.`
+                    : `Include the ${commentCount}. Anyone you send the ZIP to can then read what was said about the paper.`}
+                </StyledOption>
+              ) : null}
               {action.id === 'portable-research' &&
               historyOption !== undefined ? (
                 <StyledOption>
@@ -224,7 +265,22 @@ export const ManuscriptExportActionsCard = ({
                     }
                   />
                   Include the paper’s save points. Anyone you send the ZIP to
-                  can then read earlier versions.
+                  can then read earlier versions, and the comments kept in them.
+                </StyledOption>
+              ) : null}
+              {action.id === 'portable-research' &&
+              reviewsOption !== undefined ? (
+                <StyledOption>
+                  <input
+                    type="checkbox"
+                    checked={reviewsOption.isIncluded}
+                    disabled={activeExportId !== null}
+                    onChange={(event) =>
+                      reviewsOption.onChange(event.target.checked)
+                    }
+                  />
+                  Include submissions, reviewer comments and replies. Reviews
+                  are confidential: only for someone who may read them.
                 </StyledOption>
               ) : null}
             </StyledActionCopy>
@@ -232,9 +288,9 @@ export const ManuscriptExportActionsCard = ({
               title={
                 activeExportId === action.id ? action.busyLabel : action.label
               }
-              variant="primary"
-              accent="blue"
-              size="small"
+              variant={index === 0 ? 'primary' : 'secondary'}
+              accent={index === 0 ? 'blue' : 'default'}
+              size="medium"
               disabled={
                 activeExportId !== null ||
                 isPreparing ||
@@ -246,18 +302,24 @@ export const ManuscriptExportActionsCard = ({
           </StyledAction>
         ))}
       </StyledActions>
+      {onSubmissionPackageExport === undefined ? null : (
+        <ManuscriptSubmissionReadinessPanel
+          readiness={readiness}
+          onNavigate={onNavigateToFix}
+        />
+      )}
       {warnings.length > 0 ? (
-        <StyledWarnings>
-          <summary>
+        <StyledWarningList>
+          <ResearchStatus kind="problem">
             {warnings.length} formatting issue
             {warnings.length === 1 ? '' : 's'} to review
-          </summary>
-          <StyledWarningList>
+          </ResearchStatus>
+          <ul>
             {warnings.map((warning) => (
-              <div key={warning}>• {warning}</div>
+              <li key={warning}>{warning}</li>
             ))}
-          </StyledWarningList>
-        </StyledWarnings>
+          </ul>
+        </StyledWarningList>
       ) : null}
     </StyledExportCard>
   );

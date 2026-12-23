@@ -39,14 +39,9 @@ const StyledFields = styled.div`
 
 const StyledCustomization = styled.div`
   align-items: center;
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
   display: flex;
   flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[2]};
-  justify-content: space-between;
-  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
 `;
 
 const StyledCustomizationLabel = styled.span`
@@ -112,7 +107,7 @@ export const ManuscriptJournalFormatCard = ({
           <Button
             title="Reset to profile defaults"
             variant="secondary"
-            size="small"
+            size="medium"
             disabled={isSavingSettings}
             onClick={() =>
               enqueueDialog({

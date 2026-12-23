@@ -9,6 +9,7 @@ import {
   augmentNavigationMenuItemsWithResearch,
   augmentViewsWithResearch,
 } from '@/local-db/research/bridgeResearchAugmentation';
+import { buildResearchViews } from '@/local-db/research/researchMetadataBuilder';
 import { type WorkspaceMode } from '@/local-db/research/researchObjectModel';
 import { mockedApiKeys } from '~/testing/mock-data/generated/metadata/api-keys/mock-api-keys-data';
 import { mockedBackendCommandMenuItems } from '~/testing/mock-data/command-menu-items';
@@ -201,8 +202,33 @@ export const rebuildBridgeNavForMode = async (
   await writeNavForMode(workspaceMode);
 };
 
+// A release can bring a new kind of record. Its list page stays blank without a
+// view, and `seed` wrote the views of this browser when it was first used. Only
+// an object with no list view at all gets one, so changed views stay changed.
+const addMissingListViews = async (): Promise<void> => {
+  const db = getBridgeSystemDexie();
+  await db.transaction('rw', db.view, db.viewField, async () => {
+    const withListView = new Set(
+      (await db.view.where('key').equals('INDEX').toArray()).map(
+        ({ objectMetadataId }) => objectMetadataId,
+      ),
+    );
+    for (const view of buildResearchViews()) {
+      if (withListView.has(view.objectMetadataId)) continue;
+      const { flatViews, flatViewFields } = splitViewWithRelated([
+        view,
+      ] as unknown as Parameters<typeof splitViewWithRelated>[0]);
+      await db.view.bulkPut(flatViews as { id: string }[]);
+      await db.viewField.bulkPut(
+        flatViewFields as unknown as { id: string; viewId: string }[],
+      );
+    }
+  });
+};
+
 const seedAndMigrate = async (): Promise<void> => {
   await seed();
+  await addMissingListViews();
   await migrateNavLayout();
 };
 

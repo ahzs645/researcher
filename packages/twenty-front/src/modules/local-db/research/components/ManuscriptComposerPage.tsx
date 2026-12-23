@@ -1,12 +1,15 @@
 import { styled } from '@linaria/react';
-import { type KeyboardEvent, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useBlocker, useNavigate } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 import { getAppPath, isDefined } from 'twenty-shared/utils';
-import { H1Title, IconListDetails } from 'twenty-ui/display';
-import { Button, type SelectOption, TabButton } from 'twenty-ui/input';
+import { IconDotsVertical, IconSwitchHorizontal } from 'twenty-ui/display';
+import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { StyledResearchActionBar } from '@/local-db/research/components/interface/ResearchActionBar';
+import { ResearchSidePanelLayout } from '@/local-db/research/components/interface/ResearchSidePanelLayout';
+import { useIsMobile } from '@/ui/utilities/responsive/hooks/useIsMobile';
 import { useRefreshCount } from '@/local-db/research/components/composer/hooks/useHeldRecord';
 import { addTwentyDataBridgeModeToPath } from '@/local-db/twenty-local/addTwentyDataBridgeModeToPath';
 import { ManuscriptExportTab } from '@/local-db/research/components/composer/ManuscriptExportTab';
@@ -18,6 +21,22 @@ import {
   MANUSCRIPT_OBJECT_NAME_PLURAL,
   MANUSCRIPT_OBJECT_NAME_SINGULAR,
 } from '@/local-db/research/manuscriptComposerRoute';
+import { ManuscriptDataTab } from '@/local-db/research/linked-data/components/ManuscriptDataTab';
+import { PaperDataProvider } from '@/local-db/research/linked-data/components/PaperDataContext';
+import { ManuscriptOptionalTab } from '@/local-db/research/optional-passages/components/ManuscriptOptionalTab';
+import { ResearchDialogFocusEffect } from '@/local-db/research/components/interface/ResearchDialogFocusEffect';
+import { ResearchEmptyState } from '@/local-db/research/components/interface/ResearchEmptyState';
+import { ResearchMenu } from '@/local-db/research/components/interface/ResearchMenu';
+import { ResearchPageHeader } from '@/local-db/research/components/interface/ResearchPageHeader';
+import {
+  ResearchStatus,
+  type ResearchStatusKind,
+} from '@/local-db/research/components/interface/ResearchStatus';
+import { ResearchSurface } from '@/local-db/research/components/interface/ResearchSurface';
+import {
+  type ResearchTab,
+  ResearchTabBar,
+} from '@/local-db/research/components/interface/ResearchTabBar';
 import { resolveManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptTableStyleOptions';
 import { type SubmissionCheckTarget } from '@/local-db/research/manuscript/manuscriptSubmission';
 import { ManuscriptFiguresTab } from '@/local-db/research/components/composer/ManuscriptFiguresTab';
@@ -25,14 +44,17 @@ import { ManuscriptReferencesTab } from '@/local-db/research/components/composer
 import { ManuscriptStorageStatus } from '@/local-db/research/components/composer/ManuscriptStorageStatus';
 import { ManuscriptSubmissionTab } from '@/local-db/research/components/composer/ManuscriptSubmissionTab';
 import { ManuscriptTitlePageTab } from '@/local-db/research/components/composer/ManuscriptTitlePageTab';
+import { ManuscriptWordReviewTab } from '@/local-db/research/components/composer/word-review/ManuscriptWordReviewTab';
 import {
   type ManuscriptComposerTab,
   manuscriptComposerTabState,
   normalizeManuscriptComposerTab,
 } from '@/local-db/research/components/composer/manuscriptComposerTabState';
+import { RevisionsTab } from '@/local-db/research/revisions/components/RevisionsTab';
+import { AuthorDetailsCard } from '@/local-db/research/submission/components/AuthorDetailsCard';
+import { SubmissionPreparation } from '@/local-db/research/submission/components/SubmissionPreparation';
 import { ManuscriptWriteTab } from '@/local-db/research/components/composer/ManuscriptWriteTab';
 import { useManuscriptComposer } from '@/local-db/research/components/composer/useManuscriptComposer';
-import { Select } from '@/ui/input/components/Select';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import {
@@ -40,22 +62,38 @@ import {
   useManuscriptSaveState,
   useManuscriptSaveStatus,
 } from '@/local-db/research/components/composer/ManuscriptSaveStatusContext';
+import { type ManuscriptSaveState } from '@/local-db/research/components/composer/manuscriptSaveStatusStore';
 import { WorkspaceBackupLink } from '@/local-db/research/workspace-backup/components/WorkspaceBackupLink';
 import { useImportNotice } from '@/local-db/research/workspace-backup/hooks/useImportNotice';
 import { useDialogManager } from '@/ui/feedback/dialog-manager/hooks/useDialogManager';
 
-const COMPOSER_TABS: Array<{
-  id: ManuscriptComposerTab;
-  title: string;
-}> = [
-  { id: 'write', title: 'Write' },
-  { id: 'titlePage', title: 'Front matter' },
-  { id: 'figures', title: 'Assets' },
-  { id: 'references', title: 'References' },
-  { id: 'submission', title: 'Prepare submission' },
-  { id: 'export', title: 'Export' },
-  { id: 'history', title: 'History' },
+// In groups, so a new screen joins the ones it belongs with: what is in the
+// paper, what goes out, and what is kept.
+const COMPOSER_TABS: ResearchTab<ManuscriptComposerTab>[] = [
+  { id: 'write', title: 'Write', group: 'paper' },
+  { id: 'titlePage', title: 'Front matter', group: 'paper' },
+  { id: 'figures', title: 'Assets', group: 'paper' },
+  { id: 'references', title: 'References', group: 'paper' },
+  { id: 'data', title: 'Data', group: 'paper' },
+  { id: 'optional', title: 'Optional parts', group: 'paper' },
+  { id: 'wordReview', title: 'Word review', group: 'paper' },
+  { id: 'submission', title: 'Prepare submission', group: 'send' },
+  { id: 'export', title: 'Export', group: 'send' },
+  { id: 'revisions', title: 'Revisions', group: 'send' },
+  { id: 'history', title: 'History', group: 'keep' },
 ];
+
+const COMPOSER_TAB_GROUP_NAMES = { paper: 'Paper', send: 'Send', keep: 'Keep' };
+
+const SAVE_STATUS: Record<
+  ManuscriptSaveState,
+  { kind: ResearchStatusKind; text: string }
+> = {
+  saving: { kind: 'busy', text: 'Saving…' },
+  unsaved: { kind: 'note', text: 'Unsaved changes' },
+  failed: { kind: 'problem', text: 'Save failed' },
+  saved: { kind: 'good', text: 'Saved' },
+};
 
 // The Manuscripts object list is the door into the composer, so both the
 // "All manuscripts" escape hatch and the per-paper "Record details" link go
@@ -90,6 +128,10 @@ const StyledPage = styled.div`
      whole write grid — outline column included. */
   scrollbar-gutter: stable;
   width: 100%;
+
+  @media (max-width: 600px) {
+    padding: ${themeCssVariables.spacing[3]};
+  }
 `;
 
 const StyledContent = styled.div`
@@ -100,47 +142,10 @@ const StyledContent = styled.div`
   width: 100%;
 `;
 
-const StyledHeader = styled.div`
-  align-items: flex-end;
-  display: flex;
-  flex-wrap: wrap;
-  gap: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[4]};
-  justify-content: space-between;
-
-  & h2 {
-    margin-bottom: 0;
-  }
-`;
-
-const StyledHeaderActions = styled.div`
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledTabBar = styled.div`
-  border-bottom: 1px solid ${themeCssVariables.border.color.light};
-  display: flex;
-  min-height: 40px;
-  overflow-x: auto;
-  user-select: none;
-`;
-
-const StyledMeta = styled.span`
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.sm};
-`;
-
-const StyledSaveStatus = styled.span`
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.xs};
-  white-space: nowrap;
-`;
-
 const StyledTabPanel = styled.div`
   display: flex;
   flex-direction: column;
+  gap: ${themeCssVariables.spacing[3]};
   min-width: 0;
 `;
 
@@ -151,6 +156,7 @@ const ManuscriptComposerPageContent = () => {
   const activeManuscriptComposerTab = normalizeManuscriptComposerTab(
     manuscriptComposerTab,
   );
+  const isMobile = useIsMobile();
   const composer = useManuscriptComposer();
   useImportNotice();
   const { enqueueSuccessSnackBar, enqueueErrorSnackBar } = useSnackBar();
@@ -165,13 +171,6 @@ const ManuscriptComposerPageContent = () => {
       onImported: composer.selectManuscript,
       onManuscriptsChanged: () => void composer.refetchImportedRecords(),
     });
-  const manuscriptOptions: SelectOption<string>[] = composer.manuscripts.map(
-    (manuscript) => ({
-      value: manuscript.id,
-      label: manuscript.name ?? 'Untitled manuscript',
-    }),
-  );
-
   useEffect(() => {
     if (activeManuscriptComposerTab !== manuscriptComposerTab) {
       setManuscriptComposerTab('write');
@@ -233,8 +232,14 @@ const ManuscriptComposerPageContent = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leaving.state]);
 
-  const selectComposerTab = (tab: ManuscriptComposerTab) =>
-    guardUnsavedNavigation(() => setManuscriptComposerTab(tab));
+  const selectComposerTab = (
+    tab: ManuscriptComposerTab,
+    options?: { onSelected: () => void },
+  ) =>
+    guardUnsavedNavigation(() => {
+      setManuscriptComposerTab(tab);
+      options?.onSelected();
+    });
 
   // Forms that hold a copy of the paper open again when it changed elsewhere.
   const refreshCount = useRefreshCount(
@@ -243,56 +248,62 @@ const ManuscriptComposerPageContent = () => {
 
   // Nothing selected yet: list the papers instead of guessing which one to open.
   if (!isDefined(composer.manuscript)) {
+    const hasPapers = composer.manuscripts.length > 0;
+    const startActions = (
+      <>
+        <Button
+          title="Import as new manuscript…"
+          variant="primary"
+          accent="blue"
+          size="medium"
+          disabled={isImportingNewManuscript}
+          onClick={() => {
+            void startImportAsNewManuscript();
+          }}
+        />
+        <Button
+          title="Create blank manuscript"
+          variant="secondary"
+          size="medium"
+          onClick={() =>
+            reportFailure(
+              composer.createBlankManuscript(),
+              'Could not create a manuscript',
+            )
+          }
+        />
+      </>
+    );
     return (
-      <StyledPage>
-        <StyledContent>
-          <StyledHeader>
-            <H1Title title="Compose" />
-            <StyledHeaderActions>
-              <WorkspaceBackupLink />
-              <Button
-                title="Create blank manuscript"
-                variant="secondary"
-                size="small"
-                onClick={() =>
-                  reportFailure(
-                    composer.createBlankManuscript(),
-                    'Could not create a manuscript',
-                  )
-                }
-              />
-              <Button
-                title="Import as new manuscript…"
-                variant="primary"
-                accent="blue"
-                size="small"
-                disabled={isImportingNewManuscript}
-                onClick={() => {
-                  void startImportAsNewManuscript();
-                }}
-              />
-            </StyledHeaderActions>
-          </StyledHeader>
-          {composer.manuscripts.length === 0 ? (
-            <StyledMeta>
-              No manuscripts yet — import a document or portable research ZIP,
-              or create one under Work › Manuscripts.
-            </StyledMeta>
-          ) : (
-            <>
-              <StyledMeta>
-                Select a manuscript to open in the composer.
-              </StyledMeta>
+      <ResearchSidePanelLayout>
+        <StyledPage>
+          <StyledContent>
+            <ResearchPageHeader
+              title="Compose"
+              status={<WorkspaceBackupLink />}
+            />
+            {hasPapers ? (
+              <StyledResearchActionBar role="group" aria-label="Start a paper">
+                {startActions}
+              </StyledResearchActionBar>
+            ) : null}
+            {hasPapers ? (
               <ManuscriptListLanding
                 manuscripts={composer.manuscripts}
                 sections={composer.allSections}
                 onOpen={composer.selectManuscript}
               />
-            </>
-          )}
-          <ManuscriptImportWizardRoot />
-        </StyledContent>
-      </StyledPage>
+            ) : (
+              <ResearchEmptyState title="No papers yet" actions={startActions}>
+                Start from a Word, PDF, Markdown or text document you already
+                have, or from a paper ZIP made here. With nothing written yet,
+                create a blank paper and add the usual sections to it.
+              </ResearchEmptyState>
+            )}
+            <ManuscriptImportWizardRoot />
+          </StyledContent>
+        </StyledPage>
+      </ResearchSidePanelLayout>
     );
   }
 
@@ -320,311 +331,356 @@ const ManuscriptComposerPageContent = () => {
       setManuscriptComposerTab(targetTab);
     });
   };
-  const navigateToSubmissionFix = (target: SubmissionCheckTarget) => {
-    selectComposerTab(target);
-  };
-  const handleComposerTabKeyDown = (
-    event: KeyboardEvent<HTMLButtonElement>,
-    currentIndex: number,
+  const duplicatePaper = () =>
+    void composer
+      .duplicateCurrentManuscript()
+      .then(() =>
+        enqueueSuccessSnackBar({
+          message:
+            'Created a copy of the paper with its comments. Submissions, reviews and Word files stay with the original.',
+        }),
+      )
+      .catch(() =>
+        enqueueErrorSnackBar({ message: 'Could not duplicate manuscript' }),
+      );
+  const navigateToSubmissionFix = (
+    target: SubmissionCheckTarget,
+    sectionId?: string,
   ) => {
-    const lastIndex = COMPOSER_TABS.length - 1;
-    const nextIndex =
-      event.key === 'ArrowRight'
-        ? currentIndex === lastIndex
-          ? 0
-          : currentIndex + 1
-        : event.key === 'ArrowLeft'
-          ? currentIndex === 0
-            ? lastIndex
-            : currentIndex - 1
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? lastIndex
-              : null;
-    if (nextIndex === null) return;
-    event.preventDefault();
-    const nextTab = COMPOSER_TABS[nextIndex];
-    guardUnsavedNavigation(() => {
-      setManuscriptComposerTab(nextTab.id);
-      requestAnimationFrame(() => {
-        document
-          .querySelector<HTMLButtonElement>(
-            `#tab-composer-${nextTab.id} button`,
-          )
-          ?.focus();
-      });
-    });
+    if (sectionId === undefined) selectComposerTab(target);
+    else selectRelatedSection(sectionId);
   };
-
   return (
-    <StyledPage>
-      <StyledContent>
-        <StyledHeader>
-          <H1Title title="Compose" />
-          <StyledHeaderActions>
-            <WorkspaceBackupLink />
-            <StyledSaveStatus role="status" aria-live="polite">
-              {saveState === 'saving'
-                ? 'Saving…'
-                : saveState === 'unsaved'
-                  ? 'Unsaved changes'
-                  : saveState === 'failed'
-                    ? 'Save failed'
-                    : 'Saved'}
-            </StyledSaveStatus>
-            {saveState === 'failed' ? (
-              <Button
-                title="Retry save"
-                variant="secondary"
-                size="small"
-                onClick={() => void retry()}
-              />
-            ) : null}
-            <Button
-              title="All manuscripts"
-              variant="secondary"
-              size="small"
-              to={buildManuscriptsIndexPath()}
-            />
-            <Button
-              title="Record details"
-              Icon={IconListDetails}
-              variant="secondary"
-              size="small"
-              to={buildManuscriptRecordPath(manuscript.id)}
-            />
-            <Button
-              title="Duplicate"
-              variant="secondary"
-              size="small"
-              disabled={composer.isDuplicating || isRestoring}
-              onClick={() =>
-                void composer
-                  .duplicateCurrentManuscript()
-                  .then(() =>
-                    enqueueSuccessSnackBar({
-                      message: 'Created a complete manuscript copy',
-                    }),
-                  )
-                  .catch(() =>
+    <ResearchSidePanelLayout>
+      <StyledPage>
+        <StyledContent>
+          <ResearchPageHeader
+            title={manuscript.name ?? 'Untitled manuscript'}
+            back={{ title: 'All manuscripts', to: buildManuscriptsIndexPath() }}
+            status={
+              <>
+                <ResearchStatus kind={SAVE_STATUS[saveState].kind} isLive>
+                  {SAVE_STATUS[saveState].text}
+                </ResearchStatus>
+                {saveState === 'failed' ? (
+                  <Button
+                    title="Retry save"
+                    variant="secondary"
+                    size="medium"
+                    onClick={() => void retry()}
+                  />
+                ) : null}
+                <WorkspaceBackupLink />
+              </>
+            }
+            actions={
+              <>
+                {composer.manuscripts.length > 1 ? (
+                  <ResearchMenu
+                    title="Switch paper"
+                    Icon={IconSwitchHorizontal}
+                    isIconOnly={isMobile}
+                    items={composer.manuscripts.map((candidate) => ({
+                      id: candidate.id,
+                      title: candidate.name ?? 'Untitled manuscript',
+                      isSelected: candidate.id === manuscript.id,
+                      onSelect: () =>
+                        guardUnsavedNavigation(() =>
+                          composer.selectManuscript(candidate.id),
+                        ),
+                    }))}
+                  />
+                ) : null}
+                <ResearchMenu
+                  title="More"
+                  ariaLabel="More actions for this paper"
+                  Icon={IconDotsVertical}
+                  isIconOnly
+                  items={[
+                    {
+                      id: 'duplicate',
+                      title: 'Duplicate',
+                      hint: 'Make a copy of this paper with its comments',
+                      disabled: composer.isDuplicating || isRestoring,
+                      onSelect: duplicatePaper,
+                    },
+                    {
+                      id: 'record',
+                      title: 'Record details',
+                      hint: 'Status, dates and links of this paper',
+                      to: buildManuscriptRecordPath(manuscript.id),
+                    },
+                  ]}
+                />
+              </>
+            }
+          />
+
+          <ResearchTabBar
+            label="Part of the paper"
+            groupNames={COMPOSER_TAB_GROUP_NAMES}
+            idPrefix="composer"
+            tabs={COMPOSER_TABS}
+            activeTabId={activeManuscriptComposerTab}
+            onSelect={selectComposerTab}
+          />
+
+          <PaperDataProvider
+            manuscript={manuscript}
+            sections={composer.sections}
+            figures={composer.figures}
+            references={composer.references}
+            datasets={composer.datasets}
+            style={composer.effectiveStyle}
+          >
+            <StyledTabPanel
+              role="tabpanel"
+              id={`composer-${activeManuscriptComposerTab}-panel`}
+              aria-label={
+                COMPOSER_TABS.find(
+                  ({ id }) => id === activeManuscriptComposerTab,
+                )?.title
+              }
+            >
+              {activeManuscriptComposerTab === 'write' ? (
+                <ManuscriptWriteTab
+                  manuscriptId={manuscript.id}
+                  manuscriptName={manuscript.name}
+                  sections={composer.sections}
+                  figures={composer.figures}
+                  references={composer.references}
+                  selectedSection={composer.selectedSection}
+                  style={composer.effectiveStyle}
+                  exportTableStyle={exportTableStyle}
+                  targetJournal={linkedJournal}
+                  submissionExtras={manuscript.submissionExtras}
+                  competingInterests={manuscript.competingInterests}
+                  onEditFrontMatter={() =>
+                    setManuscriptComposerTab('titlePage')
+                  }
+                  onSelectSection={composer.selectSection}
+                  onChangeSectionPlacement={(sectionId, placement) =>
+                    reportFailure(
+                      composer.changeSectionPlacement(sectionId, placement),
+                      'Could not move section',
+                    )
+                  }
+                  onPersistSection={composer.persistSection}
+                  onPersistSectionError={() =>
                     enqueueErrorSnackBar({
-                      message: 'Could not duplicate manuscript',
-                    }),
-                  )
-              }
-            />
-            <Select
-              dropdownId="compose-manuscript-select"
-              options={manuscriptOptions}
-              value={manuscript.id}
-              onChange={(manuscriptId) =>
-                guardUnsavedNavigation(() =>
-                  composer.selectManuscript(manuscriptId),
-                )
-              }
-            />
-          </StyledHeaderActions>
-        </StyledHeader>
+                      message: 'Could not save section changes',
+                    })
+                  }
+                  onAddSection={(draft) =>
+                    reportFailure(
+                      composer.addSection(draft),
+                      'Could not add section',
+                    )
+                  }
+                  onScaffoldSections={() =>
+                    reportFailure(
+                      composer.scaffoldSections(),
+                      'Could not add the standard sections',
+                    )
+                  }
+                  missingScaffold={composer.missingScaffold}
+                  onSectionMetadataChanged={() =>
+                    void composer.refetchSectionsAndFigures()
+                  }
+                  onImported={() => void composer.refetchImportedRecords()}
+                  onDeleteDuplicateSections={composer.deleteSections}
+                  onDeleteSection={composer.deleteSection}
+                  onDuplicateSection={composer.duplicateSection}
+                  onReorderSection={(sourceId, targetId) =>
+                    reportFailure(
+                      composer.reorderSection(sourceId, targetId),
+                      'Could not reorder section',
+                    )
+                  }
+                />
+              ) : null}
 
-        <StyledTabBar role="tablist" aria-label="Manuscript composer">
-          {COMPOSER_TABS.map((tab, index) => (
-            <TabButton
-              key={tab.id}
-              id={`composer-${tab.id}`}
-              title={tab.title}
-              active={activeManuscriptComposerTab === tab.id}
-              role="tab"
-              ariaSelected={activeManuscriptComposerTab === tab.id}
-              ariaControls={`composer-${tab.id}-panel`}
-              tabIndex={activeManuscriptComposerTab === tab.id ? 0 : -1}
-              onKeyDown={(event) => handleComposerTabKeyDown(event, index)}
-              onClick={() => selectComposerTab(tab.id)}
-            />
-          ))}
-        </StyledTabBar>
+              {activeManuscriptComposerTab === 'figures' ? (
+                <ManuscriptFiguresTab
+                  manuscriptId={manuscript.id}
+                  figures={composer.figures}
+                  sections={composer.sections}
+                  style={composer.effectiveStyle}
+                  onChanged={() => void composer.refetchSectionsAndFigures()}
+                  onSelectSection={selectRelatedSection}
+                  onFigureStyleChange={composer.saveFigureStyle}
+                />
+              ) : null}
 
-        <StyledTabPanel
-          role="tabpanel"
-          id={`composer-${activeManuscriptComposerTab}-panel`}
-          aria-labelledby={`tab-composer-${activeManuscriptComposerTab}`}
-        >
-          {activeManuscriptComposerTab === 'write' ? (
-            <ManuscriptWriteTab
-              manuscriptId={manuscript.id}
-              manuscriptName={manuscript.name}
-              sections={composer.sections}
-              figures={composer.figures}
-              references={composer.references}
-              selectedSection={composer.selectedSection}
-              style={composer.effectiveStyle}
-              exportTableStyle={exportTableStyle}
-              targetJournal={linkedJournal}
-              submissionExtras={manuscript.submissionExtras}
-              competingInterests={manuscript.competingInterests}
-              onEditFrontMatter={() => setManuscriptComposerTab('titlePage')}
-              onSelectSection={composer.selectSection}
-              onChangeSectionPlacement={(sectionId, placement) =>
-                reportFailure(
-                  composer.changeSectionPlacement(sectionId, placement),
-                  'Could not move section',
-                )
-              }
-              onPersistSection={composer.persistSection}
-              onPersistSectionError={() =>
-                enqueueErrorSnackBar({
-                  message: 'Could not save section changes',
-                })
-              }
-              onAddSection={(draft) =>
-                reportFailure(
-                  composer.addSection(draft),
-                  'Could not add section',
-                )
-              }
-              onScaffoldSections={() =>
-                reportFailure(
-                  composer.scaffoldSections(),
-                  'Could not add the standard sections',
-                )
-              }
-              missingScaffold={composer.missingScaffold}
-              onSectionMetadataChanged={() =>
-                void composer.refetchSectionsAndFigures()
-              }
-              onImported={() => void composer.refetchImportedRecords()}
-              onDeleteDuplicateSections={composer.deleteSections}
-              onDeleteSection={composer.deleteSection}
-              onDuplicateSection={composer.duplicateSection}
-              onReorderSection={(sourceId, targetId) =>
-                reportFailure(
-                  composer.reorderSection(sourceId, targetId),
-                  'Could not reorder section',
-                )
-              }
-            />
-          ) : null}
+              {activeManuscriptComposerTab === 'titlePage' ? (
+                <ManuscriptTitlePageTab
+                  key={`${manuscript.id}-${composer.sections.find((section) => section.sectionType === 'KEYWORDS')?.id ?? 'no-keywords'}-${refreshCount}`}
+                  manuscript={manuscript}
+                  sections={composer.sections}
+                  figures={composer.figures}
+                  references={composer.references}
+                  selectedSectionId={composer.selectedSection?.id}
+                  style={composer.effectiveStyle}
+                  onSave={composer.saveTitlePageDetails}
+                  onAddKeywordsSection={composer.addKeywordsSection}
+                  onChangeSectionIncludeInExport={
+                    composer.changeSectionIncludeInExport
+                  }
+                  onChangeSectionPlacement={composer.changeSectionPlacement}
+                  onDeleteSection={composer.deleteSection}
+                  onPersistSection={composer.persistSectionById}
+                />
+              ) : null}
 
-          {activeManuscriptComposerTab === 'figures' ? (
-            <ManuscriptFiguresTab
-              manuscriptId={manuscript.id}
-              figures={composer.figures}
-              sections={composer.sections}
-              style={composer.effectiveStyle}
-              onChanged={() => void composer.refetchSectionsAndFigures()}
-              onSelectSection={selectRelatedSection}
-              onFigureStyleChange={composer.saveFigureStyle}
-            />
-          ) : null}
+              {activeManuscriptComposerTab === 'titlePage' ? (
+                <AuthorDetailsCard
+                  key={`${manuscript.id}-authors-${refreshCount}`}
+                  manuscript={manuscript}
+                  sectionCount={composer.sections.length}
+                  onChanged={composer.refetchPackageRecords}
+                />
+              ) : null}
 
-          {activeManuscriptComposerTab === 'titlePage' ? (
-            <ManuscriptTitlePageTab
-              key={`${manuscript.id}-${composer.sections.find((section) => section.sectionType === 'KEYWORDS')?.id ?? 'no-keywords'}-${refreshCount}`}
-              manuscript={manuscript}
-              sections={composer.sections}
-              figures={composer.figures}
-              references={composer.references}
-              selectedSectionId={composer.selectedSection?.id}
-              style={composer.effectiveStyle}
-              onSave={composer.saveTitlePageDetails}
-              onAddKeywordsSection={composer.addKeywordsSection}
-              onChangeSectionIncludeInExport={
-                composer.changeSectionIncludeInExport
-              }
-              onChangeSectionPlacement={composer.changeSectionPlacement}
-              onDeleteSection={composer.deleteSection}
-              onPersistSection={composer.persistSectionById}
-            />
-          ) : null}
+              {activeManuscriptComposerTab === 'references' ? (
+                <ManuscriptReferencesTab
+                  manuscriptId={manuscript.id}
+                  sections={composer.sections}
+                  figures={composer.figures}
+                  references={composer.references}
+                  onChanged={() => void composer.refetchReferences()}
+                  style={composer.effectiveStyle}
+                  onApplyCitationLinks={composer.persistCitationLinkedSections}
+                  onDeleteReferences={composer.deleteReferences}
+                  onMergeDuplicateReferences={composer.mergeDuplicateReferences}
+                  onUpdateReference={composer.updateReference}
+                  onSelectSection={selectRelatedSection}
+                  onGoToExport={() => setManuscriptComposerTab('export')}
+                />
+              ) : null}
 
-          {activeManuscriptComposerTab === 'references' ? (
-            <ManuscriptReferencesTab
-              manuscriptId={manuscript.id}
-              sections={composer.sections}
-              figures={composer.figures}
-              references={composer.references}
-              onChanged={() => void composer.refetchReferences()}
-              style={composer.effectiveStyle}
-              onApplyCitationLinks={composer.persistCitationLinkedSections}
-              onDeleteReferences={composer.deleteReferences}
-              onMergeDuplicateReferences={composer.mergeDuplicateReferences}
-              onUpdateReference={composer.updateReference}
-              onSelectSection={selectRelatedSection}
-              onGoToExport={() => setManuscriptComposerTab('export')}
-            />
-          ) : null}
+              {activeManuscriptComposerTab === 'data' ? (
+                <ManuscriptDataTab key={manuscript.id} />
+              ) : null}
 
-          {activeManuscriptComposerTab === 'submission' ? (
-            <ManuscriptSubmissionTab
-              key={refreshCount}
-              manuscript={manuscript}
-              template={effectiveJournal}
-              isExplicitTarget={isDefined(linkedJournal)}
-              onConfirmTargetJournal={() =>
-                isDefined(effectiveJournal)
-                  ? composer.selectJournal(effectiveJournal.id)
-                  : Promise.reject(new Error('No journal is available'))
-              }
-              sections={composer.sections}
-              onSave={composer.saveSubmissionDetails}
-              onSaveTracking={composer.saveSubmissionTracking}
-              onPickTargetJournal={() => setManuscriptComposerTab('export')}
-              onSaveRequirementValues={(values) =>
-                composer.saveSubmissionRequirementValues(
-                  values,
-                  effectiveJournal,
-                )
-              }
-              onSaveRequirements={(requirements) =>
-                composer.saveJournalSubmissionRequirements(
-                  requirements,
-                  effectiveJournal,
-                )
-              }
-              onKeepJournalValue={(key, value) =>
-                composer.keepJournalSubmissionValue(
-                  key,
-                  value,
-                  effectiveJournal,
-                )
-              }
-            />
-          ) : null}
+              {activeManuscriptComposerTab === 'optional' ? (
+                <ManuscriptOptionalTab key={manuscript.id} />
+              ) : null}
 
-          {activeManuscriptComposerTab === 'export' &&
-          isDefined(composer.bundle) &&
-          isDefined(composer.portableSource) ? (
-            <ManuscriptExportTab
-              key={refreshCount}
-              manuscript={manuscript}
-              bundle={composer.bundle}
-              portableSource={composer.portableSource}
-              journals={composer.journals}
-              selectedJournalId={composer.journalId}
-              style={composer.effectiveStyle}
-              styleOverrides={composer.styleOverrides}
-              onSelectJournal={composer.selectJournal}
-              onSaveStyleOverrides={composer.saveStyleOverrides}
-              onNavigateToFix={navigateToSubmissionFix}
-            />
-          ) : null}
+              {activeManuscriptComposerTab === 'submission' ? (
+                <ManuscriptSubmissionTab
+                  key={refreshCount}
+                  manuscript={manuscript}
+                  template={effectiveJournal}
+                  isExplicitTarget={isDefined(linkedJournal)}
+                  onConfirmTargetJournal={() =>
+                    isDefined(effectiveJournal)
+                      ? composer.selectJournal(effectiveJournal.id)
+                      : Promise.reject(new Error('No journal is available'))
+                  }
+                  sections={composer.sections}
+                  onSave={composer.saveSubmissionDetails}
+                  onSaveTracking={composer.saveSubmissionTracking}
+                  onPickTargetJournal={() => setManuscriptComposerTab('export')}
+                  onSaveRequirementValues={(values) =>
+                    composer.saveSubmissionRequirementValues(
+                      values,
+                      effectiveJournal,
+                    )
+                  }
+                  onSaveRequirements={(requirements) =>
+                    composer.saveJournalSubmissionRequirements(
+                      requirements,
+                      effectiveJournal,
+                    )
+                  }
+                  onKeepJournalValue={(key, value) =>
+                    composer.keepJournalSubmissionValue(
+                      key,
+                      value,
+                      effectiveJournal,
+                    )
+                  }
+                />
+              ) : null}
 
-          {activeManuscriptComposerTab === 'history' ? (
-            <ManuscriptHistoryTab
-              manuscriptId={manuscript.id}
-              onRestored={composer.reloadRestoredManuscript}
-              onRestoringChange={setIsRestoring}
-            />
-          ) : null}
-        </StyledTabPanel>
-        <ManuscriptStorageStatus />
-      </StyledContent>
-    </StyledPage>
+              {activeManuscriptComposerTab === 'submission' ? (
+                <SubmissionPreparation
+                  key={`${manuscript.id}-${effectiveJournal?.id}-${refreshCount}`}
+                  manuscript={manuscript}
+                  sections={composer.sections}
+                  figures={composer.figures}
+                  references={composer.references}
+                  style={composer.effectiveStyle}
+                  onChanged={composer.refetchPackageRecords}
+                  onSaveAnswers={(values) =>
+                    composer.saveSubmissionRequirementValues(
+                      values,
+                      effectiveJournal,
+                    )
+                  }
+                  onOpenSection={selectRelatedSection}
+                />
+              ) : null}
+
+              {activeManuscriptComposerTab === 'export' &&
+              isDefined(composer.bundle) &&
+              isDefined(composer.portableSource) ? (
+                <ManuscriptExportTab
+                  key={refreshCount}
+                  manuscript={manuscript}
+                  bundle={composer.bundle}
+                  portableSource={composer.portableSource}
+                  journals={composer.journals}
+                  selectedJournalId={composer.journalId}
+                  style={composer.effectiveStyle}
+                  styleOverrides={composer.styleOverrides}
+                  onSelectJournal={composer.selectJournal}
+                  onSaveStyleOverrides={composer.saveStyleOverrides}
+                  onNavigateToFix={navigateToSubmissionFix}
+                />
+              ) : null}
+
+              {activeManuscriptComposerTab === 'wordReview' &&
+              isDefined(composer.bundle) ? (
+                <ManuscriptWordReviewTab
+                  bundle={composer.bundle}
+                  onApplied={composer.reloadRestoredManuscript}
+                  onApplyingChange={setIsRestoring}
+                />
+              ) : null}
+
+              {activeManuscriptComposerTab === 'revisions' ? (
+                <RevisionsTab
+                  key={manuscript.id}
+                  manuscript={manuscript}
+                  journalName={
+                    effectiveJournal?.name ?? manuscript.targetVenue ?? ''
+                  }
+                  style={composer.effectiveStyle}
+                />
+              ) : null}
+
+              {activeManuscriptComposerTab === 'history' ? (
+                <ManuscriptHistoryTab
+                  manuscriptId={manuscript.id}
+                  onRestored={composer.reloadRestoredManuscript}
+                  onRestoringChange={setIsRestoring}
+                />
+              ) : null}
+            </StyledTabPanel>
+          </PaperDataProvider>
+          <ManuscriptStorageStatus />
+        </StyledContent>
+      </StyledPage>
+    </ResearchSidePanelLayout>
   );
 };
 
 export const ManuscriptComposerPage = () => (
   <ManuscriptSaveStatusProvider>
-    <ManuscriptComposerPageContent />
+    <ResearchSurface>
+      <ResearchDialogFocusEffect />
+      <ManuscriptComposerPageContent />
+    </ResearchSurface>
   </ManuscriptSaveStatusProvider>
 );

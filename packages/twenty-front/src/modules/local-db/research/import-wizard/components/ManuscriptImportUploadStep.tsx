@@ -11,6 +11,7 @@ import { isDefined } from 'twenty-shared/utils';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { StyledResearchTextarea } from '@/local-db/research/components/interface/ResearchFields';
 import {
   deriveImportBlocksFromMarkdown,
   type ImportedSourceInfo,
@@ -117,16 +118,9 @@ const StyledDivider = styled.div`
   }
 `;
 
-const StyledTextarea = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-family: monospace;
-  font-size: ${themeCssVariables.font.size.sm};
+const StyledTextarea = styled(StyledResearchTextarea)`
+  font-family: ${themeCssVariables.code.font.family};
   min-height: 150px;
-  padding: ${themeCssVariables.spacing[3]};
-  resize: vertical;
 `;
 
 const StyledCheckboxLabel = styled.label`
@@ -293,7 +287,7 @@ export const ManuscriptImportUploadStep = ({
           title="Map pasted text"
           variant="primary"
           accent="blue"
-          size="small"
+          size="medium"
           disabled={isBusy || pasteText.trim().length === 0}
           onClick={handlePaste}
         />

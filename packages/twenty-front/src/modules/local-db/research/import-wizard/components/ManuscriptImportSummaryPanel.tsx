@@ -61,7 +61,7 @@ const StyledFactList = styled.div`
 
 const StyledNote = styled.div`
   background: ${themeCssVariables.background.secondary};
-  border-left: 2px solid ${themeCssVariables.color.orange};
+  border: 1px solid ${themeCssVariables.color.orange};
   border-radius: ${themeCssVariables.border.radius.sm};
   color: ${themeCssVariables.font.color.secondary};
   display: flex;

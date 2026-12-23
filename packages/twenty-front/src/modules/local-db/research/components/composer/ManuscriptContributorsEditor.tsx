@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { IconArrowDown, IconArrowUp } from 'twenty-ui/display';
 
+import { ResearchButton } from '@/local-db/research/components/interface/ResearchButton';
 import {
   parseManuscriptAffiliations,
   parseManuscriptAuthors,
@@ -21,7 +23,6 @@ import {
   StyledTitlePageHint,
   StyledTitlePageInput,
   StyledTitlePageRowActions,
-  StyledTitlePageSmallButton,
 } from './manuscriptTitlePageStyles';
 
 export type ManuscriptContributorValues = {
@@ -105,8 +106,8 @@ export const ManuscriptContributorsEditor = ({
     <>
       <StyledTitlePageHeading>
         Ordered authors
-        <StyledTitlePageSmallButton
-          type="button"
+        <ResearchButton
+          title="Add author"
           onClick={() =>
             commitAuthors([
               ...authors,
@@ -118,9 +119,7 @@ export const ManuscriptContributorsEditor = ({
               },
             ])
           }
-        >
-          Add author
-        </StyledTitlePageSmallButton>
+        />
       </StyledTitlePageHeading>
       {authors.map((author, authorIndex) => (
         <StyledContributorRow key={author.id}>
@@ -172,47 +171,46 @@ export const ManuscriptContributorsEditor = ({
             </StyledCheckboxLabel>
           </StyledReferenceOptions>
           <StyledTitlePageRowActions>
-            <StyledTitlePageSmallButton
-              type="button"
+            <ResearchButton
+              title="Move up"
+              Icon={IconArrowUp}
+              isIconOnly
+              level="text"
               aria-label={`Move author ${authorIndex + 1} up`}
               disabled={authorIndex === 0}
               onClick={() => commitAuthors(moveItem(authors, authorIndex, -1))}
-            >
-              ↑
-            </StyledTitlePageSmallButton>
-            <StyledTitlePageSmallButton
-              type="button"
+            />
+            <ResearchButton
+              title="Move down"
+              Icon={IconArrowDown}
+              isIconOnly
+              level="text"
               aria-label={`Move author ${authorIndex + 1} down`}
               disabled={authorIndex === authors.length - 1}
               onClick={() => commitAuthors(moveItem(authors, authorIndex, 1))}
-            >
-              ↓
-            </StyledTitlePageSmallButton>
-            <StyledTitlePageSmallButton
-              type="button"
+            />
+            <ResearchButton
+              title="Remove"
+              level="text"
               aria-label={`Remove author ${authorIndex + 1}`}
               onClick={() =>
                 commitAuthors(authors.filter(({ id }) => id !== author.id))
               }
-            >
-              Remove
-            </StyledTitlePageSmallButton>
+            />
           </StyledTitlePageRowActions>
         </StyledContributorRow>
       ))}
       <StyledTitlePageHeading>
         Ordered affiliations
-        <StyledTitlePageSmallButton
-          type="button"
+        <ResearchButton
+          title="Add affiliation"
           onClick={() =>
             commitAffiliations([
               ...affiliations,
               { id: nextEntityId('affiliation', affiliations), name: '' },
             ])
           }
-        >
-          Add affiliation
-        </StyledTitlePageSmallButton>
+        />
       </StyledTitlePageHeading>
       {affiliations.map((affiliation, affiliationIndex) => (
         <StyledAffiliationRow key={affiliation.id}>
@@ -231,28 +229,31 @@ export const ManuscriptContributorsEditor = ({
             }
           />
           <StyledTitlePageRowActions>
-            <StyledTitlePageSmallButton
-              type="button"
+            <ResearchButton
+              title="Move up"
+              Icon={IconArrowUp}
+              isIconOnly
+              level="text"
               aria-label={`Move affiliation ${affiliationIndex + 1} up`}
               disabled={affiliationIndex === 0}
               onClick={() =>
                 commitAffiliations(moveItem(affiliations, affiliationIndex, -1))
               }
-            >
-              ↑
-            </StyledTitlePageSmallButton>
-            <StyledTitlePageSmallButton
-              type="button"
+            />
+            <ResearchButton
+              title="Move down"
+              Icon={IconArrowDown}
+              isIconOnly
+              level="text"
               aria-label={`Move affiliation ${affiliationIndex + 1} down`}
               disabled={affiliationIndex === affiliations.length - 1}
               onClick={() =>
                 commitAffiliations(moveItem(affiliations, affiliationIndex, 1))
               }
-            >
-              ↓
-            </StyledTitlePageSmallButton>
-            <StyledTitlePageSmallButton
-              type="button"
+            />
+            <ResearchButton
+              title="Remove"
+              level="text"
               aria-label={`Remove affiliation ${affiliationIndex + 1}`}
               onClick={() => {
                 const nextAffiliations = affiliations.filter(
@@ -268,9 +269,7 @@ export const ManuscriptContributorsEditor = ({
                 setAffiliations(nextAffiliations);
                 emit(nextAuthors, nextAffiliations);
               }}
-            >
-              Remove
-            </StyledTitlePageSmallButton>
+            />
           </StyledTitlePageRowActions>
         </StyledAffiliationRow>
       ))}

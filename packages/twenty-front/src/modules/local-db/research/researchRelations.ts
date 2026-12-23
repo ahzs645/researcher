@@ -275,6 +275,17 @@ export const RESEARCH_RELATIONS: ResearchRelation[] = [
     manyFieldLabel: 'Manuscript',
     manyFieldIcon: 'IconBook',
   },
+  // Manuscript ↔ the comments on it.
+  {
+    one: 'manuscript',
+    oneField: 'comments',
+    oneFieldLabel: 'Comments',
+    oneFieldIcon: 'IconMessage',
+    many: 'manuscriptComment',
+    manyField: 'manuscript',
+    manyFieldLabel: 'Manuscript',
+    manyFieldIcon: 'IconBook',
+  },
   // Manuscript ↔ its bibliography entries.
   {
     one: 'manuscript',
@@ -398,5 +409,36 @@ export const RESEARCH_RELATIONS: ResearchRelation[] = [
     manyField: 'obligation',
     manyFieldLabel: 'Obligation',
     manyFieldIcon: 'IconClipboardCheck',
+  },
+  // Manuscript ↔ the journals it was sent to, and the reviews that came back.
+  {
+    one: 'manuscript',
+    oneField: 'submissionRounds',
+    oneFieldLabel: 'Submission rounds',
+    oneFieldIcon: 'IconSend',
+    many: 'submissionRound',
+    manyField: 'manuscript',
+    manyFieldLabel: 'Manuscript',
+    manyFieldIcon: 'IconBook',
+  },
+  {
+    one: 'submissionRound',
+    oneField: 'reviewerComments',
+    oneFieldLabel: 'Reviewer comments',
+    oneFieldIcon: 'IconMessageCircle',
+    many: 'reviewerComment',
+    manyField: 'submissionRound',
+    manyFieldLabel: 'Submission round',
+    manyFieldIcon: 'IconSend',
+  },
+  {
+    one: 'manuscript',
+    oneField: 'reviewerComments',
+    oneFieldLabel: 'Reviewer comments',
+    oneFieldIcon: 'IconMessageCircle',
+    many: 'reviewerComment',
+    manyField: 'manuscript',
+    manyFieldLabel: 'Manuscript',
+    manyFieldIcon: 'IconBook',
   },
 ];

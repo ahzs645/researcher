@@ -4,6 +4,7 @@ import { Button } from 'twenty-ui/input';
 import { ModalHeader } from 'twenty-ui/layout';
 import { MOBILE_VIEWPORT, themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSurface } from '@/local-db/research/components/interface/ResearchSurface';
 import { ManuscriptImportMapStep } from '@/local-db/research/import-wizard/components/ManuscriptImportMapStep';
 import { ManuscriptImportReviewStep } from '@/local-db/research/import-wizard/components/ManuscriptImportReviewStep';
 import { ManuscriptImportUploadStep } from '@/local-db/research/import-wizard/components/ManuscriptImportUploadStep';
@@ -191,76 +192,78 @@ export const ManuscriptImportWizard = ({
       renderInDocumentBody
       accessibilityLabel="Import manuscript"
     >
-      <StyledModalContent>
-        <ModalHeader
-          hasBorderBottom
-          paddingHorizontal={30}
-          backgroundColor={themeCssVariables.background.secondary}
-        >
-          <StyledHeaderContent>
-            <StepBar activeStep={activeStep}>
-              {MANUSCRIPT_IMPORT_WIZARD_STEPS.map((step, index) => (
-                <StepBar.Step
-                  key={step}
-                  activeStep={activeStep}
-                  label={STEP_LABELS[index]}
-                />
-              ))}
-            </StepBar>
-            <Button
-              title="Close"
-              variant="tertiary"
-              size="small"
-              disabled={isCommitting}
-              onClick={confirmOnClose}
-            />
-          </StyledHeaderContent>
-        </ModalHeader>
-        <StyledStepContent>
-          {activeStep === 0 ? (
-            <ManuscriptImportUploadStep
-              onBlocksLoaded={handleBlocksLoaded}
-              onPortableLoaded={handlePortableLoaded}
-              registerEnterHandler={registerEnterHandler}
-            />
-          ) : activeStep === 1 && blocksSource !== null ? (
-            <ManuscriptImportMapStep
-              blocks={blocksSource.blocks}
-              sourceInfo={blocksSource.sourceInfo}
-              sourceName={blocksSource.sourceName}
-              reconcile={reconcile}
-              existingReferences={options.existingReferences}
-              existingFigureRefKeys={options.existingFigureRefKeys}
-              tableStyle={options.exportTableStyle ?? 'ACADEMIC'}
-              initialOverrides={mapOverrides}
-              onOverridesChange={setMapOverrides}
-              onBack={() => setActiveStep(0)}
-              onContinue={handleMapContinue}
-              registerEnterHandler={registerEnterHandler}
-              registerCloseInterception={registerCloseInterception}
-            />
-          ) : activeStep === 2 && paperZipFile !== null ? (
-            <PaperZipImportStep
-              file={paperZipFile}
-              openManuscriptId={options.manuscriptId}
-              isNewManuscript={options.isNewManuscript === true}
-              registerCommitState={setIsCommitting}
-              onAddParts={() => setPaperZipFile(null)}
-              onBack={() => setActiveStep(0)}
-            />
-          ) : activeStep === 2 && reviewPayload !== null ? (
-            <ManuscriptImportReviewStep
-              initialDocument={reviewPayload.document}
-              sourceName={reviewPayload.sourceName}
-              reconcile={reconcile}
-              options={options}
-              onClose={onClose}
-              registerCommitState={setIsCommitting}
-              onBack={handleReviewBack}
-            />
-          ) : null}
-        </StyledStepContent>
-      </StyledModalContent>
+      <ResearchSurface>
+        <StyledModalContent>
+          <ModalHeader
+            hasBorderBottom
+            paddingHorizontal={30}
+            backgroundColor={themeCssVariables.background.secondary}
+          >
+            <StyledHeaderContent>
+              <StepBar activeStep={activeStep}>
+                {MANUSCRIPT_IMPORT_WIZARD_STEPS.map((step, index) => (
+                  <StepBar.Step
+                    key={step}
+                    activeStep={activeStep}
+                    label={STEP_LABELS[index]}
+                  />
+                ))}
+              </StepBar>
+              <Button
+                title="Close"
+                variant="tertiary"
+                size="small"
+                disabled={isCommitting}
+                onClick={confirmOnClose}
+              />
+            </StyledHeaderContent>
+          </ModalHeader>
+          <StyledStepContent>
+            {activeStep === 0 ? (
+              <ManuscriptImportUploadStep
+                onBlocksLoaded={handleBlocksLoaded}
+                onPortableLoaded={handlePortableLoaded}
+                registerEnterHandler={registerEnterHandler}
+              />
+            ) : activeStep === 1 && blocksSource !== null ? (
+              <ManuscriptImportMapStep
+                blocks={blocksSource.blocks}
+                sourceInfo={blocksSource.sourceInfo}
+                sourceName={blocksSource.sourceName}
+                reconcile={reconcile}
+                existingReferences={options.existingReferences}
+                existingFigureRefKeys={options.existingFigureRefKeys}
+                tableStyle={options.exportTableStyle ?? 'ACADEMIC'}
+                initialOverrides={mapOverrides}
+                onOverridesChange={setMapOverrides}
+                onBack={() => setActiveStep(0)}
+                onContinue={handleMapContinue}
+                registerEnterHandler={registerEnterHandler}
+                registerCloseInterception={registerCloseInterception}
+              />
+            ) : activeStep === 2 && paperZipFile !== null ? (
+              <PaperZipImportStep
+                file={paperZipFile}
+                openManuscriptId={options.manuscriptId}
+                isNewManuscript={options.isNewManuscript === true}
+                registerCommitState={setIsCommitting}
+                onAddParts={() => setPaperZipFile(null)}
+                onBack={() => setActiveStep(0)}
+              />
+            ) : activeStep === 2 && reviewPayload !== null ? (
+              <ManuscriptImportReviewStep
+                initialDocument={reviewPayload.document}
+                sourceName={reviewPayload.sourceName}
+                reconcile={reconcile}
+                options={options}
+                onClose={onClose}
+                registerCommitState={setIsCommitting}
+                onBack={handleReviewBack}
+              />
+            ) : null}
+          </StyledStepContent>
+        </StyledModalContent>
+      </ResearchSurface>
     </ModalStatefulWrapper>
   );
 };

@@ -26,7 +26,7 @@ type ManuscriptExportTabProps = {
   onSaveStyleOverrides: (
     overrides: ManuscriptExportStyleOverrides,
   ) => Promise<void>;
-  onNavigateToFix: (target: SubmissionCheckTarget) => void;
+  onNavigateToFix: (target: SubmissionCheckTarget, sectionId?: string) => void;
 };
 
 const StyledTab = styled.div`
@@ -72,6 +72,7 @@ export const ManuscriptExportTab = ({
           suggestedReviewers: manuscript.suggestedReviewers,
           submissionExtras: manuscript.submissionExtras,
         }}
+        packageManuscript={manuscript}
         portableSource={portableSource}
         onNavigateToFix={onNavigateToFix}
       />

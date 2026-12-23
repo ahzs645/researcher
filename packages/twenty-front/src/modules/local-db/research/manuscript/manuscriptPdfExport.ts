@@ -30,6 +30,16 @@ import {
 } from './manuscriptPageMetrics';
 import { manuscriptPdfFontStack } from './manuscriptPdfFonts';
 import {
+  framePdfRevision,
+  PDF_REVISION_FRAME_POINTS,
+  PDF_REVISION_STYLES,
+} from './manuscriptPdfRevision';
+import {
+  hasRevisionMarks,
+  revisionSegments,
+  type RevisionKind,
+} from './manuscriptRevisionMarks';
+import {
   createPdfLineNumbers,
   pdfLineBaselines,
   type PdfLayout,
@@ -59,15 +69,41 @@ import {
 // breaker never breaks at a penalty this high. Narrow table cells still do.
 const NO_HYPHENS = { hyphenationPenalty: 10_000 };
 
-export const exportManuscriptToPdfBlob = async (
+export type ManuscriptPrint = ReturnType<typeof buildBlockNoteDocument> & {
+  bundle: ManuscriptBundle;
+};
+
+// Everything the PDF draws, before it is drawn: the citations written out, the
+// diagrams made, the pictures at their printed size.
+export const prepareManuscriptPrint = async (
   bundle: ManuscriptBundle,
-): Promise<Blob> => {
-  bundle = await fitManuscriptFigureImages(
+): Promise<ManuscriptPrint> => {
+  const prepared = await fitManuscriptFigureImages(
     await prepareManuscriptDiagramImages(
       await prepareManuscriptBundleWithCsl(bundle),
     ),
   );
-  const { editor, blocks } = buildBlockNoteDocument(bundle);
+  return { bundle: prepared, ...buildBlockNoteDocument(prepared) };
+};
+
+type ManuscriptPrintOptions = {
+  // Pictures and equations that are new or gone, by block. Text carries its
+  // own marks.
+  revisionByBlockId?: ReadonlyMap<string, RevisionKind>;
+  // Where each line landed. Called only when lines are numbered.
+  onLayout?: (layout: PdfLayout) => void;
+};
+
+export const exportManuscriptToPdfBlob = async (
+  bundle: ManuscriptBundle,
+  options?: ManuscriptPrintOptions,
+): Promise<Blob> =>
+  exportManuscriptPrintToPdfBlob(await prepareManuscriptPrint(bundle), options);
+
+export const exportManuscriptPrintToPdfBlob = async (
+  { bundle, editor, blocks }: ManuscriptPrint,
+  { revisionByBlockId, onLayout }: ManuscriptPrintOptions = {},
+): Promise<Blob> => {
   const { renderManuscriptPdfEquation } = await import('./manuscriptPdfMath');
   const fontFamily = await manuscriptPdfFontStack(bundle.style.fontFamily);
   const bodyLineSpacing = Math.max(1, bundle.style.lineSpacing ?? 1.5);
@@ -153,6 +189,24 @@ export const exportManuscriptToPdfBlob = async (
   // leaves in a string. react-pdf cannot place a drawing inside a line of
   // text, so inline maths is set as slanted, raised and lowered runs.
   const markedRuns = (text: string, baseFontSize: number): ReactNode[] =>
+    revisionSegments(text).flatMap(
+      ({ kind, text: part }, position): ReactNode[] => {
+        const runs = plainRuns(part, baseFontSize);
+        return kind === null
+          ? runs
+          : [
+              createElement(
+                Text,
+                {
+                  key: `revision-${position}`,
+                  style: PDF_REVISION_STYLES[kind],
+                },
+                ...runs,
+              ),
+            ];
+      },
+    );
+  const plainRuns = (text: string, baseFontSize: number): ReactNode[] =>
     manuscriptInlineSegments(raiseUnicodeExponents(text))
       .flatMap((segment): Partial<InlineMathRun>[] =>
         segment.kind === 'math' ? latexToInlineRuns(segment.latex) : [segment],
@@ -190,16 +244,30 @@ export const exportManuscriptToPdfBlob = async (
   const imageMapping: (typeof pdfDefaultSchemaMappings.blockMapping)['image'] =
     async (block, exporter, ...rest) => {
       const { caption } = block.props;
+      const revision = revisionByBlockId?.get(block.id);
+      const { previewWidth } = block.props;
       const image = await pdfDefaultSchemaMappings.blockMapping.image(
-        { ...block, props: { ...block.props, caption: '' } },
+        {
+          ...block,
+          props: {
+            ...block.props,
+            caption: '',
+            previewWidth:
+              revision === undefined || previewWidth === undefined
+                ? previewWidth
+                : previewWidth - PDF_REVISION_FRAME_POINTS / PX_TO_POINTS,
+          },
+        },
         exporter,
         ...rest,
       );
-      if (caption.length === 0) return image;
+      if (caption.length === 0) {
+        return framePdfRevision(image, revision) as PdfTextElement;
+      }
       return createElement(
         View,
         { key: `figure${block.id}`, wrap: false },
-        image,
+        framePdfRevision(image, revision),
         createElement(
           Text,
           {
@@ -224,10 +292,13 @@ export const exportManuscriptToPdfBlob = async (
         !BLOCK_PARAGRAPH_TAGS.includes(block.props.textColor);
       if (block.props.textColor === 'equation') {
         const { equation, label } = equationChildren(block);
-        return renderManuscriptPdfEquation(
-          equation,
-          bodyFontSize,
-          label,
+        return framePdfRevision(
+          renderManuscriptPdfEquation(
+            equation,
+            bodyFontSize,
+            label === undefined ? undefined : markedRuns(label, bodyFontSize),
+          ),
+          revisionByBlockId?.get(block.id),
         ) as PdfTextElement;
       }
       const isFigureCaption = block.props.textColor === 'figure-caption';
@@ -346,7 +417,10 @@ export const exportManuscriptToPdfBlob = async (
   // react-pdf shift the pieces.
   const transformStyledText = exporter.transformStyledText.bind(exporter);
   exporter.transformStyledText = (styledText) => {
-    if (!hasInlineMarkup(raiseUnicodeExponents(styledText.text))) {
+    if (
+      !hasRevisionMarks(styledText.text) &&
+      !hasInlineMarkup(raiseUnicodeExponents(styledText.text))
+    ) {
       return transformStyledText(styledText);
     }
     const base = transformStyledText({ ...styledText, text: '' });
@@ -422,6 +496,7 @@ export const exportManuscriptToPdfBlob = async (
       },
     }),
   ).toBlob();
+  onLayout?.(layout);
   return pdf(
     withPageFurniture([
       ...furniture,

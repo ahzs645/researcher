@@ -1,10 +1,22 @@
 import { styled } from '@linaria/react';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { IconPlus } from 'twenty-ui/display';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { StyledResearchActionBar } from '@/local-db/research/components/interface/ResearchActionBar';
+import { assetPlacementMarker } from '@/local-db/research/manuscript/manuscriptAssetPlacement';
+import { expandedFigureIdState } from '@/local-db/research/components/composer/assets/expandedFigureIdState';
+import {
+  type AssetFilter,
+  filterAssets,
+  findAssetProblems,
+  findMentionedAssetIds,
+  readableAssetTitle,
+} from '@/local-db/research/components/composer/assets/findAssets';
+import { ManuscriptAssetFilter } from '@/local-db/research/components/composer/assets/ManuscriptAssetFilter';
+import { ResearchEmptyState } from '@/local-db/research/components/interface/ResearchEmptyState';
 import { ManuscriptFigureCreateForm } from '@/local-db/research/components/ManuscriptFigureCreateForm';
 import { ManuscriptFigureListItem } from '@/local-db/research/components/ManuscriptFigureListItem';
 import {
@@ -19,7 +31,8 @@ import {
 } from '@/local-db/research/components/composer/manuscriptFigurePanelUtils';
 import { type ChartKind } from '@/local-db/research/manuscript/manuscriptChart';
 import { type FigureStyle } from '@/local-db/research/manuscript/manuscriptFigureStyle';
-import { numberAssets } from '@/local-db/research/manuscript/manuscriptNumbering';
+import { usePaperData } from '@/local-db/research/linked-data/components/PaperDataContext';
+import { numberPaperAssets } from '@/local-db/research/paper-text/numberPaperAssets';
 import { type ManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptDocxTable';
 import {
   type FigureLike,
@@ -41,6 +54,7 @@ import {
   FigureKeyTakenError,
   renameFigureKey,
 } from '@/local-db/research/renameFigureKey';
+import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 
 const MANUSCRIPT_TABLE_STYLES: ManuscriptTableStyle[] = [
@@ -55,6 +69,9 @@ type ManuscriptFigurePanelProps = {
   figures: FigureLike[];
   sections: SectionLike[];
   style: JournalStyle;
+  // What the charts can do together, shown beside the button that adds one.
+  toolbarActions?: ReactNode;
+  toolbarForm?: ReactNode;
   onChanged: () => void;
   onSelectSection: (sectionId: string) => void;
   onFigureStyleChange: (figureStyle: FigureStyle | null) => Promise<void>;
@@ -63,14 +80,22 @@ type ManuscriptFigurePanelProps = {
 const StyledPanel = styled.div`
   display: flex;
   flex-direction: column;
-  gap: ${themeCssVariables.spacing[2]};
+  gap: ${themeCssVariables.spacing[3]};
 `;
+
+const NO_FILTER: AssetFilter = {
+  search: '',
+  kind: 'ALL',
+  isOnlyProblems: false,
+};
 
 export const ManuscriptFigurePanel = ({
   manuscriptId,
   figures,
   sections,
   style,
+  toolbarActions,
+  toolbarForm,
   onChanged,
   onSelectSection,
   onFigureStyleChange,
@@ -86,6 +111,7 @@ export const ManuscriptFigurePanel = ({
     recordGqlFields: DATASET_GQL,
   });
   const { updateOneRecord } = useUpdateOneRecord();
+  const { offPartIds } = usePaperData();
   const { enqueueDialog } = useDialogManager();
   const { enqueueSuccessSnackBar, enqueueErrorSnackBar } = useSnackBar();
   const [caption, setCaption] = useState('');
@@ -100,7 +126,10 @@ export const ManuscriptFigurePanel = ({
   const [tableEditorVersion, setTableEditorVersion] = useState(0);
   const [isAdding, setIsAdding] = useState(false);
   const [isCreateFormOpen, setIsCreateFormOpen] = useState(false);
-  const [expandedFigureId, setExpandedFigureId] = useState<string | null>(null);
+  const [expandedFigureId, setExpandedFigureId] = useAtomState(
+    expandedFigureIdState,
+  );
+  const [filter, setFilter] = useState<AssetFilter>(NO_FILTER);
   const tableStyle =
     MANUSCRIPT_TABLE_STYLES.find(
       (candidate) => candidate === style.tableStyle,
@@ -118,9 +147,30 @@ export const ManuscriptFigurePanel = ({
   );
 
   const numbered = useMemo(
-    () => numberAssets(figures, style, sections),
-    [figures, style, sections],
+    () => numberPaperAssets(figures, style, sections, offPartIds),
+    [figures, style, sections, offPartIds],
   );
+
+  const mentionedIds = useMemo(
+    () => findMentionedAssetIds(numbered, sections),
+    [numbered, sections],
+  );
+  const shown = filterAssets(numbered, mentionedIds, filter);
+  const problemCount = filterAssets(numbered, mentionedIds, {
+    ...NO_FILTER,
+    isOnlyProblems: true,
+  }).length;
+
+  const copyToken = (token: string, use: string) => {
+    void navigator.clipboard
+      .writeText(token)
+      .then(() =>
+        enqueueSuccessSnackBar({ message: `Copied ${token}. ${use}` }),
+      )
+      .catch(() =>
+        enqueueErrorSnackBar({ message: `Could not copy. Type ${token}.` }),
+      );
+  };
 
   const { flush } = useManuscriptSaveStatus();
   const showDeleted = useDeletedSnackBar();
@@ -436,13 +486,18 @@ export const ManuscriptFigurePanel = ({
 
   return (
     <StyledPanel>
-      <Button
-        title={isCreateFormOpen ? 'Cancel' : 'Add figure or table'}
-        Icon={isCreateFormOpen ? undefined : IconPlus}
-        variant="secondary"
-        size="small"
-        onClick={() => setIsCreateFormOpen((isOpen) => !isOpen)}
-      />
+      <StyledResearchActionBar>
+        <Button
+          title={isCreateFormOpen ? 'Cancel' : 'Add figure or table'}
+          Icon={isCreateFormOpen ? undefined : IconPlus}
+          variant={isCreateFormOpen ? 'secondary' : 'primary'}
+          accent={isCreateFormOpen ? 'default' : 'blue'}
+          size="medium"
+          onClick={() => setIsCreateFormOpen((isOpen) => !isOpen)}
+        />
+        {toolbarActions}
+      </StyledResearchActionBar>
+      {toolbarForm}
 
       {isCreateFormOpen ? (
         <ManuscriptFigureCreateForm
@@ -485,44 +540,79 @@ export const ManuscriptFigurePanel = ({
         />
       ) : null}
 
-      {numbered.map((figure) => {
-        const peers = orderedPeers(figure);
-        const peerIndex = peers.findIndex(
-          (candidate) => candidate.id === figure.id,
-        );
-        return (
-          <ManuscriptFigureListItem
-            key={figure.id}
-            figure={figure}
-            sections={sections}
-            peerIndex={peerIndex}
-            peerCount={peers.length}
-            isAdding={isAdding}
-            isExpanded={expandedFigureId === figure.id}
-            tableStyle={tableStyle}
-            style={style}
-            onToggle={() =>
-              setExpandedFigureId((currentId) =>
-                currentId === figure.id ? null : figure.id,
-              )
-            }
-            onSelectSection={onSelectSection}
-            onPersist={(values) => persistFigure(figure, values)}
-            onDelete={() => deleteFigure(figure)}
-            onMove={(direction) => moveFigure(figure, direction)}
-            onPlotTable={() => {
-              void plotExistingTable(figure);
-            }}
-            onReplaceImage={(file) => {
-              void replaceFigureImage(figure, file);
-            }}
-            onChangeReferenceKey={(refKey) =>
-              changeFigureReferenceKey(figure, refKey)
-            }
-            onFigureStyleChange={saveFigureStyle}
-          />
-        );
-      })}
+      {numbered.length === 0 && !isCreateFormOpen ? (
+        <ResearchEmptyState title="No figures, tables or equations yet">
+          Add one above, or bring them in with a document from the Write tab.
+          Each gets its number by itself, and the text refers to it by its key.
+        </ResearchEmptyState>
+      ) : null}
+      {numbered.length > 0 ? (
+        <ManuscriptAssetFilter
+          filter={filter}
+          kinds={[
+            ...new Set(numbered.map((figure) => figure.assetKind ?? 'FIGURE')),
+          ]}
+          shownCount={shown.length}
+          totalCount={numbered.length}
+          problemCount={problemCount}
+          onChange={setFilter}
+        />
+      ) : null}
+
+      <div>
+        {shown.map((figure) => {
+          const peers = orderedPeers(figure);
+          const peerIndex = peers.findIndex(
+            (candidate) => candidate.id === figure.id,
+          );
+          return (
+            <ManuscriptFigureListItem
+              key={figure.id}
+              figure={figure}
+              sections={sections}
+              title={readableAssetTitle(figure, numbered)}
+              problems={findAssetProblems(figure, mentionedIds)}
+              peerIndex={peerIndex}
+              peerCount={peers.length}
+              isAdding={isAdding}
+              isExpanded={expandedFigureId === figure.id}
+              tableStyle={tableStyle}
+              style={style}
+              onToggle={() =>
+                setExpandedFigureId((currentId) =>
+                  currentId === figure.id ? null : figure.id,
+                )
+              }
+              onCopyReference={() =>
+                copyToken(
+                  `[#${figure.refKey ?? figure.id}]`,
+                  'Paste it into the text to refer to this.',
+                )
+              }
+              onCopyPlacement={() =>
+                copyToken(
+                  assetPlacementMarker(figure.refKey ?? figure.id),
+                  'Paste it into the text to print this there.',
+                )
+              }
+              onSelectSection={onSelectSection}
+              onPersist={(values) => persistFigure(figure, values)}
+              onDelete={() => deleteFigure(figure)}
+              onMove={(direction) => moveFigure(figure, direction)}
+              onPlotTable={() => {
+                void plotExistingTable(figure);
+              }}
+              onReplaceImage={(file) => {
+                void replaceFigureImage(figure, file);
+              }}
+              onChangeReferenceKey={(refKey) =>
+                changeFigureReferenceKey(figure, refKey)
+              }
+              onFigureStyleChange={saveFigureStyle}
+            />
+          );
+        })}
+      </div>
     </StyledPanel>
   );
 };

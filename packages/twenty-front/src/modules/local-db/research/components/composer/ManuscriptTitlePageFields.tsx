@@ -1,6 +1,8 @@
 import { type Dispatch, type SetStateAction } from 'react';
+import { IconArrowDown, IconArrowUp } from 'twenty-ui/display';
 import { Button } from 'twenty-ui/input';
 
+import { ResearchButton } from '@/local-db/research/components/interface/ResearchButton';
 import {
   type ManuscriptContributorValues,
   ManuscriptContributorsEditor,
@@ -14,10 +16,10 @@ import {
   StyledTitlePageHint,
   StyledTitlePageInput,
   StyledTitlePageRowActions,
-  StyledTitlePageSmallButton,
   StyledTitlePageTextarea,
 } from '@/local-db/research/components/composer/manuscriptTitlePageStyles';
 import { moveManuscriptTitlePageLine } from '@/local-db/research/manuscript/manuscriptTitlePage';
+import { PrintedTextPreview } from '@/local-db/research/linked-data/components/PrintedTextPreview';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 
 type ManuscriptTitlePageFieldsProps = {
@@ -61,6 +63,7 @@ export const ManuscriptTitlePageFields = ({
             value={name}
             onChange={(event) => onChangeName(event.target.value)}
           />
+          <PrintedTextPreview text={name} place="The title" />
           <StyledTitlePageHint>
             This is the manuscript record&apos;s name — it appears in the
             manuscript list, exports, and the submission checklist.
@@ -77,8 +80,8 @@ export const ManuscriptTitlePageFields = ({
         <StyledTitlePageHeading>
           Keywords
           {!hasKeywordsSection ? (
-            <StyledTitlePageSmallButton
-              type="button"
+            <ResearchButton
+              title="Add keywords section"
               onClick={() =>
                 void onAddKeywordsSection().catch(() =>
                   enqueueErrorSnackBar({
@@ -86,9 +89,7 @@ export const ManuscriptTitlePageFields = ({
                   }),
                 )
               }
-            >
-              Add keywords section
-            </StyledTitlePageSmallButton>
+            />
           ) : null}
         </StyledTitlePageHeading>
         {!hasKeywordsSection ? (
@@ -111,12 +112,10 @@ export const ManuscriptTitlePageFields = ({
       <StyledTitlePageCard>
         <StyledTitlePageHeading>
           Extra title-page lines
-          <StyledTitlePageSmallButton
-            type="button"
+          <ResearchButton
+            title="Add line"
             onClick={() => onChangeExtraLines((current) => [...current, ''])}
-          >
-            Add line
-          </StyledTitlePageSmallButton>
+          />
         </StyledTitlePageHeading>
         <StyledTitlePageHint>
           Thesis, degree, institution, and date lines appear after affiliations.
@@ -137,8 +136,11 @@ export const ManuscriptTitlePageFields = ({
               }
             />
             <StyledTitlePageRowActions>
-              <StyledTitlePageSmallButton
-                type="button"
+              <ResearchButton
+                title="Move up"
+                Icon={IconArrowUp}
+                isIconOnly
+                level="text"
                 aria-label={`Move extra line ${index + 1} up`}
                 disabled={index === 0}
                 onClick={() =>
@@ -146,11 +148,12 @@ export const ManuscriptTitlePageFields = ({
                     moveManuscriptTitlePageLine(current, index, -1),
                   )
                 }
-              >
-                ↑
-              </StyledTitlePageSmallButton>
-              <StyledTitlePageSmallButton
-                type="button"
+              />
+              <ResearchButton
+                title="Move down"
+                Icon={IconArrowDown}
+                isIconOnly
+                level="text"
                 aria-label={`Move extra line ${index + 1} down`}
                 disabled={index === extraLines.length - 1}
                 onClick={() =>
@@ -158,11 +161,10 @@ export const ManuscriptTitlePageFields = ({
                     moveManuscriptTitlePageLine(current, index, 1),
                   )
                 }
-              >
-                ↓
-              </StyledTitlePageSmallButton>
-              <StyledTitlePageSmallButton
-                type="button"
+              />
+              <ResearchButton
+                title="Remove"
+                level="text"
                 aria-label={`Remove extra line ${index + 1}`}
                 onClick={() =>
                   onChangeExtraLines((current) =>
@@ -171,9 +173,7 @@ export const ManuscriptTitlePageFields = ({
                     ),
                   )
                 }
-              >
-                Remove
-              </StyledTitlePageSmallButton>
+              />
             </StyledTitlePageRowActions>
           </StyledTitlePageExtraLineRow>
         ))}
@@ -182,7 +182,7 @@ export const ManuscriptTitlePageFields = ({
         title={isSaving ? 'Saving…' : 'Save front matter'}
         variant="primary"
         accent="blue"
-        size="small"
+        size="medium"
         disabled={isSaving}
         onClick={onSave}
       />

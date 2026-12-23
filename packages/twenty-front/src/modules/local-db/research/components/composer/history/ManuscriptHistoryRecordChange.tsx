@@ -4,6 +4,7 @@ import { Tag } from 'twenty-ui/components';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchButton } from '@/local-db/research/components/interface/ResearchButton';
 import { ManuscriptHistoryFigurePreview } from '@/local-db/research/components/composer/history/ManuscriptHistoryFigurePreview';
 import { ManuscriptHistoryTextChange } from '@/local-db/research/components/composer/history/ManuscriptHistoryTextChange';
 import {
@@ -33,29 +34,25 @@ const STATUS_TAGS = {
   MOVED: { color: 'purple', text: 'Moved' },
 } as const;
 
-const StyledCard = styled.details`
-  border: 1px solid ${themeCssVariables.border.color.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
+const StyledCard = styled.section`
+  border-top: 1px solid ${themeCssVariables.border.color.light};
+  display: flex;
+  flex-direction: column;
+  gap: ${themeCssVariables.spacing[3]};
   min-width: 0;
+  padding: ${themeCssVariables.spacing[3]} 0;
 
-  & > summary {
+  & > header {
     align-items: center;
     color: ${themeCssVariables.font.color.primary};
-    cursor: pointer;
     display: flex;
     flex-wrap: wrap;
     font-size: ${themeCssVariables.font.size.md};
     gap: ${themeCssVariables.spacing[2]};
-    padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
   }
 
-  & > summary::before {
-    color: ${themeCssVariables.font.color.tertiary};
-    content: '▸';
-  }
-
-  &[open] > summary::before {
-    content: '▾';
+  & > header > button {
+    margin-left: auto;
   }
 `;
 
@@ -74,7 +71,6 @@ const StyledBody = styled.div`
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[3]};
-  padding: 0 ${themeCssVariables.spacing[3]} ${themeCssVariables.spacing[3]};
 `;
 
 const StyledSides = styled.div`
@@ -154,11 +150,8 @@ export const ManuscriptHistoryRecordChange = ({
     change.objectName === 'manuscriptSection' && change.status !== 'CHANGED';
 
   return (
-    <StyledCard
-      open={isOpen}
-      onToggle={(event) => setIsOpen(event.currentTarget.open)}
-    >
-      <summary>
+    <StyledCard>
+      <header>
         <Tag color={color} text={text} preventShrink />
         <StyledTitle>{change.title}</StyledTitle>
         {change.fields.length > 0 ? (
@@ -166,7 +159,14 @@ export const ManuscriptHistoryRecordChange = ({
             {change.fields.map(({ label }) => label).join(', ')}
           </StyledSummaryNote>
         ) : null}
-      </summary>
+        <ResearchButton
+          title={isOpen ? 'Hide changes' : 'Show changes'}
+          level="text"
+          aria-label={`${isOpen ? 'Hide' : 'Show'} changes to ${change.title}`}
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen(!isOpen)}
+        />
+      </header>
       {isOpen ? (
         <StyledBody>
           {change.move !== undefined ? (
@@ -205,7 +205,7 @@ export const ManuscriptHistoryRecordChange = ({
               <Button
                 title={restoreLabel}
                 variant="secondary"
-                size="small"
+                size="medium"
                 disabled={isBusy}
                 onClick={onRestore}
               />

@@ -23,10 +23,12 @@ import { type ManuscriptSubmissionTracking } from '@/local-db/research/component
 import { type ManuscriptSubmissionDetails } from '@/local-db/research/components/ManuscriptSubmissionDetailsPanel';
 import { type ManuscriptTitlePageDetails } from '@/local-db/research/components/composer/ManuscriptTitlePageTab';
 import { useDrawnCharts } from '@/local-db/research/hooks/useDrawnCharts';
+import { usePaperDatasets } from '@/local-db/research/linked-data/hooks/usePaperDatasets';
 import {
   buildManuscriptBundle,
   countWords,
 } from '@/local-db/research/manuscript/manuscriptAssembly';
+import { isResearchHistoryAvailable } from '@/local-db/research/history/researchHistoryWorkspace';
 import { rewriteCitationKeys } from '@/local-db/research/manuscript/manuscriptCitationKeyRewrite';
 import {
   parseManuscriptExportStyleOverrides,
@@ -52,6 +54,8 @@ import {
   type SectionLike,
   type SectionPlacement,
 } from '@/local-db/research/manuscript/manuscriptTypes';
+import { countPrintedWords } from '@/local-db/research/paper-text/countPrintedWords';
+import { createPaperTextContext } from '@/local-db/research/paper-text/resolvePaperText';
 import {
   buildSubmissionRequirementValuesUpdate,
   CANONICAL_REQUIREMENT_FIELDS,
@@ -62,6 +66,10 @@ import {
   type JournalSubmissionRequirement,
   type SubmissionRequirementValues,
 } from '@/local-db/research/manuscript/manuscriptSubmissionRequirements';
+import {
+  copyPaperComments,
+  saveTextWithComments,
+} from '@/local-db/research/word-review/wordReviewWorkspace';
 import { getRecordsFromRecordConnection } from '@/object-record/cache/utils/getRecordsFromRecordConnection';
 import { useCreateOneRecord } from '@/object-record/hooks/useCreateOneRecord';
 import { useDeleteOneRecord } from '@/object-record/hooks/useDeleteOneRecord';
@@ -133,8 +141,12 @@ export const useManuscriptComposer = () => {
     objectNameSingular: 'reference',
   });
   const { updateOneRecord } = useUpdateOneRecord();
-  const manuscripts = (manuscriptRecords as unknown as ManuscriptRecord[]).map(
-    withSubmissionTracking,
+  const manuscripts = useMemo(
+    () =>
+      (manuscriptRecords as unknown as ManuscriptRecord[]).map(
+        withSubmissionTracking,
+      ),
+    [manuscriptRecords],
   );
   const journals = journalRecords as unknown as JournalRecord[];
   const [journalId, setJournalId] = useState<string | null>(null);
@@ -202,7 +214,7 @@ export const useManuscriptComposer = () => {
     }
   };
 
-  const sections = useMemo(
+  const storedSections = useMemo(
     () =>
       sortSections(
         (sectionRecords as unknown as SectionRecord[]).filter((section) =>
@@ -225,6 +237,29 @@ export const useManuscriptComposer = () => {
     [figureRecords, manuscript],
   );
   const figures = useDrawnCharts(storedFigures);
+  const datasets = usePaperDatasets(manuscript, storedFigures);
+  const paperText = useMemo(
+    () =>
+      createPaperTextContext({
+        manuscript: manuscript ?? {},
+        figures: storedFigures,
+        datasets: datasets.used,
+      }),
+    [manuscript, storedFigures, datasets.used],
+  );
+  // The words that print, not the marks around them.
+  const sections = useMemo(
+    () =>
+      storedSections.map((section) =>
+        /\{\{|\[\[option:/.test(section.content ?? '')
+          ? {
+              ...section,
+              wordCount: countPrintedWords(section.content ?? '', paperText),
+            }
+          : section,
+      ),
+    [storedSections, paperText],
+  );
   const references = useMemo(
     () =>
       (referenceRecords as unknown as ReferenceRecord[]).filter((reference) =>
@@ -277,13 +312,23 @@ export const useManuscriptComposer = () => {
         supplementTitle: manuscript.supplementTitle,
         supplementAuthorLine: manuscript.supplementAuthorLine,
         supplementAffiliations: manuscript.supplementAffiliations,
+        namedValues: manuscript.namedValues,
+        optionalGroups: manuscript.optionalGroups,
       },
       sections,
       figures,
       references,
+      datasets: datasets.used,
       style: effectiveStyle,
     });
-  }, [manuscript, sections, figures, references, effectiveStyle]);
+  }, [
+    manuscript,
+    sections,
+    figures,
+    references,
+    datasets.used,
+    effectiveStyle,
+  ]);
 
   const portableSource = useMemo<PortableManuscriptSource | undefined>(() => {
     if (!isDefined(manuscript)) return undefined;
@@ -295,19 +340,28 @@ export const useManuscriptComposer = () => {
     };
   }, [manuscript, sections, figures, references]);
 
+  const saveWithComments = (
+    changedSectionId: string,
+    save: () => Promise<void>,
+  ) =>
+    isResearchHistoryAvailable() && isDefined(manuscript)
+      ? saveTextWithComments(manuscript.id, changedSectionId, save)
+      : save();
+
   const persistSectionById = async (
     sectionIdToPersist: string,
     markdown: string,
-  ) => {
-    await updateOneRecord({
-      objectNameSingular: 'manuscriptSection',
-      idToUpdate: sectionIdToPersist,
-      updateOneRecordInput: {
-        content: markdown,
-        wordCount: countWords(markdown),
-      },
+  ) =>
+    saveWithComments(sectionIdToPersist, async () => {
+      await updateOneRecord({
+        objectNameSingular: 'manuscriptSection',
+        idToUpdate: sectionIdToPersist,
+        updateOneRecordInput: {
+          content: markdown,
+          wordCount: countPrintedWords(markdown, paperText),
+        },
+      });
     });
-  };
 
   const persistSection = (markdown: string) => {
     if (!isDefined(selectedSection)) return;
@@ -319,13 +373,15 @@ export const useManuscriptComposer = () => {
   ) => {
     await Promise.all(
       changedSections.map((section) =>
-        updateOneRecord({
-          objectNameSingular: 'manuscriptSection',
-          idToUpdate: section.id,
-          updateOneRecordInput: {
-            content: section.content ?? '',
-            wordCount: countWords(section.content ?? ''),
-          },
+        saveWithComments(section.id, async () => {
+          await updateOneRecord({
+            objectNameSingular: 'manuscriptSection',
+            idToUpdate: section.id,
+            updateOneRecordInput: {
+              content: section.content ?? '',
+              wordCount: countPrintedWords(section.content ?? '', paperText),
+            },
+          });
         }),
       ),
     );
@@ -543,6 +599,18 @@ export const useManuscriptComposer = () => {
         ...(isDefined(manuscript.suggestedReviewers)
           ? { suggestedReviewers: manuscript.suggestedReviewers }
           : {}),
+        ...(isDefined(manuscript.namedValues)
+          ? { namedValues: manuscript.namedValues }
+          : {}),
+        ...(isDefined(manuscript.optionalGroups)
+          ? { optionalGroups: manuscript.optionalGroups }
+          : {}),
+        ...(isDefined(manuscript.contributorDetails)
+          ? { contributorDetails: manuscript.contributorDetails }
+          : {}),
+        ...(isDefined(manuscript.researchAssets)
+          ? { researchAssets: manuscript.researchAssets }
+          : {}),
         ...(isDefined(manuscript.targetJournal?.id)
           ? { targetJournalId: manuscript.targetJournal.id }
           : {}),
@@ -565,8 +633,13 @@ export const useManuscriptComposer = () => {
           wordCount: section.wordCount ?? countWords(section.content ?? ''),
           status: section.status ?? 'NOT_STARTED',
           includeInExport: section.includeInExport ?? true,
+          // The text points at sections by this key.
+          ...(isDefined(section.refKey) ? { refKey: section.refKey } : {}),
           ...(isDefined(section.wordLimit)
             ? { wordLimit: section.wordLimit }
+            : {}),
+          ...(isDefined(section.optionalGroup)
+            ? { optionalGroup: section.optionalGroup }
             : {}),
         })) as { id?: string } | undefined;
         if (isDefined(created?.id)) {
@@ -574,8 +647,9 @@ export const useManuscriptComposer = () => {
         }
       }
 
+      const duplicateFigureIds = new Map<string, string>();
       for (const figure of figures) {
-        await createFigure({
+        const created = (await createFigure({
           name: figure.name ?? 'Untitled figure',
           manuscriptId: duplicateId,
           refKey: figure.refKey ?? `asset-${Date.now()}`,
@@ -592,6 +666,12 @@ export const useManuscriptComposer = () => {
           tableData: figure.tableData,
           equationLatex: figure.equationLatex,
           diagramSource: figure.diagramSource,
+          ...(isDefined(figure.dataLinks)
+            ? { dataLinks: figure.dataLinks }
+            : {}),
+          ...(isDefined(figure.optionalGroup)
+            ? { optionalGroup: figure.optionalGroup }
+            : {}),
           ...(isDefined(figure.datasetId)
             ? { datasetId: figure.datasetId }
             : {}),
@@ -599,7 +679,10 @@ export const useManuscriptComposer = () => {
           duplicateSectionIds.has(figure.sectionId)
             ? { sectionId: duplicateSectionIds.get(figure.sectionId) }
             : {}),
-        });
+        })) as { id?: string } | undefined;
+        if (isDefined(created?.id)) {
+          duplicateFigureIds.set(figure.id, created.id);
+        }
       }
 
       for (const reference of references) {
@@ -617,8 +700,20 @@ export const useManuscriptComposer = () => {
           doi: reference.doi,
           url: reference.url,
           cslJson: reference.cslJson,
+          ...(isDefined(reference.optionalGroup)
+            ? { optionalGroup: reference.optionalGroup }
+            : {}),
           notes: reference.notes,
         });
+      }
+
+      // Comments exist only where the workspace is kept in this browser.
+      if (isResearchHistoryAvailable()) {
+        await copyPaperComments(
+          manuscript.id,
+          duplicateId,
+          new Map([...duplicateSectionIds, ...duplicateFigureIds]),
+        );
       }
 
       await Promise.all([
@@ -668,6 +763,9 @@ export const useManuscriptComposer = () => {
       content: section.content ?? '',
       wordCount: countWords(section.content ?? ''),
       ...(isDefined(section.wordLimit) ? { wordLimit: section.wordLimit } : {}),
+      ...(isDefined(section.optionalGroup)
+        ? { optionalGroup: section.optionalGroup }
+        : {}),
     });
     await refetchSections();
     const createdId = (created as { id?: string } | undefined)?.id;
@@ -1129,6 +1227,7 @@ export const useManuscriptComposer = () => {
     sections,
     figures,
     references,
+    datasets,
     selectedSection,
     journalId,
     isDuplicating,
@@ -1172,6 +1271,8 @@ export const useManuscriptComposer = () => {
     reloadRestoredManuscript,
     refetchSectionsAndFigures: () =>
       Promise.all([refetchSections(), refetchFigures()]),
+    refetchPackageRecords: () =>
+      Promise.all([refetchManuscripts(), refetchSections()]),
     refetchFigures,
     refetchReferences,
   };

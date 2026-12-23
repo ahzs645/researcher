@@ -5,6 +5,7 @@ import { hashBytes } from '@/local-db/research/history/researchHistoryHash';
 import { isLiveRecord } from '@/local-db/research/history/researchHistoryPaperRecords';
 import { type PersistentResearchHistoryStore } from '@/local-db/research/history/researchHistoryStore';
 import { type ContentHash } from '@/local-db/research/history/researchHistoryTypes';
+import { paperDatasetIds } from '@/local-db/research/linked-data/paperDatasetIds';
 import { parseManuscriptExportStyleOverrides } from '@/local-db/research/manuscript/manuscriptExportStyleOverrides';
 import {
   type PortablePaperRecords,
@@ -18,11 +19,13 @@ import {
 import { buildPortableManuscriptMetadata } from '@/local-db/research/manuscript/manuscriptPortableMetadata';
 import { type PortableZipFiles } from '@/local-db/research/manuscript/manuscriptPortableZip';
 import { type JournalStyle } from '@/local-db/research/manuscript/manuscriptTypes';
+import { listComments } from '@/local-db/research/word-review/comments/commentStore';
 
 import { compareText } from './archiveOrder';
 import { COPIED_MATERIAL_FIELDS } from './paperZipFields';
 import { readLocalPaperParts } from './paperZipMatch';
 import { buildSavePointGraph, listLineage } from './sharedSavePoint';
+import { addReviewFiles } from './paperZipReviews';
 import { writeArchiveHistory } from './workspaceArchiveHistoryWriter';
 import {
   encodeArchiveText,
@@ -78,14 +81,13 @@ export const readPortablePaperRecords = async (
   database: Dexie,
   history: PersistentResearchHistoryStore,
   manuscriptId: string,
+  { includesComments = false }: { includesComments?: boolean } = {},
 ): Promise<PortablePaperRecords> => {
   const manuscript = await readLinked(database, 'manuscript', manuscriptId);
   if (manuscript === undefined) throw new Error('This paper is not here.');
   const parts = await readLocalPaperParts(database, manuscriptId);
   const datasets: DataSourceRecord[] = [];
-  for (const datasetId of new Set(
-    parts.figures.map((figure) => figure.datasetId),
-  )) {
+  for (const datasetId of paperDatasetIds(manuscript, parts.figures)) {
     const dataset = await readLinked(database, 'dataset', datasetId);
     if (dataset !== undefined) datasets.push(dataset);
   }
@@ -94,6 +96,9 @@ export const readPortablePaperRecords = async (
     sections: inReadingOrder(parts.sections),
     figures: inReadingOrder(parts.figures),
     references: inReadingOrder(parts.references),
+    ...(includesComments
+      ? { comments: await listComments(database, manuscriptId) }
+      : {}),
     journalTemplate: await readLinked(
       database,
       'journalTemplate',
@@ -152,13 +157,17 @@ export const preparePaperZipExport = async ({
   database,
   history,
   manuscriptId,
+  includesComments,
 }: {
   database: Dexie;
   history: PersistentResearchHistoryStore;
   manuscriptId: string;
+  // They may be private, so they only go along when that was chosen.
+  includesComments?: boolean;
 }): Promise<{
   source: PortableManuscriptSource;
   addHistoryFiles: (files: PortableZipFiles) => Promise<void>;
+  addReviewFiles: (files: PortableZipFiles) => Promise<void>;
 }> => {
   await savePapersForExport({
     database,
@@ -168,8 +177,11 @@ export const preparePaperZipExport = async ({
   });
   return {
     source: portableSourceFromRecords(
-      await readPortablePaperRecords(database, history, manuscriptId),
+      await readPortablePaperRecords(database, history, manuscriptId, {
+        includesComments,
+      }),
     ),
+    addReviewFiles: (files) => addReviewFiles(database, manuscriptId, files),
     addHistoryFiles: async (files) => {
       const pathByHash = new Map<ContentHash, string>();
       for (const [path, bytes] of Object.entries(files)) {

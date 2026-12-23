@@ -21,6 +21,14 @@ import {
   getManuscriptReferenceSuggestionItems,
   getManuscriptSlashMenuItems,
 } from '@/local-db/research/components/editor/manuscriptEditorSuggestionMenus';
+import { NamedValuePicker } from '@/local-db/research/linked-data/components/NamedValuePicker';
+import { MakeOptionalPopover } from '@/local-db/research/optional-passages/components/MakeOptionalPopover';
+import { OptionalPassageRequestProvider } from '@/local-db/research/optional-passages/components/OptionalPassageRequestContext';
+import {
+  createOptionalPassageExtension,
+  UNPRINTED_CLASS,
+} from '@/local-db/research/optional-passages/components/optionalPassageExtension';
+import { ShowGroupsEffect } from '@/local-db/research/optional-passages/components/ShowGroupsEffect';
 import { referenceKeyOf } from '@/local-db/research/manuscript/manuscriptAssembly';
 import {
   type FigureLike,
@@ -69,6 +77,10 @@ const StyledEditorShell = styled.div`
     color: ${themeCssVariables.font.color.primary};
     font-size: 14px;
   }
+
+  & .${UNPRINTED_CLASS} {
+    opacity: 0.5;
+  }
 `;
 
 const StyledInsertionPopoverAnchor = styled.div`
@@ -94,11 +106,16 @@ export const ManuscriptSectionEditor = ({
   style,
 }: ManuscriptSectionEditorProps) => {
   const { colorScheme } = useContext(ThemeContext);
-  const editor = useCreateBlockNote({ schema: MANUSCRIPT_EDITOR_SCHEMA });
+  const [extensions] = useState(() => [createOptionalPassageExtension()]);
+  const editor = useCreateBlockNote({
+    schema: MANUSCRIPT_EDITOR_SCHEMA,
+    extensions,
+  });
   const insertionPickerAnchorRef = useRef<HTMLDivElement>(null);
   const [insertionPicker, setInsertionPicker] = useState<
-    'citation' | 'crossReference' | 'asset' | null
+    'citation' | 'crossReference' | 'asset' | 'number' | null
   >(null);
+  const [isMakingOptional, setIsMakingOptional] = useState(false);
   const { handleChange } = useSectionAutosave({
     citationKeys: references.map(referenceKeyOf),
     editor,
@@ -137,9 +154,13 @@ export const ManuscriptSectionEditor = ({
           theme={colorScheme === 'light' ? 'light' : 'dark'}
           onChange={handleChange}
         >
-          <FormattingToolbarController
-            formattingToolbar={ManuscriptFormattingToolbar}
-          />
+          <OptionalPassageRequestProvider
+            value={readonly ? null : () => setIsMakingOptional(true)}
+          >
+            <FormattingToolbarController
+              formattingToolbar={ManuscriptFormattingToolbar}
+            />
+          </OptionalPassageRequestProvider>
           <SuggestionMenuController
             triggerCharacter="/"
             getItems={async (query) =>
@@ -148,6 +169,8 @@ export const ManuscriptSectionEditor = ({
                 () => setInsertionPicker('citation'),
                 () => setInsertionPicker('crossReference'),
                 () => setInsertionPicker('asset'),
+                () => setInsertionPicker('number'),
+                () => setIsMakingOptional(true),
                 query,
               )
             }
@@ -159,6 +182,13 @@ export const ManuscriptSectionEditor = ({
             }
           />
         </BlockNoteView>
+        <ShowGroupsEffect editor={editor} />
+        {isMakingOptional ? (
+          <MakeOptionalPopover
+            editor={editor}
+            onClose={() => setIsMakingOptional(false)}
+          />
+        ) : null}
         {insertionPicker !== null ? (
           <StyledInsertionPopoverAnchor ref={insertionPickerAnchorRef}>
             <ManuscriptEditorPopover
@@ -175,8 +205,22 @@ export const ManuscriptSectionEditor = ({
                     setInsertionPicker(null);
                   }}
                 />
+              ) : insertionPicker === 'number' ? (
+                <NamedValuePicker
+                  onSelect={(name) => {
+                    setInsertionPicker(null);
+                    editor.insertInlineContent([
+                      {
+                        type: 'namedValue',
+                        props: { name, bold: false, italic: false },
+                      },
+                    ]);
+                    editor.focus();
+                  }}
+                />
               ) : (
                 <ManuscriptCrossRefPicker
+                  showsSections={insertionPicker === 'crossReference'}
                   onSelect={(refKey) => {
                     if (insertionPicker === 'asset') {
                       const block = editor.getTextCursorPosition().block;

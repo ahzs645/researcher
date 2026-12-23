@@ -97,9 +97,12 @@ export const WorkspaceImportCard = ({
         </>
       ) : (
         <>
-          {state.status === 'READING' ? (
+          {state.status === 'FETCHING' || state.status === 'READING' ? (
             <StyledStatus role="status">
-              Checking every file: {state.percent}%
+              {state.status === 'FETCHING'
+                ? 'Fetching the backup'
+                : 'Checking every file'}
+              : {state.percent}%
             </StyledStatus>
           ) : state.error !== null ? (
             <StyledError role="alert">{state.error}</StyledError>

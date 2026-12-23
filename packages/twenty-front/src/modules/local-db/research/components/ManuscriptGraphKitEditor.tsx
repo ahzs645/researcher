@@ -26,7 +26,14 @@ const ManuscriptGraphKitChartEditor = lazy(() =>
   ),
 );
 
+// The --gk-… properties are the chart editor's own; what is not set here follows
+// the text colour of the panel, in the light and in the dark theme.
 const StyledPanel = styled.div`
+  --gk-accent: ${themeCssVariables.accent.accent9};
+  --gk-field: ${themeCssVariables.background.primary};
+  --gk-font-size: ${themeCssVariables.font.size.md};
+  --gk-muted: ${themeCssVariables.font.color.secondary};
+  --gk-radius: ${themeCssVariables.border.radius.sm};
   background: ${themeCssVariables.background.primary};
   border: 1px solid ${themeCssVariables.border.color.light};
   border-radius: ${themeCssVariables.border.radius.sm};

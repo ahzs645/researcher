@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { type ReactNode } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSurface } from '@/local-db/research/components/interface/ResearchSurface';
 import { BaseThemeProvider } from '@/ui/theme/components/BaseThemeProvider';
 
 const StyledMain = styled.main`
@@ -48,8 +49,10 @@ const StyledCard = styled.section`
 // A page of its own, for when the app itself has not started.
 export const BridgePageCard = ({ children }: { children: ReactNode }) => (
   <BaseThemeProvider>
-    <StyledMain>
-      <StyledCard>{children}</StyledCard>
-    </StyledMain>
+    <ResearchSurface>
+      <StyledMain>
+        <StyledCard>{children}</StyledCard>
+      </StyledMain>
+    </ResearchSurface>
   </BaseThemeProvider>
 );

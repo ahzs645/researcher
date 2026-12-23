@@ -1,6 +1,8 @@
 import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSelect } from '@/local-db/research/components/interface/ResearchSelect';
+import { StyledResearchInput } from '@/local-db/research/components/interface/ResearchFields';
 import { type ImportedSectionDraft } from '@/local-db/research/manuscript/manuscriptDocImport';
 import { type ExistingSectionMatch } from '@/local-db/research/manuscript/manuscriptSectionDedupe';
 
@@ -60,24 +62,6 @@ const StyledSectionRow = styled.div`
   padding: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledInput = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  min-width: 0;
-  padding: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledSelect = styled.select`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  min-width: 0;
-  padding: ${themeCssVariables.spacing[2]};
-`;
-
 const StyledCheckbox = styled.label`
   align-items: center;
   color: ${themeCssVariables.font.color.secondary};
@@ -133,12 +117,12 @@ export const ManuscriptImportReviewSectionRow = ({
 
   return (
     <StyledSectionRow>
-      <StyledInput
+      <StyledResearchInput
         aria-label={`Section ${sectionIndex + 1} name`}
         value={section.name}
         onChange={(event) => onChange({ name: event.target.value })}
       />
-      <StyledSelect
+      <ResearchSelect
         aria-label={`Section ${sectionIndex + 1} type`}
         value={section.sectionType}
         onChange={(event) => onChange({ sectionType: event.target.value })}
@@ -148,8 +132,8 @@ export const ManuscriptImportReviewSectionRow = ({
             {optionLabel(sectionType)}
           </option>
         ))}
-      </StyledSelect>
-      <StyledSelect
+      </ResearchSelect>
+      <ResearchSelect
         aria-label={`Section ${sectionIndex + 1} placement`}
         value={section.placement}
         onChange={(event) => onChange({ placement: event.target.value })}
@@ -159,7 +143,7 @@ export const ManuscriptImportReviewSectionRow = ({
             {optionLabel(placement)}
           </option>
         ))}
-      </StyledSelect>
+      </ResearchSelect>
       <StyledCheckbox>
         <input
           type="checkbox"

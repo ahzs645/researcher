@@ -3,7 +3,12 @@ import { useState } from 'react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSelect } from '@/local-db/research/components/interface/ResearchSelect';
+import { StyledResearchTextarea } from '@/local-db/research/components/interface/ResearchFields';
 import { ManuscriptTableView } from '@/local-db/research/components/ManuscriptTableView';
+import { InsertNumberButton } from '@/local-db/research/linked-data/components/InsertNumberButton';
+import { usePaperData } from '@/local-db/research/linked-data/components/PaperDataContext';
+import { resolveSectionText } from '@/local-db/research/paper-text/resolvePaperText';
 import { type ManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptDocxTable';
 import {
   manuscriptTableHeaderRows,
@@ -84,25 +89,9 @@ const StyledCellInput = styled.input<{ isHeader: boolean; isMerged: boolean }>`
   padding: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledSource = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-family: monospace;
-  font-size: ${themeCssVariables.font.size.xs};
+const StyledSource = styled(StyledResearchTextarea)`
+  font-family: ${themeCssVariables.code.font.family};
   min-height: 120px;
-  padding: ${themeCssVariables.spacing[2]};
-  resize: vertical;
-`;
-
-const StyledSelect = styled.select`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.xs};
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
 `;
 
 const StyledPreviewLabel = styled.span`
@@ -137,6 +126,7 @@ export const ManuscriptTableEditor = ({
   tableStyle,
   onChange,
 }: ManuscriptTableEditorProps) => {
+  const { text } = usePaperData();
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [isSourceVisible, setIsSourceVisible] = useState(false);
   const [previewStyle, setPreviewStyle] = useState(tableStyle);
@@ -188,13 +178,13 @@ export const ManuscriptTableEditor = ({
         <Button
           title="Edit"
           variant={mode === 'edit' ? 'secondary' : 'tertiary'}
-          size="small"
+          size="medium"
           onClick={() => setMode('edit')}
         />
         <Button
           title="Preview"
           variant={mode === 'preview' ? 'secondary' : 'tertiary'}
-          size="small"
+          size="medium"
           onClick={() => setMode('preview')}
         />
       </StyledModeToggle>
@@ -205,7 +195,7 @@ export const ManuscriptTableEditor = ({
             <Button
               title={isSourceVisible ? 'Grid editor' : 'Source'}
               variant="secondary"
-              size="small"
+              size="medium"
               onClick={() => setIsSourceVisible((visible) => !visible)}
             />
             {!isSourceVisible ? (
@@ -244,7 +234,7 @@ export const ManuscriptTableEditor = ({
                   }
                 />
                 <StyledPreviewLabel>Header rows</StyledPreviewLabel>
-                <StyledSelect
+                <ResearchSelect
                   aria-label="Header rows"
                   value={String(headerRows)}
                   onChange={(event) =>
@@ -259,7 +249,7 @@ export const ManuscriptTableEditor = ({
                       </option>
                     ),
                   )}
-                </StyledSelect>
+                </ResearchSelect>
                 <Button
                   title="Merge left"
                   variant="tertiary"
@@ -285,6 +275,17 @@ export const ManuscriptTableEditor = ({
                       activeCell.row,
                       activeCell.column,
                       TABLE_SPAN_UP_MARKER,
+                    )
+                  }
+                />
+                <InsertNumberButton
+                  disabled={activeCell === null}
+                  onInsert={(token) =>
+                    activeCell !== null &&
+                    updateCell(
+                      activeCell.row,
+                      activeCell.column,
+                      `${isMergeMarker(activeValue) ? '' : activeValue}${token}`,
                     )
                   }
                 />
@@ -348,7 +349,7 @@ export const ManuscriptTableEditor = ({
         <>
           <StyledToolbar>
             <StyledPreviewLabel>Preview style</StyledPreviewLabel>
-            <StyledSelect
+            <ResearchSelect
               aria-label="Table preview style"
               value={previewStyle}
               onChange={(event) =>
@@ -361,9 +362,12 @@ export const ManuscriptTableEditor = ({
                   {styleOption === tableStyle ? ' (export)' : ''}
                 </option>
               ))}
-            </StyledSelect>
+            </ResearchSelect>
           </StyledToolbar>
-          <ManuscriptTableView markdown={markdown} tableStyle={previewStyle} />
+          <ManuscriptTableView
+            markdown={resolveSectionText(markdown, text).text}
+            tableStyle={previewStyle}
+          />
         </>
       )}
     </StyledEditor>

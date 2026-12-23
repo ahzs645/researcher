@@ -4,6 +4,7 @@ import { isDefined } from 'twenty-shared/utils';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSurface } from '@/local-db/research/components/interface/ResearchSurface';
 import { RESEARCH_GRANT_SOURCE_SEEDS } from '@/local-db/research/researchGrantSourceData';
 import {
   buildTeamProfileFromRecords,
@@ -597,122 +598,126 @@ export const DiscoveryPage = () => {
   };
 
   return (
-    <StyledPage>
-      <StyledHeader>
-        <StyledTitleRow>
-          <StyledTitle>Discovery</StyledTitle>
-          <Button
-            title={isScanning ? 'Scanning…' : 'Scan all sources'}
-            variant="primary"
-            accent="blue"
-            disabled={isScanning}
-            onClick={scanAll}
-          />
-        </StyledTitleRow>
-        <StyledSubtitle>
-          {isConvexMode
-            ? 'Live discovery: sources are pulled and scored on the backend, then surfaced here.'
-            : 'Opportunities are derived from each source’s topics, scored against your team’s focus areas and funders, and assessed for eligibility.'}
-        </StyledSubtitle>
-      </StyledHeader>
+    <ResearchSurface>
+      <StyledPage>
+        <StyledHeader>
+          <StyledTitleRow>
+            <StyledTitle>Discovery</StyledTitle>
+            <Button
+              title={isScanning ? 'Scanning…' : 'Scan all sources'}
+              variant="primary"
+              accent="blue"
+              disabled={isScanning}
+              onClick={scanAll}
+            />
+          </StyledTitleRow>
+          <StyledSubtitle>
+            {isConvexMode
+              ? 'Live discovery: sources are pulled and scored on the backend, then surfaced here.'
+              : 'Opportunities are derived from each source’s topics, scored against your team’s focus areas and funders, and assessed for eligibility.'}
+          </StyledSubtitle>
+        </StyledHeader>
 
-      <div>
-        <StyledSectionTitle>Sources ({sources.length})</StyledSectionTitle>
-        <StyledList>
-          {sources.map((source) => (
-            <StyledRow key={source.id ?? source.libraryKey ?? source.name}>
-              <StyledRowMain>
-                <StyledRowTitle>{source.name}</StyledRowTitle>
-                <StyledRowMeta>
-                  {[
-                    KIND_LABELS[source.opportunityKind ?? 'GRANT'],
-                    source.funderType,
-                    (source.topicTags ?? []).join(', '),
-                  ]
-                    .filter((part) => isDefined(part) && part.length > 0)
-                    .join(' · ')}
-                </StyledRowMeta>
-              </StyledRowMain>
-              <StyledRowActions>
-                <Button
-                  title="Scan"
-                  variant="secondary"
-                  size="small"
-                  disabled={isScanning}
-                  onClick={() => scanOne(source)}
-                />
-              </StyledRowActions>
-            </StyledRow>
-          ))}
-        </StyledList>
-      </div>
-
-      <div>
-        <StyledSectionTitle>
-          Review queue ({reviewQueue.length})
-        </StyledSectionTitle>
-        {reviewQueue.length === 0 ? (
-          <StyledEmpty>
-            No new opportunities yet — scan a source to discover some.
-          </StyledEmpty>
-        ) : (
+        <div>
+          <StyledSectionTitle>Sources ({sources.length})</StyledSectionTitle>
           <StyledList>
-            {reviewQueue.map((opportunity) => {
-              const verdict = verdictFor(opportunity);
-              return (
-                <StyledRow key={opportunity.id}>
-                  <StyledRowMain>
-                    <StyledRowTitle>{opportunity.name}</StyledRowTitle>
-                    <StyledRowMeta>
-                      {[
-                        KIND_LABELS[opportunity.opportunityKind ?? 'GRANT'],
-                        opportunity.funder,
-                        opportunity.amountText,
-                      ]
-                        .filter((part) => isDefined(part) && part.length > 0)
-                        .join(' · ')}
-                    </StyledRowMeta>
-                    {isDefined(opportunity.relevanceReason) &&
-                    opportunity.relevanceReason.length > 0 ? (
-                      <StyledReason>{opportunity.relevanceReason}</StyledReason>
-                    ) : null}
-                  </StyledRowMain>
-                  <StyledRowActions>
-                    <StyledBadge tone={verdictTone(verdict)}>
-                      {verdict === 'ELIGIBLE'
-                        ? 'Eligible'
-                        : verdict === 'LIKELY'
-                          ? 'Likely'
-                          : verdict === 'INELIGIBLE'
-                            ? 'Ineligible'
-                            : 'Review'}
-                    </StyledBadge>
-                    <StyledFitScore>
-                      Fit {opportunity.fitScore ?? '–'}/5
-                    </StyledFitScore>
-                    <Button
-                      title="Start application"
-                      variant="primary"
-                      size="small"
-                      accent="blue"
-                      disabled={isStarting || verdict === 'INELIGIBLE'}
-                      onClick={() => startApplication(opportunity)}
-                    />
-                    <Button
-                      title="Reject"
-                      variant="secondary"
-                      size="small"
-                      onClick={() =>
-                        setOpportunityStatus(opportunity, 'REJECTED')
-                      }
-                    />
-                  </StyledRowActions>
-                </StyledRow>
-              );
-            })}
+            {sources.map((source) => (
+              <StyledRow key={source.id ?? source.libraryKey ?? source.name}>
+                <StyledRowMain>
+                  <StyledRowTitle>{source.name}</StyledRowTitle>
+                  <StyledRowMeta>
+                    {[
+                      KIND_LABELS[source.opportunityKind ?? 'GRANT'],
+                      source.funderType,
+                      (source.topicTags ?? []).join(', '),
+                    ]
+                      .filter((part) => isDefined(part) && part.length > 0)
+                      .join(' · ')}
+                  </StyledRowMeta>
+                </StyledRowMain>
+                <StyledRowActions>
+                  <Button
+                    title="Scan"
+                    variant="secondary"
+                    size="medium"
+                    disabled={isScanning}
+                    onClick={() => scanOne(source)}
+                  />
+                </StyledRowActions>
+              </StyledRow>
+            ))}
           </StyledList>
-        )}
-      </div>
-    </StyledPage>
+        </div>
+
+        <div>
+          <StyledSectionTitle>
+            Review queue ({reviewQueue.length})
+          </StyledSectionTitle>
+          {reviewQueue.length === 0 ? (
+            <StyledEmpty>
+              No new opportunities yet — scan a source to discover some.
+            </StyledEmpty>
+          ) : (
+            <StyledList>
+              {reviewQueue.map((opportunity) => {
+                const verdict = verdictFor(opportunity);
+                return (
+                  <StyledRow key={opportunity.id}>
+                    <StyledRowMain>
+                      <StyledRowTitle>{opportunity.name}</StyledRowTitle>
+                      <StyledRowMeta>
+                        {[
+                          KIND_LABELS[opportunity.opportunityKind ?? 'GRANT'],
+                          opportunity.funder,
+                          opportunity.amountText,
+                        ]
+                          .filter((part) => isDefined(part) && part.length > 0)
+                          .join(' · ')}
+                      </StyledRowMeta>
+                      {isDefined(opportunity.relevanceReason) &&
+                      opportunity.relevanceReason.length > 0 ? (
+                        <StyledReason>
+                          {opportunity.relevanceReason}
+                        </StyledReason>
+                      ) : null}
+                    </StyledRowMain>
+                    <StyledRowActions>
+                      <StyledBadge tone={verdictTone(verdict)}>
+                        {verdict === 'ELIGIBLE'
+                          ? 'Eligible'
+                          : verdict === 'LIKELY'
+                            ? 'Likely'
+                            : verdict === 'INELIGIBLE'
+                              ? 'Ineligible'
+                              : 'Review'}
+                      </StyledBadge>
+                      <StyledFitScore>
+                        Fit {opportunity.fitScore ?? '–'}/5
+                      </StyledFitScore>
+                      <Button
+                        title="Start application"
+                        variant="primary"
+                        size="medium"
+                        accent="blue"
+                        disabled={isStarting || verdict === 'INELIGIBLE'}
+                        onClick={() => startApplication(opportunity)}
+                      />
+                      <Button
+                        title="Reject"
+                        variant="secondary"
+                        size="medium"
+                        onClick={() =>
+                          setOpportunityStatus(opportunity, 'REJECTED')
+                        }
+                      />
+                    </StyledRowActions>
+                  </StyledRow>
+                );
+              })}
+            </StyledList>
+          )}
+        </div>
+      </StyledPage>
+    </ResearchSurface>
   );
 };

@@ -123,7 +123,7 @@ export const ManuscriptHistoryList = ({
                   <Button
                     title="Compare"
                     ariaLabel={`Compare ${name} with the paper now`}
-                    variant="secondary"
+                    variant="tertiary"
                     size="small"
                     disabled={isBusy}
                     onClick={() => onCompare(savePoint)}
@@ -131,7 +131,7 @@ export const ManuscriptHistoryList = ({
                   <Button
                     title="Restore…"
                     ariaLabel={`Restore the paper from ${name}`}
-                    variant="secondary"
+                    variant="tertiary"
                     size="small"
                     disabled={isBusy}
                     onClick={() => onRestore(savePoint)}
@@ -147,7 +147,7 @@ export const ManuscriptHistoryList = ({
           <Button
             title={`Show older (${savePoints.length - shownCount})`}
             variant="secondary"
-            size="small"
+            size="medium"
             onClick={() => setShownCount((count) => count + PAGE_SIZE)}
           />
         </div>

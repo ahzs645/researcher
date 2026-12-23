@@ -16,18 +16,14 @@ const StyledPanel = styled.section`
   flex-direction: column;
   flex-shrink: 0;
   font-size: ${themeCssVariables.font.size.sm};
-  gap: ${themeCssVariables.spacing[2]};
+  gap: ${themeCssVariables.spacing[3]};
   padding: ${themeCssVariables.spacing[3]};
 `;
 
 const StyledTitle = styled.h3`
   font-size: ${themeCssVariables.font.size.sm};
   font-weight: ${themeCssVariables.font.weight.semiBold};
-  margin: 0;
-`;
-
-const StyledSummary = styled.summary`
-  cursor: pointer;
+  margin: 0 0 ${themeCssVariables.spacing[1]};
 `;
 
 const StyledExplanation = styled.span`
@@ -76,28 +72,25 @@ export const ManuscriptImportFileNotices = ({
                   <StyledExplanation>{notice.explanation}</StyledExplanation>
                 </>
               );
-              return notice.details.length === 0 ? (
-                <div key={notice.id}>{heading}</div>
-              ) : (
-                <details
-                  key={notice.id}
-                  open={notice.id === 'comments' || notice.id === 'footnotes'}
-                >
-                  <StyledSummary>{heading}</StyledSummary>
-                  <StyledDetails>
-                    {notice.details.map((detail, index) => (
-                      <li key={`${notice.id}-${index}`}>
-                        {detail.author === undefined ? null : (
-                          <strong>{detail.author}: </strong>
-                        )}
-                        {detail.text}
-                        {detail.quote === undefined ? null : (
-                          <StyledQuote>on “{detail.quote}”</StyledQuote>
-                        )}
-                      </li>
-                    ))}
-                  </StyledDetails>
-                </details>
+              return (
+                <div key={notice.id}>
+                  {heading}
+                  {notice.details.length > 0 ? (
+                    <StyledDetails>
+                      {notice.details.map((detail, index) => (
+                        <li key={`${notice.id}-${index}`}>
+                          {detail.author === undefined ? null : (
+                            <strong>{detail.author}: </strong>
+                          )}
+                          {detail.text}
+                          {detail.quote === undefined ? null : (
+                            <StyledQuote>on “{detail.quote}”</StyledQuote>
+                          )}
+                        </li>
+                      ))}
+                    </StyledDetails>
+                  ) : null}
+                </div>
               );
             })}
           </div>

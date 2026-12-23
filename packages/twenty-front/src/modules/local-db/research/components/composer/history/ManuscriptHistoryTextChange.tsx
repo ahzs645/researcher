@@ -1,7 +1,8 @@
 import { styled } from '@linaria/react';
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchShowMore } from '@/local-db/research/components/interface/ResearchShowMore';
 import { diffText } from '@/local-db/research/history/researchHistoryTextDiff';
 
 type ManuscriptHistoryTextChangeProps = {
@@ -13,9 +14,6 @@ type ManuscriptHistoryTextChangeProps = {
 const SHOWN_UNCHANGED_PARAGRAPHS = 2;
 
 const StyledText = styled.div`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
   color: ${themeCssVariables.font.color.primary};
   display: flex;
   flex-direction: column;
@@ -23,7 +21,6 @@ const StyledText = styled.div`
   gap: ${themeCssVariables.spacing[2]};
   line-height: 1.6;
   overflow-wrap: anywhere;
-  padding: ${themeCssVariables.spacing[3]};
   white-space: pre-wrap;
 
   & p {
@@ -50,12 +47,6 @@ const StyledUnchanged = styled.div`
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[2]};
-
-  & summary {
-    color: ${themeCssVariables.font.color.tertiary};
-    cursor: pointer;
-    font-size: ${themeCssVariables.font.size.xs};
-  }
 `;
 
 const Paragraphs = ({ paragraphs }: { paragraphs: string[] }) =>
@@ -65,6 +56,8 @@ export const ManuscriptHistoryTextChange = ({
   before,
   after,
 }: ManuscriptHistoryTextChangeProps) => {
+  // Remembered while this comparison is open.
+  const listId = useId();
   const blocks = useMemo(() => diffText(before, after), [before, after]);
 
   if (blocks.length === 0) {
@@ -103,10 +96,12 @@ export const ManuscriptHistoryTextChange = ({
             {paragraphs.length <= SHOWN_UNCHANGED_PARAGRAPHS ? (
               <Paragraphs paragraphs={paragraphs} />
             ) : (
-              <details>
-                <summary>{paragraphs.length} unchanged paragraphs</summary>
+              <ResearchShowMore
+                id={`${listId}-${blockIndex}`}
+                what={`${paragraphs.length} unchanged paragraphs`}
+              >
                 <Paragraphs paragraphs={paragraphs} />
-              </details>
+              </ResearchShowMore>
             )}
           </StyledUnchanged>
         );

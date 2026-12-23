@@ -254,7 +254,7 @@ export const ManuscriptImportMapSidebar = ({
         <Button
           title="Back"
           variant="secondary"
-          size="small"
+          size="medium"
           fullWidth
           disabled={isPreparing}
           onClick={onBack}
@@ -264,7 +264,7 @@ export const ManuscriptImportMapSidebar = ({
           title={isPreparing ? 'Preparing review…' : 'Continue'}
           variant="primary"
           accent="blue"
-          size="small"
+          size="medium"
           fullWidth
           disabled={isPreparing || activeBlocks.length === 0}
           onClick={onContinue}

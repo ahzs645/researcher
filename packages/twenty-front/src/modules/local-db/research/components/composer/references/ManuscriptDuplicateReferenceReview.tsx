@@ -1,7 +1,10 @@
 import { styled } from '@linaria/react';
 import { useState } from 'react';
+import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchButton } from '@/local-db/research/components/interface/ResearchButton';
+import { ResearchStatus } from '@/local-db/research/components/interface/ResearchStatus';
 import { formatReferenceEntry } from '@/local-db/research/manuscript/manuscriptCitations';
 import {
   referenceFilledFieldCount,
@@ -27,16 +30,11 @@ const StyledReview = styled.div`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledBanner = styled.button`
-  background: ${themeCssVariables.background.secondary};
-  border: 1px solid ${themeCssVariables.color.orange};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  font: inherit;
-  font-size: ${themeCssVariables.font.size.sm};
-  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
-  text-align: left;
+const StyledNotice = styled.div`
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${themeCssVariables.spacing[2]};
 `;
 
 const StyledGroup = styled.div`
@@ -58,17 +56,6 @@ const StyledGroupTitle = styled.span`
   color: ${themeCssVariables.font.color.primary};
   font-size: ${themeCssVariables.font.size.sm};
   font-weight: ${themeCssVariables.font.weight.semiBold};
-`;
-
-const StyledApply = styled.button`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  font: inherit;
-  min-height: 28px;
-  padding: 2px ${themeCssVariables.spacing[2]};
 `;
 
 const StyledMember = styled.label`
@@ -140,8 +127,10 @@ const DuplicateReferenceGroupReview = ({
         <StyledGroupTitle>
           {group.references[0].name?.trim() || 'Untitled reference'}
         </StyledGroupTitle>
-        <StyledApply
-          type="button"
+        <Button
+          title="Merge duplicates…"
+          variant="secondary"
+          size="medium"
           onClick={() =>
             enqueueDialog({
               title: 'Merge duplicate references',
@@ -149,7 +138,7 @@ const DuplicateReferenceGroupReview = ({
               buttons: [
                 { title: 'Cancel' },
                 {
-                  title: 'Apply',
+                  title: 'Merge',
                   accent: 'danger',
                   role: 'confirm',
                   onClick: async () => {
@@ -159,9 +148,7 @@ const DuplicateReferenceGroupReview = ({
               ],
             })
           }
-        >
-          Apply
-        </StyledApply>
+        />
       </StyledGroupHeader>
       {group.references.map((reference) => {
         const key = reference.citationKey?.trim() || reference.id;
@@ -212,14 +199,19 @@ export const ManuscriptDuplicateReferenceReview = ({
 
   return (
     <StyledReview>
-      <StyledBanner
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((current) => !current)}
-      >
-        {duplicateCount} possible duplicate reference
-        {duplicateCount === 1 ? '' : 's'} — Review
-      </StyledBanner>
+      <StyledNotice>
+        <ResearchStatus kind="problem">
+          {duplicateCount} possible duplicate reference
+          {duplicateCount === 1 ? '' : 's'}
+        </ResearchStatus>
+        <ResearchButton
+          title={expanded ? 'Hide' : 'Review'}
+          level="text"
+          aria-label={`${expanded ? 'Hide' : 'Review'} duplicate references`}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        />
+      </StyledNotice>
       {expanded
         ? groups.map((group) => (
             <DuplicateReferenceGroupReview

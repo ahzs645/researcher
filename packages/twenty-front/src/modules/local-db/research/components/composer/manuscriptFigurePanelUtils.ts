@@ -9,8 +9,14 @@ const CHART_WIDTH = 640;
 const CHART_HEIGHT = 400;
 const FIGURE_NAME_MAX_LENGTH = 60;
 
+// A name shows in lists as it is stored, so it leaves a number that may change
+// open and holds no marks of an optional passage.
 const normalizeFigureNameSource = (value: string): string =>
-  value.trim().replace(/\s+/g, ' ');
+  value
+    .replace(/\{\{[ \t]*[A-Za-z]\w*[ \t]*\}\}/g, '…')
+    .replace(/\[\[(?:option:[\w-]+\/[\w-]+|with|\/option)\]\]/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
 
 export const deriveFigureNameFromCaption = (caption: string): string => {
   const normalizedCaption = normalizeFigureNameSource(caption);

@@ -4,6 +4,11 @@ import katex from 'katex';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { useManuscriptEditorContext } from '@/local-db/research/components/editor/ManuscriptEditorContext';
+import { usePaperData } from '@/local-db/research/linked-data/components/PaperDataContext';
+import { PrintedValue } from '@/local-db/research/linked-data/components/ValueText';
+import { UNPRINTED_CLASS } from '@/local-db/research/optional-passages/components/optionalPassageExtension';
+import { fillNamedValues } from '@/local-db/research/paper-text/fillNamedValues';
+import { isSwitchedOffAsset } from '@/local-db/research/paper-text/numberPaperAssets';
 import { resolveFigureImage } from '@/local-db/research/manuscript/manuscriptImages';
 import { resolveAssetKey } from '@/local-db/research/manuscript/manuscriptNumbering';
 
@@ -17,8 +22,10 @@ const StyledAsset = styled.div<{ warning?: boolean }>`
         : themeCssVariables.border.color.medium};
   border-radius: ${themeCssVariables.border.radius.md};
   display: flex;
+  flex: 1;
   gap: ${themeCssVariables.spacing[3]};
   min-height: 72px;
+  min-width: 0;
   padding: ${themeCssVariables.spacing[3]};
 `;
 
@@ -62,6 +69,7 @@ const StyledCaption = styled.span`
 
 const ManuscriptAssetPlacementNode = ({ refKey }: { refKey: string }) => {
   const { assetLookup } = useManuscriptEditorContext();
+  const { text } = usePaperData();
   const figure = resolveAssetKey(refKey, assetLookup);
 
   if (figure === undefined) {
@@ -77,6 +85,7 @@ const ManuscriptAssetPlacementNode = ({ refKey }: { refKey: string }) => {
     );
   }
 
+  const isOff = isSwitchedOffAsset(figure);
   const image = resolveFigureImage(figure);
   const equationHtml =
     figure.assetKind === 'EQUATION' && figure.equationLatex?.trim()
@@ -87,7 +96,11 @@ const ManuscriptAssetPlacementNode = ({ refKey }: { refKey: string }) => {
       : null;
 
   return (
-    <StyledAsset contentEditable={false}>
+    <StyledAsset
+      contentEditable={false}
+      className={isOff ? UNPRINTED_CLASS : undefined}
+      title={isOff ? 'Switched off, so it is not printed' : undefined}
+    >
       <StyledPreview>
         {image.kind === 'none' ? (
           equationHtml === null ? (
@@ -105,7 +118,12 @@ const ManuscriptAssetPlacementNode = ({ refKey }: { refKey: string }) => {
       <StyledCopy>
         <StyledLabel>{figure.label}</StyledLabel>
         <StyledCaption>
-          {figure.caption ?? figure.name ?? `Reference key: ${refKey}`}
+          <PrintedValue
+            text={fillNamedValues(
+              figure.caption ?? figure.name ?? `Reference key: ${refKey}`,
+              text.states,
+            )}
+          />
         </StyledCaption>
       </StyledCopy>
     </StyledAsset>

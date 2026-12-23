@@ -1,7 +1,10 @@
-import { styled } from '@linaria/react';
 import { type ChangeEvent } from 'react';
-import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchFileButton } from '@/local-db/research/components/interface/ResearchFileButton';
+import {
+  StyledResearchField,
+  StyledResearchInput,
+} from '@/local-db/research/components/interface/ResearchFields';
 import { useSavedInput } from '@/local-db/research/components/composer/hooks/useSavedInput';
 import { type FigureLike } from '@/local-db/research/manuscript/manuscriptTypes';
 
@@ -10,50 +13,6 @@ type ManuscriptFigureMetadataFieldsProps = {
   onPersist: (values: Record<string, unknown>) => Promise<boolean>;
   onReplaceImage: (file: File) => void;
 };
-
-const StyledGrid = styled.div`
-  display: grid;
-  gap: ${themeCssVariables.spacing[2]};
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-
-  @media (max-width: 720px) {
-    grid-template-columns: 1fr;
-  }
-`;
-
-const StyledField = styled.label`
-  color: ${themeCssVariables.font.color.secondary};
-  display: flex;
-  flex-direction: column;
-  font-size: ${themeCssVariables.font.size.xs};
-  gap: ${themeCssVariables.spacing[1]};
-`;
-
-const StyledInput = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font: inherit;
-  min-height: 32px;
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
-`;
-
-const StyledFileLabel = styled.label`
-  align-items: center;
-  align-self: flex-end;
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  display: inline-flex;
-  font-size: ${themeCssVariables.font.size.xs};
-  justify-content: center;
-  min-height: 32px;
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
-`;
 
 export const ManuscriptFigureMetadataFields = ({
   figure,
@@ -97,10 +56,10 @@ export const ManuscriptFigureMetadataFields = ({
   };
 
   return (
-    <StyledGrid>
-      <StyledField>
+    <>
+      <StyledResearchField>
         Image width (%)
-        <StyledInput
+        <StyledResearchInput
           aria-label={`${figure.name ?? 'Figure'} width percent`}
           type="number"
           min={10}
@@ -109,39 +68,40 @@ export const ManuscriptFigureMetadataFields = ({
           onChange={width.onChange}
           onBlur={width.onBlur}
         />
-      </StyledField>
-      <StyledField>
+      </StyledResearchField>
+      <StyledResearchField>
         Image URL
-        <StyledInput
+        <StyledResearchInput
           aria-label={`${figure.name ?? 'Figure'} image URL`}
           value={imageUrl.value}
           onChange={imageUrl.onChange}
           onBlur={imageUrl.onBlur}
           placeholder="https://…"
         />
-      </StyledField>
-      <StyledField>
+      </StyledResearchField>
+      <StyledResearchField>
         Alternative text
-        <StyledInput
+        <StyledResearchInput
           aria-label={`${figure.name ?? 'Figure'} alternative text`}
           value={altText.value}
           onChange={altText.onChange}
           onBlur={altText.onBlur}
         />
-      </StyledField>
-      <StyledField>
+      </StyledResearchField>
+      <StyledResearchField>
         Credit / license
-        <StyledInput
+        <StyledResearchInput
           aria-label={`${figure.name ?? 'Figure'} credit`}
           value={credit.value}
           onChange={credit.onChange}
           onBlur={credit.onBlur}
         />
-      </StyledField>
-      <StyledFileLabel>
-        Replace uploaded image…
-        <input type="file" accept="image/*" hidden onChange={replaceImage} />
-      </StyledFileLabel>
-    </StyledGrid>
+      </StyledResearchField>
+      <ResearchFileButton
+        title="Replace uploaded image…"
+        accept="image/*"
+        onChange={replaceImage}
+      />
+    </>
   );
 };

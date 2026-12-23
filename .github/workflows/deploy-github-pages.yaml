@@ -49,6 +49,10 @@ jobs:
           # Project-page base path, e.g. `/researcher/`. Drives Vite `base`,
           # the router basename, the MSW worker scope and asset URLs.
           VITE_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}/
+          # Optional, for "Save to Google Drive". A repository variable and not
+          # a secret, because a client ID is public. See
+          # docs/offline-and-hosting.md. Without it, people use their own.
+          REACT_APP_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: npx nx build twenty-front
 
       - name: Add SPA fallback and disable Jekyll

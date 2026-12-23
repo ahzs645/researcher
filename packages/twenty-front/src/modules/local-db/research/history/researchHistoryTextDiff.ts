@@ -10,9 +10,10 @@ export type TextDiffBlock =
   | { kind: 'CHANGED'; parts: TextDiffPart[] };
 
 // A citation, a cross-reference, a placed asset and an equation each change as
-// a whole, never halfway through their key.
+// a whole, never halfway through their key. So does a number, sign and decimals
+// included: 4.90 made 5.10 is not a new 5 and a new 10.
 const WORD =
-  /\[\[[^\]\n]*\]\]|\[[^\]\n]*[@#][^\]\n]*\]|\$[^$\n]+\$|[\p{L}\p{N}_'’]+|\s+|[^\s]/gu;
+  /\[\[[^\]\n]*\]\]|\[[^\]\n]*[@#][^\]\n]*\]|\$[^$\n]+\$|(?:(?<![\p{L}\p{N}_])[−-])?\d+(?:[.,]\d+)*[\p{L}\p{N}_'’]*|[\p{L}\p{N}_'’]+|\s+|[^\s]/gu;
 
 const EMBEDDED_DATA = /data:([\w.+-]+\/[\w.+-]+)[^,\s)]*,[^\s)"']{200,}/g;
 

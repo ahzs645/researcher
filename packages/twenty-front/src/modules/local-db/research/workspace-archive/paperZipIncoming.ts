@@ -2,12 +2,14 @@ import type Dexie from 'dexie';
 import { type DataSourceRecord } from 'twenty-shared/data-source';
 
 import { canonicalJson } from '@/local-db/research/history/researchHistoryHash';
+import { isLiveRecord } from '@/local-db/research/history/researchHistoryPaperRecords';
 import {
   FIELDS_OUTSIDE_HISTORY,
   splitRecord,
 } from '@/local-db/research/history/researchHistoryObjects';
 import { type PersistentResearchHistoryStore } from '@/local-db/research/history/researchHistoryStore';
 import { type ContentHash } from '@/local-db/research/history/researchHistoryTypes';
+import { paperDatasetIds } from '@/local-db/research/linked-data/paperDatasetIds';
 import { serializeManuscriptExportStyleOverrides } from '@/local-db/research/manuscript/manuscriptExportStyleOverrides';
 import { type PortableRecordIdentity } from '@/local-db/research/manuscript/manuscriptPortableIdentity';
 import {
@@ -16,6 +18,8 @@ import {
 } from '@/local-db/research/manuscript/manuscriptChartPreview';
 import { portableImageSource } from '@/local-db/research/manuscript/manuscriptPortableImport';
 import { serializeManuscriptTitlePageExtraLines } from '@/local-db/research/manuscript/manuscriptTitlePage';
+import { COMMENT_OBJECT_NAME } from '@/local-db/research/word-review/comments/commentFields';
+import { incomingComments } from '@/local-db/research/word-review/comments/incomingComments';
 
 import {
   type IncomingRecord,
@@ -35,6 +39,7 @@ import {
 import { buildPaperZipHistory, readBasePaper } from './paperZipHistory';
 import { type PaperZipMatches } from './paperZipMatch';
 import { type PaperZip } from './paperZipRead';
+import { incomingReviewRecords } from './paperZipReviews';
 import { WorkspaceArchiveError } from './workspaceArchiveFormat';
 
 export type PaperZipTarget =
@@ -358,6 +363,56 @@ export const buildIncomingPaper = async ({
   for (const part of PAPER_PARTS) {
     incomingRecords.set(PAPER_PART_OBJECTS[part], partRecords[part]);
   }
+  if (zip.reviews !== null) {
+    for (const [objectName, reviewRecords] of incomingReviewRecords(
+      zip.reviews,
+      manuscriptId,
+      ids.keepsIdentity,
+      createId,
+    )) {
+      incomingRecords.set(objectName, reviewRecords);
+    }
+  }
+
+  const paperDatasets: DataSourceRecord[] = [];
+  for (const id of paperDatasetIds(manuscript, partRecords.figures)) {
+    const dataset =
+      incomingRecords.get('dataset')?.find((record) => record.id === id) ??
+      (await database.table('dataset').get(id));
+    if (isLiveRecord(dataset)) paperDatasets.push(dataset);
+  }
+
+  if (manifest.comments !== undefined) {
+    incomingRecords.set(
+      COMMENT_OBJECT_NAME,
+      incomingComments({
+        comments: manifest.comments,
+        manuscriptId,
+        importedAt,
+        // Known as long as the paper keeps its ids; matched by key otherwise.
+        newIds: ids.keepsIdentity
+          ? undefined
+          : new Map([
+              ...(manifest.identity === undefined
+                ? []
+                : [
+                    [manifest.identity.manuscript.id, manuscriptId] as const,
+                    ...PAPER_PARTS.flatMap((part) =>
+                      Object.entries(manifest.identity?.[part] ?? {}).flatMap(
+                        ([key, { id }]) => {
+                          const newId = ids.partIds[part][key]?.id;
+                          return newId === undefined
+                            ? []
+                            : [[id, newId] as const];
+                        },
+                      ),
+                    ),
+                  ]),
+              ...manifest.comments.map(({ id }) => [id, createId()] as const),
+            ]),
+      }),
+    );
+  }
 
   const assets = new Map<ContentHash, Uint8Array>();
   const records: IncomingRecords = new Map();
@@ -400,6 +455,9 @@ export const buildIncomingPaper = async ({
     title: manifest.metadata.title,
     records,
     recordVersions: {},
+    ...(manifest.comments === undefined
+      ? { leftOutObjects: [COMMENT_OBJECT_NAME] }
+      : {}),
     history: await buildPaperZipHistory({
       zip,
       isSamePaper: ids.keepsIdentity,
@@ -409,6 +467,13 @@ export const buildIncomingPaper = async ({
         manuscriptSection: partRecords.sections,
         figure: partRecords.figures,
         reference: partRecords.references,
+        dataset: paperDatasets,
+        ...(manifest.comments === undefined
+          ? {}
+          : {
+              [COMMENT_OBJECT_NAME]:
+                incomingRecords.get(COMMENT_OBJECT_NAME) ?? [],
+            }),
         ...(typeof manuscript.targetJournalId === 'string'
           ? {
               journalTemplate: [

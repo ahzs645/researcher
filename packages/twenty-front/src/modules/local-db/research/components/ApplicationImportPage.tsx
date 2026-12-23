@@ -5,6 +5,8 @@ import { H1Title, H2Title } from 'twenty-ui/display';
 import { Button, type SelectOption } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { StyledResearchTextarea } from '@/local-db/research/components/interface/ResearchFields';
+import { ResearchSurface } from '@/local-db/research/components/interface/ResearchSurface';
 import { ManuscriptImportFileNotices } from '@/local-db/research/import-wizard/components/ManuscriptImportFileNotices';
 import {
   parseMarkdownDocument,
@@ -60,16 +62,9 @@ const StyledHint = styled.span`
   font-size: ${themeCssVariables.font.size.xs};
 `;
 
-const StyledTextarea = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-family: monospace;
-  font-size: ${themeCssVariables.font.size.xs};
+const StyledTextarea = styled(StyledResearchTextarea)`
+  font-family: ${themeCssVariables.code.font.family};
   min-height: 120px;
-  padding: ${themeCssVariables.spacing[2]};
-  resize: vertical;
 `;
 
 export const ApplicationImportPage = () => {
@@ -163,66 +158,68 @@ export const ApplicationImportPage = () => {
   );
 
   return (
-    <StyledPage>
-      <StyledContent>
-        <H1Title title="Import proposal" />
-        {applications.length === 0 ? (
-          <StyledHint>
-            No grant applications yet — start one from a grant opportunity in
-            Discovery, then import your proposal here.
-          </StyledHint>
-        ) : (
-          <>
-            <StyledPanel>
-              <H2Title title="Target application" />
-              <Select
-                dropdownId="application-import-select"
-                options={applicationOptions}
-                value={applicationId ?? applications[0].id}
-                onChange={setApplicationId}
-              />
-            </StyledPanel>
+    <ResearchSurface>
+      <StyledPage>
+        <StyledContent>
+          <H1Title title="Import proposal" />
+          {applications.length === 0 ? (
+            <StyledHint>
+              No grant applications yet — start one from a grant opportunity in
+              Discovery, then import your proposal here.
+            </StyledHint>
+          ) : (
+            <>
+              <StyledPanel>
+                <H2Title title="Target application" />
+                <Select
+                  dropdownId="application-import-select"
+                  options={applicationOptions}
+                  value={applicationId ?? applications[0].id}
+                  onChange={setApplicationId}
+                />
+              </StyledPanel>
 
-            <StyledPanel>
-              <H2Title title="Import" />
-              <StyledHint>
-                Import an existing proposal — Word (.docx), Markdown or plain
-                text. Headings become application sections (Lay summary,
-                Objectives, Budget justification, …).
-              </StyledHint>
-              <Button
-                title={isBusy ? 'Importing…' : 'Import file…'}
-                variant="secondary"
-                size="small"
-                disabled={isBusy}
-                onClick={() => fileInputRef.current?.click()}
-              />
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={ACCEPTED_IMPORT_EXTENSIONS}
-                hidden
-                onChange={handleFile}
-              />
-              <ManuscriptImportFileNotices notices={fileNotices} />
-              <StyledTextarea
-                placeholder={
-                  '…or paste proposal text here:\n\n## Lay summary\n…\n\n## Objectives\n…'
-                }
-                value={pasteText}
-                onChange={(event) => setPasteText(event.target.value)}
-              />
-              <Button
-                title={isBusy ? 'Importing…' : 'Import pasted text'}
-                variant="secondary"
-                size="small"
-                disabled={isBusy || pasteText.trim().length === 0}
-                onClick={handlePaste}
-              />
-            </StyledPanel>
-          </>
-        )}
-      </StyledContent>
-    </StyledPage>
+              <StyledPanel>
+                <H2Title title="Import" />
+                <StyledHint>
+                  Import an existing proposal — Word (.docx), Markdown or plain
+                  text. Headings become application sections (Lay summary,
+                  Objectives, Budget justification, …).
+                </StyledHint>
+                <Button
+                  title={isBusy ? 'Importing…' : 'Import file…'}
+                  variant="secondary"
+                  size="medium"
+                  disabled={isBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={ACCEPTED_IMPORT_EXTENSIONS}
+                  hidden
+                  onChange={handleFile}
+                />
+                <ManuscriptImportFileNotices notices={fileNotices} />
+                <StyledTextarea
+                  placeholder={
+                    '…or paste proposal text here:\n\n## Lay summary\n…\n\n## Objectives\n…'
+                  }
+                  value={pasteText}
+                  onChange={(event) => setPasteText(event.target.value)}
+                />
+                <Button
+                  title={isBusy ? 'Importing…' : 'Import pasted text'}
+                  variant="secondary"
+                  size="medium"
+                  disabled={isBusy || pasteText.trim().length === 0}
+                  onClick={handlePaste}
+                />
+              </StyledPanel>
+            </>
+          )}
+        </StyledContent>
+      </StyledPage>
+    </ResearchSurface>
   );
 };

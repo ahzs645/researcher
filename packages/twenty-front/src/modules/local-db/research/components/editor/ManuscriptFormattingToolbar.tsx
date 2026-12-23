@@ -1,12 +1,18 @@
+import { FormattingToolbarExtension } from '@blocknote/core/extensions';
 import {
   FormattingToolbar,
   getFormattingToolbarItems,
   useBlockNoteEditor,
   useComponentsContext,
   useEditorState,
+  useExtension,
 } from '@blocknote/react';
+import { IconMessage } from 'twenty-ui/display';
 
+import { useStartComment } from '@/local-db/research/components/editor/ManuscriptCommentContext';
+import { MakeOptionalButton } from '@/local-db/research/optional-passages/components/MakeOptionalButton';
 import { MANUSCRIPT_EDITOR_SCHEMA } from '@/local-db/research/components/editor/ManuscriptEditorSchema';
+import { readEditorSelection } from '@/local-db/research/components/editor/readEditorSelection';
 
 type ScriptStyleName = 'superscript' | 'subscript';
 
@@ -50,7 +56,28 @@ const ScriptStyleButton = ({
   );
 };
 
-// BlockNote's own toolbar with the two buttons a paper needs beside it.
+const CommentButton = () => {
+  const Components = useComponentsContext();
+  const editor = useBlockNoteEditor(MANUSCRIPT_EDITOR_SCHEMA);
+  const startComment = useStartComment();
+  const toolbar = useExtension(FormattingToolbarExtension);
+  if (Components === undefined || startComment === undefined) return null;
+  return (
+    <Components.FormattingToolbar.Button
+      className="bn-button"
+      label="Comment"
+      mainTooltip="Comment on these words"
+      icon={<IconMessage size={16} aria-hidden />}
+      onClick={() => {
+        startComment(readEditorSelection(editor));
+        // It would cover the comment being written.
+        toolbar.store.setState(() => false);
+      }}
+    />
+  );
+};
+
+// BlockNote's own toolbar with the buttons a paper needs beside it.
 export const ManuscriptFormattingToolbar = () => {
   const items = getFormattingToolbarItems();
   const afterStrike =
@@ -62,6 +89,8 @@ export const ManuscriptFormattingToolbar = () => {
         <ScriptStyleButton key="superscriptButton" scriptStyle="superscript" />,
         <ScriptStyleButton key="subscriptButton" scriptStyle="subscript" />,
         ...items.slice(afterStrike),
+        <MakeOptionalButton key="makeOptionalButton" />,
+        <CommentButton key="commentButton" />,
       ]}
     </FormattingToolbar>
   );

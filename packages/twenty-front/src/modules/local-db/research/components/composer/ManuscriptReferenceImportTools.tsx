@@ -1,8 +1,17 @@
 import { styled } from '@linaria/react';
 import { useState } from 'react';
+import { IconPencil } from 'twenty-ui/display';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSidePanelButton } from '@/local-db/research/components/interface/ResearchSidePanelButton';
+import { useResearchSidePanel } from '@/local-db/research/components/interface/useResearchSidePanel';
+import { ManuscriptReferenceFormPanel } from '@/local-db/research/components/composer/references/ManuscriptReferenceFormPanel';
+import { ResearchSelect } from '@/local-db/research/components/interface/ResearchSelect';
+import {
+  StyledResearchInput,
+  StyledResearchTextarea,
+} from '@/local-db/research/components/interface/ResearchFields';
 import { ManuscriptManualReferenceForm } from '@/local-db/research/components/composer/references/ManuscriptManualReferenceForm';
 import {
   cslItemToReferenceDraft,
@@ -30,6 +39,8 @@ type ManuscriptReferenceImportToolsProps = {
   onChanged: () => void;
 };
 
+const NEW_REFERENCE_PANEL_ID = 'new-reference';
+
 const StyledCard = styled.div`
   background: ${themeCssVariables.background.secondary};
   border: 1px solid ${themeCssVariables.border.color.light};
@@ -38,32 +49,25 @@ const StyledCard = styled.div`
   gap: ${themeCssVariables.spacing[2]};
   padding: ${themeCssVariables.spacing[3]};
 `;
-const StyledTitle = styled.span`
+const StyledTitle = styled.h2`
   color: ${themeCssVariables.font.color.primary};
-  font-size: ${themeCssVariables.font.size.sm};
+  font-size: ${themeCssVariables.font.size.md};
   font-weight: ${themeCssVariables.font.weight.medium};
-`;
-const StyledInput = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  flex: 1;
-  font-size: ${themeCssVariables.font.size.sm};
-  min-width: 140px;
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
+  margin: 0;
+
+  &:not(:first-child) {
+    margin-top: ${themeCssVariables.spacing[2]};
+  }
 `;
 
-const StyledTextarea = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-family: monospace;
-  font-size: ${themeCssVariables.font.size.xs};
-  min-height: 72px;
-  padding: ${themeCssVariables.spacing[2]};
-  resize: vertical;
+const StyledInput = styled(StyledResearchInput)`
+  flex: 1;
+  min-width: 140px;
+  width: auto;
+`;
+
+const StyledTextarea = styled(StyledResearchTextarea)`
+  font-family: ${themeCssVariables.code.font.family};
 `;
 
 const StyledActions = styled.div`
@@ -71,15 +75,6 @@ const StyledActions = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledSelect = styled.select`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.sm};
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
 `;
 
 export const ManuscriptReferenceImportTools = ({
@@ -105,7 +100,9 @@ export const ManuscriptReferenceImportTools = ({
   const [zoteroCollectionKey, setZoteroCollectionKey] = useState('');
   const [zoteroCount, setZoteroCount] = useState<number | null>(null);
   const [isBusy, setIsBusy] = useState(false);
-  const [isManualOpen, setIsManualOpen] = useState(false);
+  const { close: closeManualForm } = useResearchSidePanel(
+    NEW_REFERENCE_PANEL_ID,
+  );
 
   const createFromDrafts = async (drafts: ReferenceDraft[]) => {
     const { added, duplicateCount } = dedupeReferenceDrafts(references, drafts);
@@ -248,53 +245,41 @@ export const ManuscriptReferenceImportTools = ({
 
   return (
     <StyledCard>
-      <StyledTitle>Add references</StyledTitle>
-      <Button
-        title={
-          isManualOpen ? 'Cancel manual reference' : 'Add reference manually'
-        }
-        variant="secondary"
-        size="small"
-        onClick={() => setIsManualOpen((isOpen) => !isOpen)}
-      />
-      {isManualOpen ? (
-        <ManuscriptManualReferenceForm
-          manuscriptId={manuscriptId}
-          projectId={projectId}
-          references={references}
-          onChanged={onChanged}
-          onCancel={() => setIsManualOpen(false)}
-        />
-      ) : null}
-      <StyledTitle>Import references</StyledTitle>
+      <StyledTitle>By DOI</StyledTitle>
       <StyledActions>
         <StyledInput
-          placeholder="Add by DOI (e.g. 10.1038/…)"
+          aria-label="DOI"
+          placeholder="10.1038/…"
           value={doi}
           onChange={(event) => setDoi(event.target.value)}
         />
         <Button
-          title="Add"
+          title="Look up and add"
           variant="secondary"
-          size="small"
+          size="medium"
           disabled={isBusy || doi.trim().length === 0}
           onClick={importDoi}
         />
       </StyledActions>
+      <StyledTitle>From BibTeX or CSL-JSON</StyledTitle>
       <StyledTextarea
+        aria-label="BibTeX or CSL-JSON"
         placeholder="Paste BibTeX or CSL-JSON…"
         value={pasteText}
         onChange={(event) => setPasteText(event.target.value)}
       />
-      <Button
-        title={isBusy ? 'Importing…' : 'Import pasted references'}
-        variant="secondary"
-        size="small"
-        disabled={isBusy || pasteText.trim().length === 0}
-        onClick={importPaste}
-      />
       <StyledActions>
-        <StyledSelect
+        <Button
+          title={isBusy ? 'Importing…' : 'Import pasted references'}
+          variant="secondary"
+          size="medium"
+          disabled={isBusy || pasteText.trim().length === 0}
+          onClick={importPaste}
+        />
+      </StyledActions>
+      <StyledTitle>From Zotero</StyledTitle>
+      <StyledActions>
+        <ResearchSelect
           aria-label="Zotero library type"
           value={zotero.libraryType}
           onChange={(event) =>
@@ -305,7 +290,7 @@ export const ManuscriptReferenceImportTools = ({
         >
           <option value="users">Zotero user</option>
           <option value="groups">Zotero group</option>
-        </StyledSelect>
+        </ResearchSelect>
         <StyledInput
           placeholder="Library ID"
           value={zotero.libraryId}
@@ -321,12 +306,12 @@ export const ManuscriptReferenceImportTools = ({
           <Button
             title="Choose a collection"
             variant="secondary"
-            size="small"
+            size="medium"
             disabled={isBusy || !isZoteroConfigComplete(zotero)}
             onClick={loadZoteroCollections}
           />
         ) : (
-          <StyledSelect
+          <ResearchSelect
             aria-label="Zotero collection"
             value={zoteroCollectionKey}
             onChange={(event) => setZoteroCollectionKey(event.target.value)}
@@ -338,7 +323,7 @@ export const ManuscriptReferenceImportTools = ({
                 {itemCount === undefined ? '' : ` (${itemCount})`}
               </option>
             ))}
-          </StyledSelect>
+          </ResearchSelect>
         )}
         <Button
           title={
@@ -347,11 +332,32 @@ export const ManuscriptReferenceImportTools = ({
               : `Importing… ${zoteroCount} read`
           }
           variant="secondary"
-          size="small"
+          size="medium"
           disabled={isBusy || !isZoteroConfigComplete(zotero)}
           onClick={importZotero}
         />
       </StyledActions>
+      <StyledTitle>By hand</StyledTitle>
+      <StyledActions>
+        <ResearchSidePanelButton
+          panelId={NEW_REFERENCE_PANEL_ID}
+          title="Write a reference…"
+          Icon={IconPencil}
+        />
+      </StyledActions>
+      <ManuscriptReferenceFormPanel
+        panelId={NEW_REFERENCE_PANEL_ID}
+        title="Write a reference"
+        onClose={closeManualForm}
+      >
+        <ManuscriptManualReferenceForm
+          manuscriptId={manuscriptId}
+          projectId={projectId}
+          references={references}
+          onChanged={onChanged}
+          onCancel={closeManualForm}
+        />
+      </ManuscriptReferenceFormPanel>
     </StyledCard>
   );
 };

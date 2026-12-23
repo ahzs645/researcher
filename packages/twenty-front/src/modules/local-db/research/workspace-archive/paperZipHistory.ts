@@ -7,6 +7,7 @@ import {
 } from '@/local-db/research/history/researchHistoryHash';
 import { joinRecord } from '@/local-db/research/history/researchHistoryObjects';
 import {
+  DATASET_OBJECT_NAME,
   JOURNAL_TEMPLATE_OBJECT_NAME,
   type PaperRecords,
 } from '@/local-db/research/history/researchHistoryPaperRecords';
@@ -72,6 +73,7 @@ const SAVE_POINT_KINDS: ReadonlySet<string> = new Set<SavePoint['kind']>([
   'AFTER_IMPORT',
   'BEFORE_RESTORE',
   'AFTER_RESTORE',
+  'BEFORE_DATA_CHANGE',
 ]);
 
 // The save points a ZIP names without holding them. They join the history as
@@ -299,8 +301,10 @@ export const readBasePaper = async ({
   };
 };
 
-const withoutJournal = ({
+// The records a paper shares with others, which say nothing about the paper.
+const withoutShared = ({
   [JOURNAL_TEMPLATE_OBJECT_NAME]: _journal,
+  [DATASET_OBJECT_NAME]: _datasets,
   ...records
 }: SavePointRecords): SavePointRecords => records;
 
@@ -341,7 +345,7 @@ export const buildPaperZipHistory = async ({
   if (
     base !== undefined &&
     base.id === headId &&
-    haveSameRecords(withoutJournal(base.records), withoutJournal(records))
+    haveSameRecords(withoutShared(base.records), withoutShared(records))
   ) {
     return {
       ...brought,

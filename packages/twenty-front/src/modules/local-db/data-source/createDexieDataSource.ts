@@ -55,10 +55,22 @@ import { announceWorkspaceChange } from '@/local-db/data-source/workspaceChanges
 
 const ALWAYS_INDEXED = ['updatedAt', 'createdAt', 'deletedAt'] as const;
 
+// Whole data tables and JSON. As an index each would be stored a second time
+// as one enormous key, and nothing looks a record up by them.
+const NEVER_INDEXED = new Set([
+  'dataTable',
+  'dataLinks',
+  'namedValues',
+  'optionalGroups',
+  'contributorDetails',
+  'researchAssets',
+  'submissionPackage',
+]);
+
 const indexableFieldNames = (object: DataSourceObject): string[] => {
   const indexes = new Set<string>(ALWAYS_INDEXED);
   for (const field of object.fields) {
-    if (!field.isActive) continue;
+    if (!field.isActive || NEVER_INDEXED.has(field.name)) continue;
     if (field.type === FieldMetadataType.RELATION && field.relation) {
       indexes.add(`${field.name}Id`);
       continue;

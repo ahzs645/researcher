@@ -48,8 +48,11 @@ export type MergeEntry = {
   key: string;
   objectName: string;
   recordId: string;
-  // Absent for records that belong to no paper.
+  // The paper it is a part of, and is kept twice or left alone with.
   manuscriptId?: string;
+  // The paper it is about: that one, or the paper a submission, a review or a
+  // Word file belongs to without being part of its versions.
+  aboutManuscriptId?: string;
   label: string;
   decision: MergeDecision;
   mine: MergeSide;
@@ -157,13 +160,25 @@ const manuscriptIdOf = (
   return typeof theirsId === 'string' ? theirsId : mine?.manuscriptId;
 };
 
+const aboutManuscriptIdOf = (
+  mine: LocalRecordState | undefined,
+  theirs: IncomingRecord | undefined,
+): string | undefined => {
+  const theirsId =
+    theirs?.storedForm.manuscriptId ?? theirs?.storedForm.paperId;
+  return typeof theirsId === 'string' ? theirsId : mine?.manuscriptId;
+};
+
 export const planWorkspaceMerge = ({
   local,
   incoming,
   sharedRecordsOf,
 }: {
   local: LocalWorkspaceState;
-  incoming: Pick<IncomingWorkspace, 'scope' | 'records' | 'recordVersions'>;
+  incoming: Pick<
+    IncomingWorkspace,
+    'scope' | 'records' | 'recordVersions' | 'leftOutObjects'
+  >;
   // The records of the last save point both copies of a paper have.
   sharedRecordsOf: (
     manuscriptId: string,
@@ -222,13 +237,19 @@ export const planWorkspaceMerge = ({
       const mine: LocalRecordState | undefined = mineById.get(recordId);
       const theirs: IncomingRecord | undefined = theirsById.get(recordId);
       const manuscriptId = manuscriptIdOf(objectName, recordId, mine, theirs);
-      const shared = sharedVersion(objectName, recordId, mine, theirs);
+      const aboutManuscriptId =
+        manuscriptId ?? aboutManuscriptIdOf(mine, theirs);
+      const shared =
+        incoming.leftOutObjects?.includes(objectName) === true
+          ? undefined
+          : sharedVersion(objectName, recordId, mine, theirs);
       const decision = decide(mine, theirs, shared);
       entries.push({
         key: `${objectName}:${recordId}`,
         objectName,
         recordId,
         ...(manuscriptId === undefined ? {} : { manuscriptId }),
+        ...(aboutManuscriptId === undefined ? {} : { aboutManuscriptId }),
         label: mine?.label ?? (theirs ? incomingLabel(theirs) : 'Untitled'),
         decision,
         mine: sideOf(mine),
@@ -248,8 +269,8 @@ const CHANGES_BY_OWNER: Record<'mine' | 'theirs', MergeDecision[]> = {
   theirs: ['ADD', 'UPDATE', 'DELETE', 'ASK'],
 };
 
-// A paper deleted on one side while a section or figure of it was edited on
-// the other is a conflict, even though the paper's own record did not change.
+// A paper deleted on one side while a section, a figure or a reply to its
+// reviewers was edited on the other is a conflict, even though the paper's own record did not change.
 const askAboutDeletedPapers = (entries: MergeEntry[]): void => {
   for (const paper of entries) {
     if (paper.objectName !== 'manuscript') continue;
@@ -266,7 +287,7 @@ const askAboutDeletedPapers = (entries: MergeEntry[]): void => {
       entries.some(
         (entry) =>
           entry !== paper &&
-          entry.manuscriptId === paper.recordId &&
+          entry.aboutManuscriptId === paper.recordId &&
           CHANGES_BY_OWNER[survivor].includes(entry.decision),
       )
     ) {

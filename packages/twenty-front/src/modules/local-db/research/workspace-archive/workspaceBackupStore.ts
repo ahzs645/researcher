@@ -3,6 +3,10 @@ import Dexie, { type Table } from 'dexie';
 import { type ContentHash } from '@/local-db/research/history/researchHistoryTypes';
 
 import {
+  type CloudBackupState,
+  createCloudBackupState,
+} from './cloud/cloudBackupState';
+import {
   type RecordVersionEntry,
   type RecordVersions,
 } from './workspaceRecordVersions';
@@ -22,6 +26,8 @@ export type LastBackup = {
   fingerprint: string;
   // Name of the folder, when it was saved to one and not downloaded.
   folderName?: string;
+  // Name of the service, when it was saved to one.
+  cloudName?: string;
 };
 
 // The folder backups go to, and the version of it this browser last wrote or
@@ -44,6 +50,11 @@ export type WorkspaceBackupStore = {
   setLastBackup: (lastBackup: LastBackup) => Promise<void>;
   getFolder: () => Promise<BackupFolderState | undefined>;
   setFolder: (folder: BackupFolderState | undefined) => Promise<void>;
+  getCloudState: () => Promise<CloudBackupState>;
+  // One transaction, because two tabs may change different settings.
+  updateCloudState: (
+    change: (current: CloudBackupState) => CloudBackupState,
+  ) => Promise<CloudBackupState>;
   close: () => void;
 };
 
@@ -66,6 +77,16 @@ export const createWorkspaceBackupStore = (
     if (value === undefined) await state.delete(key);
     else await state.put({ key, value });
   };
+  const updateCloudState = (
+    change: (current: CloudBackupState) => CloudBackupState,
+  ): Promise<CloudBackupState> =>
+    database.transaction('rw', state, async () => {
+      const changed = change(
+        (await getState<CloudBackupState>('cloud')) ?? createCloudBackupState(),
+      );
+      await setState('cloud', changed);
+      return changed;
+    });
 
   return {
     getRecordVersions: async () => {
@@ -92,6 +113,8 @@ export const createWorkspaceBackupStore = (
     setLastBackup: (lastBackup) => setState('lastBackup', lastBackup),
     getFolder: () => getState<BackupFolderState>('folder'),
     setFolder: (folder) => setState('folder', folder),
+    getCloudState: () => updateCloudState((current) => current),
+    updateCloudState,
     close: () => database.close(),
   };
 };

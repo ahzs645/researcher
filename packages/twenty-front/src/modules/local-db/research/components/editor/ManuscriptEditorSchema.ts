@@ -17,6 +17,8 @@ import {
   Subscript,
   Superscript,
 } from '@/local-db/research/components/editor/manuscriptScriptStyles';
+import { NamedValue } from '@/local-db/research/linked-data/components/NamedValueNode';
+import { OptionMark } from '@/local-db/research/optional-passages/components/OptionMarkNode';
 import { MermaidDiagram } from '@/local-db/research/components/editor/ManuscriptMermaidDiagram';
 
 export const MANUSCRIPT_EDITOR_SCHEMA = BlockNoteSchema.create({
@@ -32,6 +34,8 @@ export const MANUSCRIPT_EDITOR_SCHEMA = BlockNoteSchema.create({
     citation: Citation,
     crossRef: CrossRef,
     note: Note,
+    namedValue: NamedValue,
+    optionMark: OptionMark,
   },
   styleSpecs: {
     ...defaultStyleSpecs,

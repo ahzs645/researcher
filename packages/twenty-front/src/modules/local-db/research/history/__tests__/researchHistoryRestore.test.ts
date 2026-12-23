@@ -161,7 +161,7 @@ describe('restoreSavePoint', () => {
   it('does nothing when the part is already the same', async () => {
     await restore();
     const count = (await store.listSavePoints(MANUSCRIPT_ID)).length;
-    expect(await restore()).toEqual({ status: 'UNCHANGED' });
+    expect(await restore()).toMatchObject({ status: 'UNCHANGED' });
     expect(await store.listSavePoints(MANUSCRIPT_ID)).toHaveLength(count);
   });
 
@@ -239,5 +239,58 @@ describe('restoreSavePoint', () => {
     expect(
       (await records.table('journalTemplate').get('journal-1')).citationStyleId,
     ).toBe('copernicus');
+  });
+
+  describe('the data behind the paper', () => {
+    const readDataset = () => records.table('dataset').get('dataset-1');
+
+    beforeEach(async () => {
+      await records.table('dataset').put({
+        id: 'dataset-1',
+        name: 'Made-up filters',
+        dataTable: 'a,b\n1,2',
+        deletedAt: null,
+      });
+      await records.table('manuscript').update(MANUSCRIPT_ID, {
+        namedValues: JSON.stringify([
+          {
+            name: 'total',
+            source: {
+              kind: 'DATASET',
+              datasetId: 'dataset-1',
+              statistic: 'SUM',
+              column: 'b',
+            },
+            format: { rounding: 'PLAIN' },
+            result: 2,
+          },
+        ]),
+      });
+      first = await save();
+      expect(Object.keys(first.records.dataset)).toEqual(['dataset-1']);
+    });
+
+    it('comes back when the workspace lost it', async () => {
+      await records.table('dataset').delete('dataset-1');
+      expect(await restore()).toMatchObject({ differingDatasets: [] });
+      expect((await readDataset()).dataTable).toBe('a,b\n1,2');
+    });
+
+    it('is left alone when it holds something else now, and can be restored by itself', async () => {
+      await records.table('dataset').update('dataset-1', {
+        dataTable: 'a,b\n1,9',
+      });
+      expect(await restore()).toMatchObject({
+        differingDatasets: ['Made-up filters'],
+      });
+      expect((await readDataset()).dataTable).toBe('a,b\n1,9');
+
+      await restore({
+        kind: 'RECORD',
+        objectName: 'dataset',
+        recordId: 'dataset-1',
+      });
+      expect((await readDataset()).dataTable).toBe('a,b\n1,2');
+    });
   });
 });

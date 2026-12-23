@@ -1,9 +1,14 @@
 import { styled } from '@linaria/react';
 import { isDefined } from 'twenty-shared/utils';
+import { IconAdjustments } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
-import { type Ref } from 'react';
+import { type ReactNode, type Ref } from 'react';
 
+import { ResearchEmptyState } from '@/local-db/research/components/interface/ResearchEmptyState';
+import { ResearchSidePanel } from '@/local-db/research/components/interface/ResearchSidePanel';
+import { ResearchSidePanelButton } from '@/local-db/research/components/interface/ResearchSidePanelButton';
 import { useRefreshCount } from '@/local-db/research/components/composer/hooks/useHeldRecord';
+import { ManuscriptSectionActionsMenu } from '@/local-db/research/components/ManuscriptSectionActionsMenu';
 import { ManuscriptSectionEditor } from '@/local-db/research/components/ManuscriptSectionEditor';
 import { ManuscriptSectionMetadataPanel } from '@/local-db/research/components/ManuscriptSectionMetadataPanel';
 import { wordLimitStatus } from '@/local-db/research/manuscript/manuscriptScaffold';
@@ -14,8 +19,11 @@ import {
   type SectionLike,
 } from '@/local-db/research/manuscript/manuscriptTypes';
 
+const SECTION_DETAILS_PANEL_ID = 'section-details';
+
 type ManuscriptWriteEditorProps = {
   citationKeys: string[];
+  commentsButton?: ReactNode;
   editorShellRef: Ref<HTMLDivElement>;
   figures: FigureLike[];
   minimumEditorHeight?: number;
@@ -38,18 +46,28 @@ const StyledEditorColumn = styled.div`
   min-width: 0;
 `;
 
-const StyledDetails = styled.details`
-  background: ${themeCssVariables.background.secondary};
-  border: 1px solid ${themeCssVariables.border.color.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
+const StyledHead = styled.div`
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[4]};
+  justify-content: space-between;
 
-  & > summary {
-    color: ${themeCssVariables.font.color.secondary};
-    cursor: pointer;
-    font-size: ${themeCssVariables.font.size.sm};
-    font-weight: ${themeCssVariables.font.weight.medium};
-    padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
+  & > h2 {
+    color: ${themeCssVariables.font.color.primary};
+    flex: 1 1 200px;
+    font-size: ${themeCssVariables.font.size.lg};
+    font-weight: ${themeCssVariables.font.weight.semiBold};
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
+`;
+
+const StyledTools = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${themeCssVariables.spacing[2]};
 `;
 
 const StyledLimit = styled.span<{ over: boolean }>`
@@ -62,13 +80,9 @@ const StyledLimit = styled.span<{ over: boolean }>`
     over ? themeCssVariables.font.weight.medium : 'normal'};
 `;
 
-const StyledEmpty = styled.span`
-  color: ${themeCssVariables.font.color.tertiary};
-  font-size: ${themeCssVariables.font.size.sm};
-`;
-
 export const ManuscriptWriteEditor = ({
   citationKeys,
+  commentsButton,
   editorShellRef,
   figures,
   minimumEditorHeight,
@@ -92,18 +106,38 @@ export const ManuscriptWriteEditor = ({
     <StyledEditorColumn>
       {isDefined(section) ? (
         <>
-          <StyledDetails>
-            <summary>Details · {section.name ?? 'Untitled section'}</summary>
+          <StyledHead>
+            <h2>{section.name ?? 'Untitled section'}</h2>
+            <StyledTools>
+              {commentsButton}
+              <ResearchSidePanelButton
+                panelId={SECTION_DETAILS_PANEL_ID}
+                title="Section details"
+                Icon={IconAdjustments}
+              />
+              <ManuscriptSectionActionsMenu
+                section={section}
+                sections={sections}
+                figures={figures}
+                onChanged={onSectionMetadataChanged}
+                onDelete={() => onDeleteSection(section.id)}
+                onDuplicate={() => onDuplicateSection(section.id)}
+              />
+            </StyledTools>
+          </StyledHead>
+          <ResearchSidePanel
+            panelId={SECTION_DETAILS_PANEL_ID}
+            title="Section details"
+            subject={section.name ?? 'Untitled section'}
+          >
             <ManuscriptSectionMetadataPanel
               key={`section-metadata-${section.id}-${refreshCount}`}
               section={section}
               sections={sections}
               figures={figures}
               onChanged={onSectionMetadataChanged}
-              onDelete={() => onDeleteSection(section.id)}
-              onDuplicate={() => onDuplicateSection(section.id)}
             />
-          </StyledDetails>
+          </ResearchSidePanel>
           <ManuscriptSectionEditor
             key={section.id}
             citationKeys={citationKeys}
@@ -130,10 +164,15 @@ export const ManuscriptWriteEditor = ({
           ) : null}
         </>
       ) : (
-        <StyledEmpty>
-          Select a Main text, Back matter, or Supplement section to start
-          writing.
-        </StyledEmpty>
+        <ResearchEmptyState
+          title={
+            sections.length === 0 ? 'No sections yet' : 'No section is open'
+          }
+        >
+          {sections.length === 0
+            ? 'Import a document you already have, add the usual sections, or add them one by one.'
+            : 'Choose one in the list, or add one, to start writing.'}
+        </ResearchEmptyState>
       )}
     </StyledEditorColumn>
   );

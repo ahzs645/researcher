@@ -4,6 +4,10 @@ import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import {
+  StyledResearchField,
+  StyledResearchInput,
+} from '@/local-db/research/components/interface/ResearchFields';
+import {
   StyledExportCard,
   StyledExportCardDescription,
   StyledExportCardHeader,
@@ -26,26 +30,8 @@ const StyledForm = styled.form`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledNote = styled.label`
-  color: ${themeCssVariables.font.color.secondary};
-  display: flex;
+const StyledNote = styled(StyledResearchField)`
   flex: 1 1 220px;
-  flex-direction: column;
-  font-size: ${themeCssVariables.font.size.xs};
-  gap: ${themeCssVariables.spacing[1]};
-
-  & input {
-    background: ${themeCssVariables.background.primary};
-    border: 1px solid ${themeCssVariables.border.color.medium};
-    border-radius: ${themeCssVariables.border.radius.sm};
-    box-sizing: border-box;
-    color: ${themeCssVariables.font.color.primary};
-    font: inherit;
-    font-size: ${themeCssVariables.font.size.sm};
-    height: 32px;
-    padding: 0 ${themeCssVariables.spacing[2]};
-    width: 100%;
-  }
 `;
 
 export const ManuscriptHistorySaveCard = ({
@@ -76,7 +62,7 @@ export const ManuscriptHistorySaveCard = ({
       <StyledForm onSubmit={(event) => void save(event)}>
         <StyledNote>
           Short note (optional)
-          <input
+          <StyledResearchInput
             value={note}
             maxLength={MAX_NOTE_LENGTH}
             placeholder="For example: Draft sent to co-authors"

@@ -45,10 +45,14 @@ export type ManuscriptRecord = {
   supplementAffiliations?: string | null;
   exportStyleOverrides?: string | null;
   submissionExtras?: string | null;
+  contributorDetails?: string | null;
+  researchAssets?: string | null;
   coverLetter?: string | null;
   highlights?: string | null;
   competingInterests?: string | null;
   suggestedReviewers?: string | null;
+  namedValues?: string | null;
+  optionalGroups?: string | null;
   targetJournal?: { id?: string | null } | null;
   submissionTracking?: {
     journalConfirmed: boolean;
@@ -92,10 +96,14 @@ export const MANUSCRIPT_GQL = {
   supplementAffiliations: true,
   exportStyleOverrides: true,
   submissionExtras: true,
+  contributorDetails: true,
+  researchAssets: true,
   coverLetter: true,
   highlights: true,
   competingInterests: true,
   suggestedReviewers: true,
+  namedValues: true,
+  optionalGroups: true,
   targetJournal: { id: true },
 };
 
@@ -112,9 +120,11 @@ export const SECTION_GQL = {
   content: true,
   orderIndex: true,
   level: true,
+  refKey: true,
   wordLimit: true,
   wordCount: true,
   includeInExport: true,
+  optionalGroup: true,
   status: true,
   ...PAPER_LINK_GQL,
 };
@@ -126,8 +136,10 @@ export const SECTION_SUMMARY_GQL = {
   placement: true,
   orderIndex: true,
   level: true,
+  refKey: true,
   wordCount: true,
   includeInExport: true,
+  optionalGroup: true,
   status: true,
   ...PAPER_LINK_GQL,
 };
@@ -149,6 +161,8 @@ export const FIGURE_GQL = {
   tableData: true,
   equationLatex: true,
   diagramSource: true,
+  dataLinks: true,
+  optionalGroup: true,
   ...PAPER_LINK_GQL,
   section: { id: true },
   dataset: { id: true },
@@ -175,6 +189,7 @@ export const REFERENCE_GQL = {
   doi: true,
   url: true,
   cslJson: true,
+  optionalGroup: true,
   notes: true,
   ...PAPER_LINK_GQL,
   project: { id: true },
@@ -211,6 +226,7 @@ export const JOURNAL_GQL = {
   keywordMaximum: true,
   requiredArtifacts: true,
   submissionRequirements: true,
+  submissionPackage: true,
   profileKey: true,
   lineNumbering: true,
   pageNumbering: true,

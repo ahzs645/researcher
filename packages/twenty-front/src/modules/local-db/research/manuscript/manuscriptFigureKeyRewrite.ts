@@ -10,9 +10,17 @@ const normalizeKey = (key: string): string => key.trim().toLowerCase();
 // The text fields that can hold such a token, by object. A field missing here
 // keeps a broken reference after a rename.
 export const FIGURE_KEY_TEXT_FIELDS: Record<string, readonly string[]> = {
-  manuscript: ['coverLetter', 'highlights', 'supplementTitle'],
+  manuscript: [
+    'coverLetter',
+    'highlights',
+    'competingInterests',
+    'suggestedReviewers',
+    'submissionExtras',
+    'supplementTitle',
+  ],
   manuscriptSection: ['content'],
   figure: ['caption', 'tableData', 'altText', 'credit', 'notes'],
+  reviewerComment: ['replyText', 'changeText'],
 };
 
 // Rewrites all the keys at once, so two figures can swap keys. `otherKeys` are

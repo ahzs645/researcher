@@ -1,8 +1,10 @@
 import { styled } from '@linaria/react';
 import { useEffect, useMemo, useState } from 'react';
-import { H3Title, IconChevronDown, IconChevronRight } from 'twenty-ui/display';
+import { H3Title } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSelect } from '@/local-db/research/components/interface/ResearchSelect';
+import { ResearchButton } from '@/local-db/research/components/interface/ResearchButton';
 import { ManuscriptSectionEditor } from '@/local-db/research/components/ManuscriptSectionEditor';
 import { manuscriptReferenceKey } from '@/local-db/research/components/editor/ManuscriptEditorContext';
 import { extractCitationKeys } from '@/local-db/research/manuscript/manuscriptCrossReference';
@@ -24,9 +26,6 @@ const PLACEMENTS: Array<{ value: SectionPlacement; label: string }> = [
 
 const isSectionPlacement = (value: string): value is SectionPlacement =>
   PLACEMENTS.some((placement) => placement.value === value);
-
-const sectionTypeLabel = (sectionType?: string | null) =>
-  (sectionType ?? 'OTHER').toLowerCase().replaceAll('_', ' ');
 
 type ManuscriptFrontMatterSectionsProps = {
   figures: FigureLike[];
@@ -63,41 +62,25 @@ const StyledHint = styled.span`
 `;
 
 const StyledSection = styled.div`
-  background: ${themeCssVariables.background.secondary};
-  border: 1px solid ${themeCssVariables.border.color.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  overflow: hidden;
+  border-top: 1px solid ${themeCssVariables.border.color.light};
 `;
 
-const StyledRowButton = styled.button`
+const StyledRowHead = styled.div`
   align-items: center;
-  background: transparent;
-  border: 0;
-  color: ${themeCssVariables.font.color.primary};
-  cursor: pointer;
   display: flex;
-  gap: ${themeCssVariables.spacing[2]};
-  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
-  text-align: left;
-  width: 100%;
+  gap: ${themeCssVariables.spacing[3]};
+  min-height: 40px;
 `;
 
 const StyledName = styled.span`
+  color: ${themeCssVariables.font.color.primary};
   flex: 1;
-  font-size: ${themeCssVariables.font.size.sm};
+  font-size: ${themeCssVariables.font.size.md};
   font-weight: ${themeCssVariables.font.weight.medium};
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-`;
-
-const StyledBadge = styled.span`
-  background: ${themeCssVariables.background.transparent.light};
-  border-radius: ${themeCssVariables.border.radius.pill};
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.xs};
-  padding: 1px ${themeCssVariables.spacing[1]};
 `;
 
 const StyledWordCount = styled.span`
@@ -107,11 +90,10 @@ const StyledWordCount = styled.span`
 `;
 
 const StyledExpanded = styled.div`
-  border-top: 1px solid ${themeCssVariables.border.color.light};
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[2]};
-  padding: ${themeCssVariables.spacing[3]};
+  padding-bottom: ${themeCssVariables.spacing[4]};
 `;
 
 const StyledActions = styled.div`
@@ -127,15 +109,6 @@ const StyledPlacement = styled.label`
   display: inline-flex;
   font-size: ${themeCssVariables.font.size.xs};
   gap: ${themeCssVariables.spacing[1]};
-
-  & select {
-    background: ${themeCssVariables.background.primary};
-    border: 1px solid ${themeCssVariables.border.color.medium};
-    border-radius: ${themeCssVariables.border.radius.sm};
-    color: ${themeCssVariables.font.color.primary};
-    font: inherit;
-    padding: ${themeCssVariables.spacing[1]};
-  }
 `;
 
 const StyledCheckbox = styled.label`
@@ -203,33 +176,32 @@ export const ManuscriptFrontMatterSections = ({
           const isExpanded = expandedSectionIds.has(section.id);
           return (
             <StyledSection key={section.id}>
-              <StyledRowButton
-                type="button"
-                aria-expanded={isExpanded}
-                onClick={() =>
-                  setExpandedSectionIds((current) => {
-                    const next = new Set(current);
-                    if (isExpanded) next.delete(section.id);
-                    else next.add(section.id);
-                    return next;
-                  })
-                }
-              >
-                {isExpanded ? <IconChevronDown /> : <IconChevronRight />}
+              <StyledRowHead>
                 <StyledName>{section.name ?? 'Untitled section'}</StyledName>
-                <StyledBadge>
-                  {sectionTypeLabel(section.sectionType)}
-                </StyledBadge>
                 <StyledWordCount>
                   {section.wordCount ?? 0} words
                 </StyledWordCount>
-              </StyledRowButton>
+                <ResearchButton
+                  title={isExpanded ? 'Close' : 'Edit'}
+                  level="text"
+                  aria-label={`${isExpanded ? 'Close' : 'Edit'} ${section.name ?? 'section'}`}
+                  aria-expanded={isExpanded}
+                  onClick={() =>
+                    setExpandedSectionIds((current) => {
+                      const next = new Set(current);
+                      if (isExpanded) next.delete(section.id);
+                      else next.add(section.id);
+                      return next;
+                    })
+                  }
+                />
+              </StyledRowHead>
               {isExpanded ? (
                 <StyledExpanded>
                   <StyledActions>
                     <StyledPlacement>
                       Placement
-                      <select
+                      <ResearchSelect
                         aria-label={`Move ${section.name ?? 'section'} to another group`}
                         value={section.placement ?? 'FRONT_MATTER'}
                         onChange={(event) => {
@@ -246,7 +218,7 @@ export const ManuscriptFrontMatterSections = ({
                             {placement.label}
                           </option>
                         ))}
-                      </select>
+                      </ResearchSelect>
                     </StyledPlacement>
                     <StyledCheckbox>
                       <input

@@ -204,14 +204,14 @@ export const ManuscriptCitationLinkPanel = ({
             title={isApplying ? 'Applying…' : `Apply ${linkable.length} linked`}
             variant="primary"
             accent="blue"
-            size="small"
+            size="medium"
             disabled={isApplying || linkable.length === 0}
             onClick={() => void apply()}
           />
           <Button
             title="Close"
             variant="secondary"
-            size="small"
+            size="medium"
             disabled={isApplying}
             onClick={onClose}
           />

@@ -4,6 +4,11 @@ import { setBridgeWorkspaceSetup } from '@/local-db/data-source/bridgeSystemStor
 import { type ContentHash } from '@/local-db/research/history/researchHistoryTypes';
 import { RESEARCH_BACKUP_PATH } from '@/local-db/research/researchMetadataBuilder';
 import {
+  CloudBackupError,
+  type CloudBackupFile,
+} from '@/local-db/research/workspace-archive/cloud/cloudBackupService';
+import { rememberImportedBackup } from '@/local-db/research/workspace-archive/cloud/rememberImportedBackup';
+import {
   parseWorkspaceManifest,
   readWorkspaceFiles,
 } from '@/local-db/research/workspace-archive/workspaceArchiveRead';
@@ -31,6 +36,8 @@ import {
   hasFolderPermission,
   pickBackupFolder,
 } from '@/local-db/research/workspace-backup/utils/backupFolderAccess';
+import { describeDownloadFailure } from '@/local-db/research/workspace-backup/utils/describeCloudBackup';
+import { getGoogleDriveBackup } from '@/local-db/research/workspace-backup/utils/googleDriveBackup';
 import {
   describeImportResult,
   describeWorkspaceError,
@@ -45,14 +52,22 @@ type FolderSource = {
 
 type ImportState =
   | { status: 'IDLE'; error: string | null }
+  | { status: 'FETCHING'; percent: number }
   | { status: 'READING'; percent: number }
   | {
       status: 'REVIEW' | 'IMPORTING';
       review: WorkspaceImportReview;
       sourceName: string;
       folder?: FolderSource;
+      cloudFileId?: string;
       error: string | null;
     };
+
+type OpenedSource = {
+  files: WorkspaceZip;
+  folder?: FolderSource;
+  cloudFileId?: string;
+};
 
 export const useWorkspaceImport = () => {
   const [state, setState] = useState<ImportState>({
@@ -62,7 +77,7 @@ export const useWorkspaceImport = () => {
 
   const read = async (
     sourceName: string,
-    open: () => Promise<{ files: WorkspaceZip; folder?: FolderSource } | null>,
+    open: () => Promise<OpenedSource | null>,
   ) => {
     setState({ status: 'READING', percent: 0 });
     try {
@@ -83,15 +98,22 @@ export const useWorkspaceImport = () => {
         review: await reviewWorkspaceImport(getWorkspaceStores(), incoming),
         sourceName,
         folder: opened.folder,
+        cloudFileId: opened.cloudFileId,
         error: null,
       });
     } catch (error) {
       setState({
         status: 'IDLE',
-        error: describeWorkspaceError(
-          error,
-          'This file could not be read. Nothing was imported.',
-        ),
+        error:
+          error instanceof CloudBackupError
+            ? describeDownloadFailure(
+                { code: error.code },
+                window.location.origin,
+              )
+            : describeWorkspaceError(
+                error,
+                'This file could not be read. Nothing was imported.',
+              ),
       });
     }
   };
@@ -100,6 +122,30 @@ export const useWorkspaceImport = () => {
     read(file.name, async () => ({
       files: await openWorkspaceZip(byteSourceFromBlob(file)),
     }));
+
+  const readCloudBackup = (file: CloudBackupFile) => {
+    // The answer appears in the card for imports, further down the page.
+    document
+      .getElementById('workspace-import-title')
+      ?.scrollIntoView({ behavior: 'smooth' });
+    return read(file.name, async () => {
+      setState({ status: 'FETCHING', percent: 0 });
+      let shownPercent = 0;
+      const zip = await getGoogleDriveBackup().service.download(
+        file,
+        (receivedBytes) => {
+          const percent = Math.floor((receivedBytes / file.size) * 100);
+          if (percent === shownPercent) return;
+          shownPercent = percent;
+          setState({ status: 'FETCHING', percent });
+        },
+      );
+      return {
+        files: await openWorkspaceZip(byteSourceFromBlob(zip)),
+        cloudFileId: file.id,
+      };
+    });
+  };
 
   const readFolder = (handle: FileSystemDirectoryHandle) =>
     read(handle.name, async () => {
@@ -120,7 +166,7 @@ export const useWorkspaceImport = () => {
 
   const runImport = async (choices: ReadonlyMap<string, MergeChoice>) => {
     if (state.status !== 'REVIEW') return;
-    const { review, sourceName, folder } = state;
+    const { review, sourceName, folder, cloudFileId } = state;
     setState({ ...state, status: 'IMPORTING', error: null });
     const stores = getWorkspaceStores();
     try {
@@ -132,6 +178,9 @@ export const useWorkspaceImport = () => {
         sourceName,
       });
       if (folder !== undefined) await stores.backup.setFolder(folder);
+      if (cloudFileId !== undefined) {
+        await rememberImportedBackup(stores, cloudFileId);
+      }
       const { workspaceMode } = review.incoming;
       if (wasUnused && workspaceMode !== undefined) {
         await setBridgeWorkspaceSetup(workspaceMode);
@@ -155,6 +204,7 @@ export const useWorkspaceImport = () => {
   return {
     state,
     readFile,
+    readCloudBackup,
     readFolder,
     readAnotherFolder,
     runImport,

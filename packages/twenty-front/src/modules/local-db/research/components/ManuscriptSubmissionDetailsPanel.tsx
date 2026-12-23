@@ -79,9 +79,7 @@ export const ManuscriptSubmissionDetailsPanel = ({
   return (
     <StyledPanel>
       <StyledTitlePageCard>
-        <StyledTitlePageHeading>
-          Supplement cover overrides
-        </StyledTitlePageHeading>
+        <StyledTitlePageHeading>Supplement cover</StyledTitlePageHeading>
         <StyledTitlePageHint>
           Leave these blank to reuse the main manuscript title, linked authors,
           and ordered affiliations.
@@ -122,9 +120,8 @@ export const ManuscriptSubmissionDetailsPanel = ({
       <div>
         <Button
           title={isSaving ? 'Saving…' : 'Save supplement details'}
-          variant="primary"
-          accent="blue"
-          size="small"
+          variant="secondary"
+          size="medium"
           disabled={isSaving}
           onClick={save}
         />

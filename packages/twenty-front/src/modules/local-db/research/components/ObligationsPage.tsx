@@ -4,6 +4,9 @@ import { isDefined } from 'twenty-shared/utils';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSelect } from '@/local-db/research/components/interface/ResearchSelect';
+import { StyledResearchInput } from '@/local-db/research/components/interface/ResearchFields';
+import { ResearchSurface } from '@/local-db/research/components/interface/ResearchSurface';
 import { createDocumentLabeler } from '@/local-db/research/researchObligationLabeling';
 import {
   buildNextObligation,
@@ -251,24 +254,6 @@ const StyledForm = styled.div`
   flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[2]};
   padding: ${themeCssVariables.spacing[3]} ${themeCssVariables.spacing[4]};
-`;
-
-const StyledInput = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-size: ${themeCssVariables.font.size.sm};
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
-`;
-
-const StyledSelect = styled.select`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-size: ${themeCssVariables.font.size.sm};
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
 `;
 
 const StyledEmpty = styled.p`
@@ -581,198 +566,204 @@ export const ObligationsPage = () => {
   };
 
   return (
-    <StyledPage>
-      <StyledHeader>
-        <StyledTitleRow>
-          <StyledTitle>Obligations</StyledTitle>
-        </StyledTitleRow>
-        <StyledSubtitle>
-          {isSoloMode
-            ? 'Everything you owe across your projects — progress reports, renewals, deliverables. Upload the documents for each, auto-tagged with keywords.'
-            : 'What each person on the team owes across their projects. Upload the documents for each obligation; they are auto-tagged with keywords for storage and search.'}
-        </StyledSubtitle>
-      </StyledHeader>
+    <ResearchSurface>
+      <StyledPage>
+        <StyledHeader>
+          <StyledTitleRow>
+            <StyledTitle>Obligations</StyledTitle>
+          </StyledTitleRow>
+          <StyledSubtitle>
+            {isSoloMode
+              ? 'Everything you owe across your projects — progress reports, renewals, deliverables. Upload the documents for each, auto-tagged with keywords.'
+              : 'What each person on the team owes across their projects. Upload the documents for each obligation; they are auto-tagged with keywords for storage and search.'}
+          </StyledSubtitle>
+        </StyledHeader>
 
-      <StyledForm>
-        <StyledInput
-          placeholder="New obligation title"
-          value={newTitle}
-          onChange={(event) => setNewTitle(event.target.value)}
-        />
-        <StyledSelect
-          value={newType}
-          onChange={(event) => setNewType(event.target.value)}
-        >
-          {Object.entries(OBLIGATION_TYPE_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </StyledSelect>
-        <StyledSelect
-          value={newAssignee}
-          onChange={(event) => setNewAssignee(event.target.value)}
-        >
-          <option value="">Assign to…</option>
-          {researchers.map((researcher) => (
-            <option key={researcher.id} value={researcher.id}>
-              {researcher.name}
-            </option>
-          ))}
-        </StyledSelect>
-        <StyledSelect
-          value={newProject}
-          onChange={(event) => setNewProject(event.target.value)}
-        >
-          <option value="">Project…</option>
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.name}
-            </option>
-          ))}
-        </StyledSelect>
-        <StyledSelect
-          value={newRecurrence}
-          onChange={(event) => setNewRecurrence(event.target.value)}
-        >
-          {Object.entries(RECURRENCE_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {value === 'ONCE' ? 'One-time' : `Repeats: ${label}`}
-            </option>
-          ))}
-        </StyledSelect>
-        <StyledInput
-          placeholder="Period (e.g. Week 12, 2026)"
-          value={newPeriod}
-          onChange={(event) => setNewPeriod(event.target.value)}
-        />
-        <StyledInput
-          type="date"
-          value={newDue}
-          onChange={(event) => setNewDue(event.target.value)}
-        />
-        <Button
-          title="Add obligation"
-          variant="primary"
-          accent="blue"
-          size="small"
-          disabled={newTitle.trim().length === 0}
-          onClick={addObligation}
-        />
-      </StyledForm>
-
-      {!isSoloMode ? (
         <StyledForm>
-          <StyledRowMeta>Filter by person</StyledRowMeta>
-          <StyledSelect
-            value={assigneeFilter}
-            onChange={(event) => setAssigneeFilter(event.target.value)}
+          <StyledResearchInput
+            placeholder="New obligation title"
+            value={newTitle}
+            onChange={(event) => setNewTitle(event.target.value)}
+          />
+          <ResearchSelect
+            value={newType}
+            onChange={(event) => setNewType(event.target.value)}
           >
-            <option value="ALL">Everyone</option>
+            {Object.entries(OBLIGATION_TYPE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </ResearchSelect>
+          <ResearchSelect
+            value={newAssignee}
+            onChange={(event) => setNewAssignee(event.target.value)}
+          >
+            <option value="">Assign to…</option>
             {researchers.map((researcher) => (
               <option key={researcher.id} value={researcher.id}>
                 {researcher.name}
               </option>
             ))}
-          </StyledSelect>
+          </ResearchSelect>
+          <ResearchSelect
+            value={newProject}
+            onChange={(event) => setNewProject(event.target.value)}
+          >
+            <option value="">Project…</option>
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </ResearchSelect>
+          <ResearchSelect
+            value={newRecurrence}
+            onChange={(event) => setNewRecurrence(event.target.value)}
+          >
+            {Object.entries(RECURRENCE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {value === 'ONCE' ? 'One-time' : `Repeats: ${label}`}
+              </option>
+            ))}
+          </ResearchSelect>
+          <StyledResearchInput
+            placeholder="Period (e.g. Week 12, 2026)"
+            value={newPeriod}
+            onChange={(event) => setNewPeriod(event.target.value)}
+          />
+          <StyledResearchInput
+            type="date"
+            value={newDue}
+            onChange={(event) => setNewDue(event.target.value)}
+          />
+          <Button
+            title="Add obligation"
+            variant="primary"
+            accent="blue"
+            size="medium"
+            disabled={newTitle.trim().length === 0}
+            onClick={addObligation}
+          />
         </StyledForm>
-      ) : null}
 
-      {visibleObligations.length === 0 ? (
-        <StyledEmpty>
-          No obligations yet — add one above to start tracking what is owed.
-        </StyledEmpty>
-      ) : (
-        groups.map((group) => (
-          <div key={group.key}>
-            {!isSoloMode ? (
-              <StyledSectionTitle>
-                {group.label} ({group.items.length})
-              </StyledSectionTitle>
-            ) : null}
-            <StyledList>
-              {group.items.map((obligation) => {
-                const obligationDocuments =
-                  documentsByObligation.get(obligation.id) ?? [];
-                const overdue = isOverdue(obligation);
-                return (
-                  <StyledRow key={obligation.id}>
-                    <StyledRowTop>
-                      <StyledRowMain>
-                        <StyledRowTitle>{obligation.name}</StyledRowTitle>
-                        <StyledRowMeta>
-                          {[
-                            OBLIGATION_TYPE_LABELS[
-                              obligation.obligationType ?? 'OTHER'
-                            ],
-                            obligation.reportingPeriod,
-                            isDefined(obligation.projectId)
-                              ? projectName.get(obligation.projectId)
-                              : null,
-                            isDefined(obligation.dueDate)
-                              ? `due ${formatDate(obligation.dueDate)}`
-                              : null,
-                          ]
-                            .filter(
-                              (part) => isDefined(part) && part.length > 0,
-                            )
-                            .join(' · ')}
-                        </StyledRowMeta>
-                      </StyledRowMain>
-                      <StyledRowActions>
-                        <StyledBadge tone={statusTone(obligation)}>
-                          {overdue
-                            ? 'Overdue'
-                            : (STATUS_LABELS[obligation.status ?? 'UPCOMING'] ??
-                              'Upcoming')}
-                        </StyledBadge>
-                        <StyledSelect
-                          value={obligation.status ?? 'UPCOMING'}
-                          onChange={(event) =>
-                            setObligationStatus(obligation, event.target.value)
-                          }
-                        >
-                          {Object.entries(STATUS_LABELS).map(
-                            ([value, label]) => (
-                              <option key={value} value={value}>
-                                {label}
-                              </option>
-                            ),
-                          )}
-                        </StyledSelect>
-                        <Button
-                          title="Upload"
-                          variant="secondary"
-                          size="small"
-                          disabled={isUploading}
-                          onClick={() => openUpload(obligation.id)}
-                        />
-                      </StyledRowActions>
-                    </StyledRowTop>
-                    {obligationDocuments.length > 0 ? (
-                      <StyledDocs>
-                        {obligationDocuments.map((document) => (
-                          <StyledDocRow key={document.id}>
-                            📎 {document.name}
-                            {isDefined(document.documentKind)
-                              ? ` · ${document.documentKind.toLowerCase()}`
-                              : ''}
-                            {(document.keywords ?? []).length > 0
-                              ? ` · ${(document.keywords ?? []).slice(0, 5).join(', ')}`
-                              : ''}
-                          </StyledDocRow>
-                        ))}
-                      </StyledDocs>
-                    ) : null}
-                  </StyledRow>
-                );
-              })}
-            </StyledList>
-          </div>
-        ))
-      )}
+        {!isSoloMode ? (
+          <StyledForm>
+            <StyledRowMeta>Filter by person</StyledRowMeta>
+            <ResearchSelect
+              value={assigneeFilter}
+              onChange={(event) => setAssigneeFilter(event.target.value)}
+            >
+              <option value="ALL">Everyone</option>
+              {researchers.map((researcher) => (
+                <option key={researcher.id} value={researcher.id}>
+                  {researcher.name}
+                </option>
+              ))}
+            </ResearchSelect>
+          </StyledForm>
+        ) : null}
 
-      <input ref={fileInputRef} type="file" hidden onChange={handleUpload} />
-    </StyledPage>
+        {visibleObligations.length === 0 ? (
+          <StyledEmpty>
+            No obligations yet — add one above to start tracking what is owed.
+          </StyledEmpty>
+        ) : (
+          groups.map((group) => (
+            <div key={group.key}>
+              {!isSoloMode ? (
+                <StyledSectionTitle>
+                  {group.label} ({group.items.length})
+                </StyledSectionTitle>
+              ) : null}
+              <StyledList>
+                {group.items.map((obligation) => {
+                  const obligationDocuments =
+                    documentsByObligation.get(obligation.id) ?? [];
+                  const overdue = isOverdue(obligation);
+                  return (
+                    <StyledRow key={obligation.id}>
+                      <StyledRowTop>
+                        <StyledRowMain>
+                          <StyledRowTitle>{obligation.name}</StyledRowTitle>
+                          <StyledRowMeta>
+                            {[
+                              OBLIGATION_TYPE_LABELS[
+                                obligation.obligationType ?? 'OTHER'
+                              ],
+                              obligation.reportingPeriod,
+                              isDefined(obligation.projectId)
+                                ? projectName.get(obligation.projectId)
+                                : null,
+                              isDefined(obligation.dueDate)
+                                ? `due ${formatDate(obligation.dueDate)}`
+                                : null,
+                            ]
+                              .filter(
+                                (part) => isDefined(part) && part.length > 0,
+                              )
+                              .join(' · ')}
+                          </StyledRowMeta>
+                        </StyledRowMain>
+                        <StyledRowActions>
+                          <StyledBadge tone={statusTone(obligation)}>
+                            {overdue
+                              ? 'Overdue'
+                              : (STATUS_LABELS[
+                                  obligation.status ?? 'UPCOMING'
+                                ] ?? 'Upcoming')}
+                          </StyledBadge>
+                          <ResearchSelect
+                            value={obligation.status ?? 'UPCOMING'}
+                            onChange={(event) =>
+                              setObligationStatus(
+                                obligation,
+                                event.target.value,
+                              )
+                            }
+                          >
+                            {Object.entries(STATUS_LABELS).map(
+                              ([value, label]) => (
+                                <option key={value} value={value}>
+                                  {label}
+                                </option>
+                              ),
+                            )}
+                          </ResearchSelect>
+                          <Button
+                            title="Upload"
+                            variant="secondary"
+                            size="medium"
+                            disabled={isUploading}
+                            onClick={() => openUpload(obligation.id)}
+                          />
+                        </StyledRowActions>
+                      </StyledRowTop>
+                      {obligationDocuments.length > 0 ? (
+                        <StyledDocs>
+                          {obligationDocuments.map((document) => (
+                            <StyledDocRow key={document.id}>
+                              📎 {document.name}
+                              {isDefined(document.documentKind)
+                                ? ` · ${document.documentKind.toLowerCase()}`
+                                : ''}
+                              {(document.keywords ?? []).length > 0
+                                ? ` · ${(document.keywords ?? []).slice(0, 5).join(', ')}`
+                                : ''}
+                            </StyledDocRow>
+                          ))}
+                        </StyledDocs>
+                      ) : null}
+                    </StyledRow>
+                  );
+                })}
+              </StyledList>
+            </div>
+          ))
+        )}
+
+        <input ref={fileInputRef} type="file" hidden onChange={handleUpload} />
+      </StyledPage>
+    </ResearchSurface>
   );
 };

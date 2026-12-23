@@ -11,6 +11,8 @@
 // application, …) are declared as real relations in `researchRelations.ts` and
 // generated as paired RELATION fields by the metadata builder.
 
+import { SUBMISSION_OBJECT_SPECS } from './submission/submissionObjectSpecs';
+
 export type ResearchFieldType =
   | 'TEXT'
   | 'NUMBER'
@@ -1264,6 +1266,41 @@ export const RESEARCH_OBJECT_SPECS: ResearchObjectSpec[] = [
           'Small result tables as a Markdown grid (| col | … |) — chart figures can plot this',
       },
       {
+        name: 'dataTable',
+        label: 'Data table',
+        type: 'TEXT',
+        icon: 'IconTable',
+        description:
+          'The whole table as CSV. Papers draw charts and work out numbers from it; replace it from the Data tab of a paper',
+      },
+      {
+        name: 'sourceFileName',
+        label: 'File name',
+        type: 'TEXT',
+        icon: 'IconFileText',
+      },
+      {
+        name: 'sourceNote',
+        label: 'Source',
+        type: 'TEXT',
+        icon: 'IconNotes',
+        description: 'Where the data come from, such as a DOI or an instrument',
+      },
+      {
+        name: 'dataDate',
+        label: 'Date of the data',
+        type: 'TEXT',
+        icon: CALENDAR_ICON,
+        description: 'As written by the author, such as 2024-03-05 or v2.1',
+      },
+      {
+        name: 'contentHash',
+        label: 'SHA-256 of the table',
+        type: 'TEXT',
+        icon: 'IconHash',
+        readOnly: true,
+      },
+      {
         name: 'sizeGb',
         label: 'Size (GB)',
         type: 'NUMBER',
@@ -1407,6 +1444,37 @@ export const RESEARCH_OBJECT_SPECS: ResearchObjectSpec[] = [
         type: 'TEXT',
         icon: 'IconBraces',
         description: 'Per-journal JSON snapshots of requirement values',
+      },
+      {
+        name: 'namedValues',
+        label: 'Numbers',
+        type: 'TEXT',
+        icon: 'IconBraces',
+        description:
+          'The numbers the text uses as {{name}}, as JSON. Edit them in the Data tab of the composer',
+      },
+      {
+        name: 'optionalGroups',
+        label: 'Optional groups',
+        type: 'TEXT',
+        icon: 'IconBraces',
+        description:
+          'Groups of passages, sections, figures and references that are switched on or off together, as JSON',
+      },
+      {
+        name: 'contributorDetails',
+        label: 'Author details',
+        type: 'TEXT',
+        icon: 'IconUsers',
+        description:
+          'JSON with the ORCID, email and contributor roles of each author, by name',
+      },
+      {
+        name: 'researchAssets',
+        label: 'Data and code',
+        type: 'TEXT',
+        icon: 'IconDatabase',
+        description: 'JSON list of the data, code and samples behind the paper',
       },
       {
         name: 'coverLetter',
@@ -1826,10 +1894,25 @@ export const RESEARCH_OBJECT_SPECS: ResearchObjectSpec[] = [
         icon: 'IconLetterCase',
       },
       {
+        name: 'refKey',
+        label: 'Reference key',
+        type: 'TEXT',
+        icon: 'IconHash',
+        description:
+          'What [#sec:key] in the text points at. Stays when the title changes.',
+      },
+      {
         name: 'includeInExport',
         label: 'Include in export',
         type: 'BOOLEAN',
         icon: 'IconFileExport',
+      },
+      {
+        name: 'optionalGroup',
+        label: 'Optional group',
+        type: 'TEXT',
+        icon: 'IconSwitchHorizontal',
+        description: 'Key of the group this is switched on and off with',
       },
       { name: 'notes', label: 'Notes', type: 'TEXT', icon: 'IconNotes' },
     ],
@@ -1842,6 +1925,203 @@ export const RESEARCH_OBJECT_SPECS: ResearchObjectSpec[] = [
       'level',
       'wordCount',
     ],
+  },
+  {
+    nameSingular: 'manuscriptComment',
+    namePlural: 'manuscriptComments',
+    labelSingular: 'Manuscript comment',
+    labelPlural: 'Manuscript comments',
+    navSection: 'WORK',
+    icon: 'IconMessage',
+    description:
+      'A remark on a passage of a paper, from a co-author or the author. Never printed.',
+    navColor: 'blue',
+    nameFieldLabel: 'Excerpt',
+    nameFieldIcon: 'IconMessage',
+    fields: [
+      { name: 'body', label: 'Comment', type: 'TEXT', icon: 'IconMessage' },
+      {
+        name: 'authorName',
+        label: 'Written by',
+        type: 'TEXT',
+        icon: 'IconUser',
+      },
+      {
+        name: 'authorInitials',
+        label: 'Initials',
+        type: 'TEXT',
+        icon: 'IconUser',
+      },
+      {
+        name: 'writtenAt',
+        label: 'Written at',
+        type: 'TEXT',
+        icon: CALENDAR_ICON,
+        description:
+          'As the Word file gives it: on the clock of the person who wrote it',
+      },
+      {
+        name: 'isResolved',
+        label: 'Resolved',
+        type: 'BOOLEAN',
+        icon: 'IconCheck',
+      },
+      {
+        name: 'parentCommentId',
+        label: 'Reply to',
+        type: 'TEXT',
+        icon: 'IconMessage',
+        description: 'The id of the comment this one answers',
+      },
+      {
+        name: 'quote',
+        label: 'Passage',
+        type: 'TEXT',
+        icon: 'IconQuote',
+        description: 'The words the comment is about, as the paper stores them',
+      },
+      {
+        name: 'anchorObject',
+        label: 'Part of the paper',
+        type: 'TEXT',
+        icon: 'IconFileText',
+        description:
+          'manuscriptSection, figure or manuscript; empty for a comment on the whole paper',
+      },
+      {
+        name: 'anchorRecordId',
+        label: 'Part id',
+        type: 'TEXT',
+        icon: 'IconFileText',
+      },
+      {
+        name: 'anchorField',
+        label: 'Part field',
+        type: 'TEXT',
+        icon: 'IconFileText',
+      },
+      {
+        name: 'anchorStart',
+        label: 'Passage start',
+        type: 'NUMBER',
+        icon: 'IconFileText',
+        description: 'Where the passage began when it was last seen',
+      },
+      {
+        name: 'anchorBefore',
+        label: 'Text before the passage',
+        type: 'TEXT',
+        icon: 'IconFileText',
+      },
+      {
+        name: 'anchorAfter',
+        label: 'Text after the passage',
+        type: 'TEXT',
+        icon: 'IconFileText',
+      },
+      {
+        name: 'sourceKey',
+        label: 'Origin',
+        type: 'TEXT',
+        icon: 'IconFileText',
+        description:
+          'Recognises a comment that comes back in another Word file, so it is not added twice',
+      },
+    ],
+    defaultColumns: ['manuscript', 'body', 'authorName', 'isResolved'],
+  },
+  {
+    nameSingular: 'wordReview',
+    namePlural: 'wordReviews',
+    labelSingular: 'Word review',
+    labelPlural: 'Word reviews',
+    navSection: 'WORK',
+    icon: 'IconFileText',
+    description:
+      'A Word file sent out for review, or one that came back and what was decided about it',
+    navColor: 'blue',
+    nameFieldLabel: 'File name',
+    nameFieldIcon: 'IconFileText',
+    fields: [
+      {
+        // Not a relation: a review is no part of the paper, so restoring the
+        // paper does not undo what was decided.
+        name: 'paperId',
+        label: 'Paper id',
+        type: 'TEXT',
+        icon: 'IconBook',
+      },
+      {
+        name: 'kind',
+        label: 'Kind',
+        type: 'SELECT',
+        icon: 'IconCategory',
+        options: [
+          { value: 'SENT', label: 'Sent out', color: 'blue' },
+          { value: 'RECEIVED', label: 'Came back', color: 'green' },
+        ],
+      },
+      {
+        name: 'sentCopyId',
+        label: 'Sent copy',
+        type: 'TEXT',
+        icon: 'IconFileText',
+        description: 'The id inside the Word file that tells which copy it was',
+      },
+      {
+        name: 'fileHash',
+        label: 'File fingerprint',
+        type: 'TEXT',
+        icon: 'IconFileText',
+      },
+      {
+        name: 'content',
+        label: 'Content (JSON)',
+        type: 'TEXT',
+        icon: 'IconFileText',
+        description: 'What was sent, or the changes found in the file',
+      },
+      {
+        name: 'decisions',
+        label: 'Decisions (JSON)',
+        type: 'TEXT',
+        icon: 'IconCheck',
+      },
+    ],
+    defaultColumns: ['kind', 'sentCopyId'],
+  },
+  {
+    nameSingular: 'chartStyle',
+    namePlural: 'chartStyles',
+    labelSingular: 'Chart style',
+    labelPlural: 'Chart styles',
+    navSection: 'WORK',
+    icon: 'IconPalette',
+    description:
+      'A look for charts, saved under a name for every paper of this workspace',
+    navColor: 'pink',
+    nameFieldLabel: 'Name',
+    nameFieldIcon: 'IconPalette',
+    fields: [
+      {
+        name: 'kind',
+        label: 'Kind',
+        type: 'SELECT',
+        icon: 'IconCategory',
+        options: [
+          { value: 'STYLE', label: 'Style', color: 'blue' },
+          { value: 'NAMES', label: 'Colours by name', color: 'green' },
+        ],
+      },
+      {
+        name: 'content',
+        label: 'Content (JSON)',
+        type: 'TEXT',
+        icon: 'IconFileText',
+        description: 'The style as GraphKit writes it. It holds no data',
+      },
+    ],
+    defaultColumns: ['kind'],
   },
   {
     nameSingular: 'figure',
@@ -1913,6 +2193,21 @@ export const RESEARCH_OBJECT_SPECS: ResearchObjectSpec[] = [
         icon: 'IconSitemap',
         description:
           'For diagrams: the Mermaid source, e.g. flowchart TD; A-->B',
+      },
+      {
+        name: 'dataLinks',
+        label: 'Data links',
+        type: 'TEXT',
+        icon: 'IconLink',
+        description:
+          'Which dataset columns the series of a chart are drawn from, as JSON',
+      },
+      {
+        name: 'optionalGroup',
+        label: 'Optional group',
+        type: 'TEXT',
+        icon: 'IconSwitchHorizontal',
+        description: 'Key of the group this is switched on and off with',
       },
       {
         name: 'imageSource',
@@ -2013,6 +2308,13 @@ export const RESEARCH_OBJECT_SPECS: ResearchObjectSpec[] = [
         type: 'TEXT',
         icon: 'IconBraces',
         description: 'Full CSL-JSON item — the source of truth for formatting',
+      },
+      {
+        name: 'optionalGroup',
+        label: 'Optional group',
+        type: 'TEXT',
+        icon: 'IconSwitchHorizontal',
+        description: 'Key of the group this is switched on and off with',
       },
       {
         name: 'zoteroKey',
@@ -2243,6 +2545,14 @@ export const RESEARCH_OBJECT_SPECS: ResearchObjectSpec[] = [
         type: 'TEXT',
         icon: 'IconBraces',
         description: 'JSON list of { key, required, label?, notes? }',
+      },
+      {
+        name: 'submissionPackage',
+        label: 'Submission package',
+        type: 'TEXT',
+        icon: 'IconPackage',
+        description:
+          'Which files this journal takes at each stage: the name of a built-in package, or JSON. Empty for the one that belongs to the profile.',
       },
       {
         name: 'lineNumbering',
@@ -2646,4 +2956,5 @@ export const RESEARCH_OBJECT_SPECS: ResearchObjectSpec[] = [
     ],
     defaultColumns: ['obligation', 'documentKind', 'fileType', 'uploadedAt'],
   },
+  ...SUBMISSION_OBJECT_SPECS,
 ];

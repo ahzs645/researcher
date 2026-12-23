@@ -89,6 +89,12 @@ export const preparePortableResearchPaperImport = (
         ? { diagramSource: figure.diagramSource }
         : {}),
       imageSource: portableImageSource(figure),
+      ...(figure.dataLinks !== undefined
+        ? { dataLinks: figure.dataLinks }
+        : {}),
+      ...(figure.optionalGroup !== undefined
+        ? { optionalGroup: figure.optionalGroup }
+        : {}),
       ...(figure.notes !== undefined ? { notes: figure.notes } : {}),
       ...(figure.datasetId !== undefined
         ? { datasetId: figure.datasetId }
@@ -160,9 +166,13 @@ export type PortableManuscriptRecordUpdate = {
   competingInterests?: string;
   suggestedReviewers?: string;
   submissionExtras?: string;
+  contributorDetails?: string;
+  researchAssets?: string;
   notes?: string;
   progress?: number;
   targetDate?: string;
+  namedValues?: string;
+  optionalGroups?: string;
 };
 
 export const portableManuscriptRecordUpdate = (
@@ -228,8 +238,20 @@ export const portableManuscriptRecordUpdate = (
     ...(isDefined(submissionMaterials.submissionExtras)
       ? { submissionExtras: submissionMaterials.submissionExtras }
       : {}),
+    ...(isDefined(metadata.contributorDetails)
+      ? { contributorDetails: metadata.contributorDetails }
+      : {}),
+    ...(isDefined(metadata.researchAssets)
+      ? { researchAssets: metadata.researchAssets }
+      : {}),
     ...(isDefined(metadata.notes) ? { notes: metadata.notes } : {}),
     ...(isDefined(metadata.progress) ? { progress: metadata.progress } : {}),
+    ...(isDefined(metadata.namedValues)
+      ? { namedValues: metadata.namedValues }
+      : {}),
+    ...(isDefined(metadata.optionalGroups)
+      ? { optionalGroups: metadata.optionalGroups }
+      : {}),
     ...(isDefined(metadata.targetDate)
       ? { targetDate: metadata.targetDate }
       : {}),

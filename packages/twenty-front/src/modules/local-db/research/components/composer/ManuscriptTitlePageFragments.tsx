@@ -1,6 +1,7 @@
 import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchButton } from '@/local-db/research/components/interface/ResearchButton';
 import { type SectionRecord } from '@/local-db/research/components/composer/manuscriptComposerData';
 import { manuscriptTitlePageFragmentText } from '@/local-db/research/manuscript/manuscriptTitlePage';
 import { useDialogManager } from '@/ui/feedback/dialog-manager/hooks/useDialogManager';
@@ -10,7 +11,6 @@ import {
   StyledTitlePageHeading,
   StyledTitlePageHint,
   StyledTitlePageRowActions,
-  StyledTitlePageSmallButton,
 } from './manuscriptTitlePageStyles';
 
 type ManuscriptTitlePageFragmentsProps = {
@@ -74,8 +74,9 @@ export const ManuscriptTitlePageFragments = ({
               {firstLine}
             </StyledFragmentText>
             <StyledTitlePageRowActions>
-              <StyledTitlePageSmallButton
-                type="button"
+              <ResearchButton
+                title="Absorb as extra line"
+                level="text"
                 disabled={text.length === 0}
                 onClick={() =>
                   enqueueDialog({
@@ -92,11 +93,10 @@ export const ManuscriptTitlePageFragments = ({
                     ],
                   })
                 }
-              >
-                Absorb as extra line
-              </StyledTitlePageSmallButton>
-              <StyledTitlePageSmallButton
-                type="button"
+              />
+              <ResearchButton
+                title="Delete"
+                level="text"
                 onClick={() =>
                   enqueueDialog({
                     title: 'Delete title-page fragment',
@@ -112,9 +112,7 @@ export const ManuscriptTitlePageFragments = ({
                     ],
                   })
                 }
-              >
-                Delete
-              </StyledTitlePageSmallButton>
+              />
             </StyledTitlePageRowActions>
           </StyledFragmentRow>
         );

@@ -9,7 +9,7 @@ import { PRINTABLE_WIDTH_POINTS } from './manuscriptPageMetrics';
 export const renderManuscriptPdfEquation = (
   latex: string,
   fontSize: number,
-  label?: string,
+  label?: ReactNode[],
 ): ReactNode => {
   const math = manuscriptMathSvg(latex, fontSize);
   const element = new DOMParser().parseFromString(
@@ -83,7 +83,7 @@ export const renderManuscriptPdfEquation = (
     createElement(
       View,
       { style: { flex: 1, alignItems: 'flex-end' } },
-      label ? createElement(Text, { style: { fontSize } }, label) : null,
+      label ? createElement(Text, { style: { fontSize } }, ...label) : null,
     ),
   );
 };

@@ -86,7 +86,7 @@ export const groupPlannedChanges = ({
   const groups = new Map<string, MergeEntry[]>();
   for (const entry of entries) {
     if (!['ADD', 'UPDATE', 'DELETE'].includes(entry.decision)) continue;
-    const key = entry.manuscriptId ?? '';
+    const key = entry.aboutManuscriptId ?? '';
     groups.set(key, [...(groups.get(key) ?? []), entry]);
   }
   return [...groups]

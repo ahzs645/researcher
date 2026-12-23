@@ -142,7 +142,11 @@ export const useManuscriptImportCommit = ({
             ...(section.wordLimit !== undefined
               ? { wordLimit: section.wordLimit }
               : {}),
+            ...(section.optionalGroup !== undefined
+              ? { optionalGroup: section.optionalGroup }
+              : {}),
             ...(section.notes !== undefined ? { notes: section.notes } : {}),
+            ...(section.refKey !== undefined ? { refKey: section.refKey } : {}),
           });
           currentCreatedCounts = {
             ...currentCreatedCounts,

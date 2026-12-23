@@ -18,6 +18,7 @@ const StyledOutline = styled.nav`
   background: ${themeCssVariables.background.secondary};
   border: 1px solid ${themeCssVariables.border.color.light};
   border-radius: ${themeCssVariables.border.radius.sm};
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 180px);
@@ -53,12 +54,20 @@ const StyledGroupHeader = styled.button`
   padding: ${themeCssVariables.spacing[2]};
   text-align: left;
   width: 100%;
+
+  &:hover {
+    color: ${themeCssVariables.font.color.primary};
+  }
+
+  & > svg {
+    color: ${themeCssVariables.font.color.tertiary};
+  }
 `;
 
 const StyledCount = styled.span`
   color: ${themeCssVariables.font.color.tertiary};
   font-weight: ${themeCssVariables.font.weight.regular};
-  margin-left: auto;
+  margin-right: auto;
 `;
 
 const StyledFrontMatterHint = styled.button`
@@ -206,9 +215,13 @@ export const ManuscriptSectionOutline = ({
                   }))
                 }
               >
-                {isCollapsed ? <IconChevronRight /> : <IconChevronDown />}
                 {group.label}
                 <StyledCount>{groupSections.length}</StyledCount>
+                {isCollapsed ? (
+                  <IconChevronRight size={12} aria-hidden />
+                ) : (
+                  <IconChevronDown size={12} aria-hidden />
+                )}
               </StyledGroupHeader>
               {isCollapsed
                 ? null

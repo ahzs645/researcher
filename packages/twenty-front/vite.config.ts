@@ -63,6 +63,11 @@ export default defineConfig(({ mode }) => {
     runtimeEnv.REACT_APP_SERVER_BASE_URL = env.REACT_APP_SERVER_BASE_URL;
   }
 
+  // Public by nature. Without it, the backup page asks for the user's own.
+  if (isNonEmptyString(env.REACT_APP_GOOGLE_CLIENT_ID)) {
+    runtimeEnv.REACT_APP_GOOGLE_CLIENT_ID = env.REACT_APP_GOOGLE_CLIENT_ID;
+  }
+
   const injectRuntimeEnvPlugin: PluginOption = {
     name: 'twenty-inject-runtime-env',
     transformIndexHtml(html: string) {

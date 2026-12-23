@@ -15,6 +15,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { type DataSourceRecord } from 'twenty-shared/data-source';
 
+import { parsePortableResearchPaperManifest } from '@/local-db/research/manuscript/manuscriptPortableManifest';
 import {
   addPortableResearchPaperFiles,
   readPortableResearchPaperZip,
@@ -25,6 +26,10 @@ import {
   describePaper,
   preparePaperZipExport,
 } from '@/local-db/research/workspace-archive/paperZipExport';
+import {
+  addComment,
+  listComments,
+} from '@/local-db/research/word-review/comments/commentStore';
 import { matchPaperZip } from '@/local-db/research/workspace-archive/paperZipHistory';
 import {
   buildIncomingPaper,
@@ -59,11 +64,13 @@ const exportPaper = async (
   { database, history }: TestWorkspace,
   manuscriptId = 'manuscript-1',
   includeHistory = false,
+  includesComments = false,
 ): Promise<Uint8Array> => {
   const { source, addHistoryFiles } = await preparePaperZipExport({
     database,
     history,
     manuscriptId,
+    includesComments,
   });
   const files: Record<string, Uint8Array> = {};
   const { records } = source;
@@ -549,5 +556,190 @@ const REAL_ZIP = process.env.RESEARCHER_PAPER_ZIP ?? '';
       DELETE: 0,
       ASK: 0,
     });
+  });
+
+  it('should carry numbers, chart links, groups and their data', async () => {
+    const source = openWorkspace();
+    await writePaper(source.database, buildPaper());
+    const stamp = { createdAt: '2026-01-01T00:00:00.000Z', deletedAt: null };
+    await source.database.table('dataset').bulkPut([
+      { ...stamp, id: 'linked', name: 'Linked', dataTable: 'a,b\n1,2' },
+      { ...stamp, id: 'counted', name: 'Counted', dataTable: 'c\n5' },
+      { ...stamp, id: 'other', name: 'Not used', dataTable: 'd\n6' },
+    ]);
+    const namedValues = JSON.stringify([
+      {
+        name: 'readings',
+        source: { kind: 'DATASET', datasetId: 'counted', statistic: 'COUNT' },
+        format: { rounding: 'PLAIN' },
+        result: 1,
+      },
+    ]);
+    const optionalGroups = JSON.stringify([
+      { key: 'sulfate', name: 'Sulfate', isOn: false },
+    ]);
+    const dataLinks = JSON.stringify([
+      { panel: 0, series: 0, datasetId: 'linked', x: 'a', y: 'b' },
+    ]);
+    const content =
+      'We took {{readings}}.[[option:sulfate/note]][[with]] And sulfate.[[/option]]';
+    await editRecord(source, 'manuscript', 'manuscript-1', {
+      namedValues,
+      optionalGroups,
+    });
+    await editRecord(source, 'manuscriptSection', 'section-1', {
+      content,
+      optionalGroup: 'sulfate',
+    });
+    await editRecord(source, 'figure', 'figure-1', {
+      dataLinks,
+      optionalGroup: 'sulfate',
+    });
+
+    const target = openWorkspace();
+    await importPaper(target, await exportPaper(source), 'NEW');
+    const read = async (objectName: string, id: string) =>
+      target.database.table(objectName).get(id);
+    expect(await read('manuscript', 'manuscript-1')).toMatchObject({
+      namedValues,
+      optionalGroups,
+    });
+    expect(await read('manuscriptSection', 'section-1')).toMatchObject({
+      content,
+      optionalGroup: 'sulfate',
+    });
+    expect(await read('figure', 'figure-1')).toMatchObject({
+      dataLinks,
+      optionalGroup: 'sulfate',
+    });
+    const { dataset } = await readAllRecords(target.database);
+    expect(dataset.map(({ id }) => id)).toEqual(['counted', 'linked']);
+    // The version received can be traced to its data as well.
+    const [received] = await target.history.listSavePoints('manuscript-1');
+    expect(Object.keys(received.records.dataset).sort()).toEqual([
+      'counted',
+      'linked',
+    ]);
+    // Bringing the same ZIP again finds nothing new.
+    const again = await review(target, await exportPaper(source), 'UPDATE');
+    expect(countDecisions(again.plan.entries)).toMatchObject({ ASK: 0 });
+  });
+
+  it('should put passages kept beside the text into their places', () => {
+    const manifest = {
+      format: 'researcher-manuscript',
+      schemaVersion: 1,
+      metadata: { title: 'A paper' },
+      contributors: {},
+      sections: [
+        { key: 's', orderIndex: 0, content: 'One.[[option:a/b]] Two.' },
+      ],
+      figures: [],
+      references: [],
+      exportStyle: {},
+      submissionMaterials: {},
+      optionalPassages: { 'a/b': 'Kept aside.' },
+    };
+    expect(
+      parsePortableResearchPaperManifest(JSON.stringify(manifest)).sections[0]
+        .content,
+    ).toBe('One.[[option:a/b]][[with]]Kept aside.[[/option]] Two.');
+  });
+});
+
+describe('comments and the ZIP of one paper', () => {
+  const commentOn = async ({ database }: TestWorkspace) => {
+    const root = await addComment(database, {
+      manuscriptId: 'manuscript-1',
+      body: 'A private remark',
+      authorName: 'Robin Vale',
+      place: {
+        field: {
+          objectName: 'manuscriptSection',
+          recordId: 'section-1',
+          field: 'content',
+        },
+        text: 'Dust travels far.',
+        passage: { start: 0, end: 4 },
+      },
+    });
+    await addComment(database, {
+      manuscriptId: 'manuscript-1',
+      body: 'An answer',
+      authorName: 'Kit Marsh',
+      parentCommentId: root.id,
+    });
+  };
+
+  it('leaves them out unless they were asked for', async () => {
+    const home = openWorkspace();
+    await writePaper(home.database, buildPaper());
+    await commentOn(home);
+    const text = JSON.stringify(
+      Object.values(unzipSync(await exportPaper(home))).map((bytes) =>
+        strFromU8(bytes),
+      ),
+    );
+    expect(text).not.toContain('A private remark');
+  });
+
+  it('keeps the ones here when a ZIP says nothing about them', async () => {
+    const home = openWorkspace();
+    await writePaper(home.database, buildPaper());
+    await commentOn(home);
+    const zip = await exportPaper(home);
+    await editRecord(home, 'manuscriptSection', 'section-2', {
+      content: 'Changed since.',
+    });
+    const { reviewed } = await importPaper(home, zip, 'UPDATE');
+    expect(
+      reviewed.plan.entries
+        .filter(({ objectName }) => objectName === 'manuscriptComment')
+        .map(({ decision }) => decision),
+    ).toEqual(['KEEP', 'KEEP']);
+    expect(await listComments(home.database, 'manuscript-1')).toHaveLength(2);
+  });
+
+  it('brings them to another workspace, and changes nothing at home', async () => {
+    const home = openWorkspace();
+    const laptop = openWorkspace();
+    await writePaper(home.database, buildPaper());
+    await commentOn(home);
+    const zip = await exportPaper(home, 'manuscript-1', false, true);
+    expect(changesIn(await review(home, zip, 'UPDATE'))).toEqual({});
+    await importPaper(laptop, zip, 'NEW');
+    const byBody = (records: DataSourceRecord[]) =>
+      [...records]
+        .sort((first, second) =>
+          String(first.body).localeCompare(String(second.body)),
+        )
+        .map(({ body, anchorRecordId, parentCommentId }) => [
+          body,
+          anchorRecordId,
+          parentCommentId,
+        ]);
+    expect(byBody(await listComments(laptop.database, 'manuscript-1'))).toEqual(
+      byBody(await listComments(home.database, 'manuscript-1')),
+    );
+  });
+
+  it('ties them to the copy when the paper is added a second time', async () => {
+    const home = openWorkspace();
+    await writePaper(home.database, buildPaper());
+    await commentOn(home);
+    const zip = await exportPaper(home, 'manuscript-1', false, true);
+    await importPaper(home, zip, 'NEW');
+    const copy = (await home.database.table('manuscript').toArray()).find(
+      ({ id }) => id !== 'manuscript-1',
+    );
+    const comments = await listComments(home.database, copy.id);
+    expect(comments).toHaveLength(2);
+    const root = comments.find(({ parentCommentId }) => !parentCommentId);
+    const sections = await partsOf(home, 'manuscriptSection', copy.id);
+    expect(sections.map(({ id }) => id)).toContain(root?.anchorRecordId);
+    expect(root?.anchorRecordId).not.toBe('section-1');
+    expect(
+      comments.find(({ parentCommentId }) => parentCommentId)?.parentCommentId,
+    ).toBe(root?.id);
   });
 });

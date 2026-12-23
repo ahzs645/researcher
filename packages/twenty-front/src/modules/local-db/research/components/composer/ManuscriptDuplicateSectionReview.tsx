@@ -2,6 +2,8 @@ import { styled } from '@linaria/react';
 import { useState } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchButton } from '@/local-db/research/components/interface/ResearchButton';
+import { ResearchStatus } from '@/local-db/research/components/interface/ResearchStatus';
 import { useDeletedSnackBar } from '@/local-db/research/components/composer/hooks/useDeletedSnackBar';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import {
@@ -23,16 +25,12 @@ const StyledReview = styled.div`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledBanner = styled.button`
-  background: ${themeCssVariables.background.secondary};
-  border: 1px solid ${themeCssVariables.color.orange};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  font: inherit;
-  font-size: ${themeCssVariables.font.size.sm};
-  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
-  text-align: left;
+const StyledBanner = styled.div`
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${themeCssVariables.spacing[2]};
+  justify-content: space-between;
 `;
 
 const StyledGroup = styled.div`
@@ -106,22 +104,6 @@ const StyledChoices = styled.div`
   }
 `;
 
-const StyledApply = styled.button`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  font: inherit;
-  min-height: 28px;
-  padding: 2px ${themeCssVariables.spacing[2]};
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.45;
-  }
-`;
-
 const contentWordCount = (content?: string | null): number =>
   (content ?? '').trim().split(/\s+/).filter(Boolean).length;
 
@@ -188,8 +170,8 @@ const DuplicateSectionGroupReview = ({
     <StyledGroup>
       <StyledGroupHeading>
         {group.sections[0].name ?? 'Untitled section'}
-        <StyledApply
-          type="button"
+        <ResearchButton
+          title="Apply"
           disabled={sectionIdsToDelete.length === 0}
           onClick={() =>
             enqueueDialog({
@@ -206,9 +188,7 @@ const DuplicateSectionGroupReview = ({
               ],
             })
           }
-        >
-          Apply
-        </StyledApply>
+        />
       </StyledGroupHeading>
       {group.sections.map((section) => {
         const similarity =
@@ -284,13 +264,17 @@ export const ManuscriptDuplicateSectionReview = ({
 
   return (
     <StyledReview>
-      <StyledBanner
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((current) => !current)}
-      >
-        {groups.length} possible duplicate section
-        {groups.length === 1 ? '' : 's'} — Review
+      <StyledBanner>
+        <ResearchStatus kind="problem">
+          {groups.length} possible duplicate section
+          {groups.length === 1 ? '' : 's'}
+        </ResearchStatus>
+        <ResearchButton
+          title={expanded ? 'Hide duplicates' : 'Review duplicates'}
+          level="text"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        />
       </StyledBanner>
       {expanded
         ? groups.map((group) => (

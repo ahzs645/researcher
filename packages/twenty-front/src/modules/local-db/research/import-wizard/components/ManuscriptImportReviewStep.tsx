@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchButton } from '@/local-db/research/components/interface/ResearchButton';
 import { ManuscriptImportFileNotices } from '@/local-db/research/import-wizard/components/ManuscriptImportFileNotices';
 import { ManuscriptImportReviewSectionList } from '@/local-db/research/import-wizard/components/ManuscriptImportReviewSectionList';
 import { ManuscriptImportSummaryPanel } from '@/local-db/research/import-wizard/components/ManuscriptImportSummaryPanel';
@@ -75,20 +76,6 @@ const StyledBody = styled.div`
   gap: ${themeCssVariables.spacing[3]};
   min-height: 0;
   overflow-y: auto;
-`;
-
-const StyledDisclosureButton = styled.button`
-  align-items: center;
-  align-self: flex-start;
-  background: transparent;
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  display: flex;
-  font-size: ${themeCssVariables.font.size.xs};
-  gap: ${themeCssVariables.spacing[1]};
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
 `;
 
 const StyledFooter = styled.div`
@@ -201,15 +188,17 @@ export const ManuscriptImportReviewStep = ({
         {isPortable ? (
           <>
             <ManuscriptImportSummaryPanel summary={summary} />
-            <StyledDisclosureButton
-              type="button"
-              aria-expanded={areSectionsExpanded}
-              onClick={() => setAreSectionsExpanded((expanded) => !expanded)}
-            >
-              {areSectionsExpanded
-                ? 'Hide individual sections'
-                : `Review sections individually (${document.sections.length})`}
-            </StyledDisclosureButton>
+            <div>
+              <ResearchButton
+                title={
+                  areSectionsExpanded
+                    ? 'Hide individual sections'
+                    : `Review sections individually (${document.sections.length})`
+                }
+                aria-expanded={areSectionsExpanded}
+                onClick={() => setAreSectionsExpanded((expanded) => !expanded)}
+              />
+            </div>
           </>
         ) : null}
         {isPortable && !areSectionsExpanded ? null : (
@@ -237,7 +226,7 @@ export const ManuscriptImportReviewStep = ({
               }
               variant="secondary"
               accent="danger"
-              size="small"
+              size="medium"
               disabled={isCommitting}
               onClick={() => void rollbackImport()}
             />
@@ -251,7 +240,7 @@ export const ManuscriptImportReviewStep = ({
           <Button
             title="Back"
             variant="secondary"
-            size="small"
+            size="medium"
             disabled={isCommitting || failed}
             onClick={onBack}
           />
@@ -265,7 +254,7 @@ export const ManuscriptImportReviewStep = ({
             }
             variant="primary"
             accent="blue"
-            size="small"
+            size="medium"
             disabled={
               isCommitting ||
               failed ||

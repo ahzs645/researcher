@@ -1,6 +1,7 @@
 import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { StyledResearchTextarea } from '@/local-db/research/components/interface/ResearchFields';
 import { useManuscriptDiagramSvg } from '@/local-db/research/hooks/useManuscriptDiagramSvg';
 
 type ManuscriptDiagramEditorProps = {
@@ -15,16 +16,9 @@ const StyledEditor = styled.div`
   min-width: 0;
 `;
 
-const StyledSource = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-family: monospace;
-  font-size: ${themeCssVariables.font.size.xs};
+const StyledSource = styled(StyledResearchTextarea)`
+  font-family: ${themeCssVariables.code.font.family};
   min-height: 140px;
-  padding: ${themeCssVariables.spacing[2]};
-  resize: vertical;
 `;
 
 const StyledPreview = styled.div`

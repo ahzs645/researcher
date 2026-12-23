@@ -40,14 +40,15 @@ Verified by reading the implementations, not by assumption:
 
 ## What needs the network
 
-Five call sites, all optional enrichment rather than core authoring:
+Six call sites, all optional enrichment rather than core authoring:
 
-| Feature                                                       | Endpoint                      |
-| ------------------------------------------------------------- | ----------------------------- |
-| Add a reference by DOI                                        | `doi.org` content negotiation |
-| Zotero library import                                         | Zotero Web API                |
-| Grant/scholarship discovery scan                              | The configured source URLs    |
-| A figure stored as a remote URL rather than an embedded image | That URL, at export time      |
+| Feature                                                       | Endpoint                                    |
+| ------------------------------------------------------------- | ------------------------------------------- |
+| Add a reference by DOI                                        | `doi.org` content negotiation               |
+| Zotero library import                                         | Zotero Web API                              |
+| Grant/scholarship discovery scan                              | The configured source URLs                  |
+| A figure stored as a remote URL rather than an embedded image | That URL, at export time                    |
+| [Saving to Google Drive](#google-drive)                       | `accounts.google.com`, `www.googleapis.com` |
 
 Everything above degrades to "unavailable", not "broken": a manuscript with
 embedded figures and a hand-entered or pasted CSL-JSON bibliography exports
@@ -58,7 +59,8 @@ completely offline.
 This is the real cost, and it is not a bug to be fixed later:
 
 - **Data lives in one browser profile.** IndexedDB is per-origin, per-browser,
-  per-device. There is no sync, no cross-device access, no server-side backup.
+  per-device. There is no live sync. A second computer gets the work when you
+  import a backup there, for example [from Google Drive](#google-drive).
 - **No sharing or collaboration.** No accounts, no permissions, no multi-user
   anything. Two people cannot work on one manuscript.
 - **Clearing site data destroys the workspace and its history.** So does
@@ -176,7 +178,8 @@ the ten most recent automatic ones and the latest version always stay.
 
 ## Backing up a workspace
 
-There is no server to back up, so the export **is** the backup. **Work ›
+There is no server to back up, so the export **is** the backup, wherever you
+keep it: as a file, in a folder, or in [your Google Drive](#google-drive). **Work ›
 Workspace backup** (`/backup`) exports the whole workspace as one ZIP and brings
 it back. The page says when the last backup was made and whether anything
 changed since; so does the button above the list of papers and in the composer.
@@ -248,6 +251,131 @@ Counts and choices are shown before anything is written. Every paper that is
 about to change gets a save point first, and all records land in one transaction
 or none do. A damaged, oversized or altered file, one with unsafe paths, or one
 from a newer version of the app is refused as a whole.
+
+### Google Drive
+
+The backup page can put the same ZIP into the author's own Google Drive, and
+bring it back on another computer.
+
+- **Saving.** Each save is a new file, named by date and time, in a folder the
+  app makes: "Researcher backups". It counts as a backup only after Drive reports
+  the same size and SHA-256 as the ZIP. The app never overwrites a file. It
+  removes one only if the author switches tidying on, only among the backups of
+  the same browser, and only to Drive's trash, which Google empties after 30
+  days.
+- **By itself.** Off until switched on. Saves after changes, at most once in the
+  chosen time, from one tab at a time, **only while the app is open**.
+- **Permission.** Google's permission lasts about an hour and is gone after a
+  reload, because the app does not store it. The app never opens Google's window
+  by itself: a button on the backup page, and one above the papers when saving by
+  itself is on, asks to continue.
+- **Two computers.** Before it sends anything, the app looks for a backup from
+  another browser that this one has not imported. If there is one, it offers to
+  merge first. Use the same client ID on both; with a different one Google does
+  not show the backups to the app.
+- **Restoring** goes through the same check and preview as any other import.
+- **Interrupted uploads** carry on from where Drive says they stopped, as long as
+  the tab stays open. After a reload the upload starts again, and Drive keeps no
+  half file.
+- **Not in the demo**, and only on an `https` address or `localhost`.
+
+#### Without any setup
+
+Install [Google Drive for desktop](https://support.google.com/drive/answer/10838124)
+and use **Save to a folder** with a new folder inside "My Drive". Drive uploads
+what the app writes there. This needs Chrome or Edge on a computer.
+
+#### Making a client ID
+
+Google lets a site ask for permission only if it has a client ID. It is public,
+not a password. There is no client secret in this app and none is needed.
+
+For **one person**, once:
+
+1. Sign in to the Google account whose Drive you want to use and open Google's
+   [page for personal use](https://console.cloud.google.com/auth/overview/personal).
+   Create a project there. The client will work for this account only. In return
+   there is no review by Google, no warning screen, and the permission does not
+   expire after seven days.
+2. Choose the application type **Web application**. Under **Authorized
+   JavaScript origins** add the address of the site, without a path:
+
+   - `https://projects.ahmadjalil.com` for the live site
+   - `http://localhost` and `http://localhost:3001` for a copy on your computer
+
+   Leave the redirect URIs empty. If the page does not ask for origins, finish
+   first and then open the client on the
+   [Clients page](https://console.developers.google.com/auth/clients) to add them.
+
+3. Agree to the terms, press **Continue** and copy the **client ID**. It ends in
+   `.apps.googleusercontent.com`. Do not use the client secret.
+4. [Switch on the Google Drive API](https://console.cloud.google.com/apis/enableflow;apiid=drive.googleapis.com)
+   for the same project.
+5. Paste the client ID on the backup page and press **Connect Google Drive**. A
+   new origin can take from five minutes to a few hours to work. Until then
+   Google shows `origin_mismatch`.
+
+For **several people**, for example to build one client ID into the site:
+
+1. Create a project in the [Google Cloud console](https://console.cloud.google.com/)
+   and switch on the Google Drive API as above.
+2. Open [Google Auth Platform › Branding](https://console.developers.google.com/auth/branding),
+   press **Get started**, give the app a name and an email address, and choose
+   the audience **External**. Add the site's domain under **Authorized domains**.
+3. Under **Data access** add the scope `https://www.googleapis.com/auth/drive.file`.
+   Google counts it as non-sensitive.
+4. Under **Clients** create a client of the type **Web application** with the
+   origins above.
+5. Under **Audience** either add the people as **test users** (at most 100; they
+   see a warning, and must give permission again every seven days), or press
+   **Publish app**. With only this scope Google does not require a review for
+   publishing. It does if the consent screen is to show a name and logo.
+
+Google deletes a client that was not used for six months; it can be restored for
+30 days. Names and places in the console change now and then. These steps follow
+Google's pages of December 2026:
+[audience](https://support.google.com/cloud/answer/15549945),
+[clients](https://support.google.com/cloud/answer/15549257),
+[token model](https://developers.google.com/identity/oauth2/web/guides/use-token-model).
+
+To build an ID into the site, set `REACT_APP_GOOGLE_CLIENT_ID`. The Pages
+workflow takes it from the repository variable `GOOGLE_CLIENT_ID` (Settings ›
+Secrets and variables › Actions › Variables). One typed in on the page takes its
+place in that browser.
+
+#### What Google sees
+
+- Google's sign-in script is loaded when the author presses the button to
+  connect, not before.
+- The app asks for `drive.file`: it can see and change only the files it made or
+  that were opened with it, not the rest of the Drive.
+- **The ZIP is not encrypted by the app.** It holds unpublished papers, save
+  points, and reviewers' comments if they are kept with a paper. It is in the
+  author's own Drive, under the terms of that account, so a university's
+  administrator may have access to a university account. Anyone the folder is
+  shared with can read it.
+- Next to each file the app stores a random number for the browser, its kind
+  (such as "Chrome on Mac") and the checksum.
+- The token is held in memory only. It is not written to IndexedDB, save points,
+  exports, logs or addresses. The browser keeps the client ID, the account's name
+  and email, and the settings, in its backup database, which exports leave out.
+- **Disconnect** withdraws the permission. The backups stay. The permission is
+  also listed on [the Google account's page](https://myaccount.google.com/permissions).
+
+The site sends no content security policy. If one is added, it needs
+`script-src https://accounts.google.com/gsi/client`,
+`frame-src https://accounts.google.com/gsi/`, and
+`connect-src https://accounts.google.com/gsi/ https://www.googleapis.com`. A
+`Cross-Origin-Opener-Policy` must be `same-origin-allow-popups`, or the app does
+not hear back from Google's window.
+
+#### Another service
+
+`workspace-archive/cloud/cloudBackupService.ts` is all the page knows of a
+service: connect, disconnect, list, upload, download, move to trash.
+`google-drive/` implements it. `cloudBackup.ts` decides when to save, what to
+ask and what counts as saved, for any service. The tests run against
+`__tests__/fakeGoogleDrive.ts`, written from Google's documentation.
 
 ### One paper
 

@@ -24,6 +24,14 @@ describe('manuscriptFigurePanelUtils', () => {
     });
   });
 
+  it('keeps the names of numbers and the marks of passages out of a name', () => {
+    expect(
+      deriveFigureNameFromCaption(
+        'Slope {{slope_north}} [[option:sulfate/note]]without[[with]]with[[/option]] sulfate',
+      ),
+    ).toBe('Slope … without with sulfate');
+  });
+
   describe('syncFigureNameFromCaption', () => {
     it('derives the name when it is empty', () => {
       expect(

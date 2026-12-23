@@ -1,6 +1,10 @@
 import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
 
+import { type LinkedDataset } from '@/local-db/research/linked-data/namedValues';
+import { type PaperTextReport } from '@/local-db/research/paper-text/paperTextTypes';
+import { resolvePaperText } from '@/local-db/research/paper-text/resolvePaperText';
+
 import {
   buildCitationContext,
   bibliographyHtmlToMarkdown,
@@ -29,6 +33,10 @@ import {
 } from './manuscriptHeadingNumbers';
 import { figureHasImage, figureToMarkdown } from './manuscriptImages';
 import { stripManuscriptNotes } from './manuscriptNotes';
+import {
+  buildSectionReferences,
+  resolveSectionReferences,
+} from './manuscriptSectionReferences';
 import {
   buildAssetLookup,
   numberAssets,
@@ -105,7 +113,7 @@ export const manuscriptSectionsForExport = (
     )
     .sort(compareSections);
 
-const sectionHeadingLevel = (
+export const sectionHeadingLevel = (
   section: SectionLike,
   heading: string,
 ): 2 | 3 | 4 => {
@@ -141,6 +149,9 @@ export type ManuscriptMeta = {
   supplementTitle?: string | null;
   supplementAuthorLine?: string | null;
   supplementAffiliations?: string | null;
+  // The paper's numbers and its optional groups, as JSON.
+  namedValues?: string | null;
+  optionalGroups?: string | null;
 };
 
 export type BuildBundleInput = {
@@ -150,9 +161,17 @@ export type BuildBundleInput = {
   references: ReferenceLike[];
   style: JournalStyle;
   authors?: string;
+  // The datasets behind the paper's numbers and charts, once they are read.
+  datasets?: readonly LinkedDataset[];
+  // Set on an input whose text is the printed one already.
+  paperText?: PaperTextReport;
+  // And the stored text behind it, for whoever has to write to the paper.
+  storedInput?: BuildBundleInput;
 };
 
 export type ManuscriptBundle = {
+  // How the printed text was made. See resolvePaperText.
+  paperText: PaperTextReport;
   citationProvenance: ManuscriptCitationProvenance;
   metadata: {
     title: string;
@@ -236,6 +255,7 @@ const renderSectionBody = (
   referencesByKey: ReadonlyMap<string, ReferenceLike>,
   warnings: string[],
   withAnchors: boolean,
+  isSwitchedOff: (key: string) => boolean,
 ): { heading: string; resolved: string; citationKeys: string[] } => {
   const content = section.content ?? '';
   const { text, unresolvedKeys } = resolveCrossReferences(
@@ -244,6 +264,7 @@ const renderSectionBody = (
     withAnchors,
   );
   for (const key of unresolvedKeys) {
+    if (isSwitchedOff(key)) continue;
     warnings.push(
       `Section "${section.name ?? section.sectionType}" references unknown asset [#${key}]`,
     );
@@ -269,26 +290,79 @@ export const printedReferences = (
 };
 
 export const buildManuscriptBundle = (
-  input: BuildBundleInput,
+  storedInput: BuildBundleInput,
   citationFormatting?: ManuscriptCitationFormatting,
   options: ManuscriptBundleOptions = {},
 ): ManuscriptBundle => {
-  const { manuscript, style } = input;
-  const warnings: string[] = [];
+  // Everything below works on the printed text: numbers filled in, passages of
+  // a group that is off left out.
+  const input = resolvePaperText(storedInput);
+  const { manuscript, style, paperText } = input;
+  const warnings = paperText.problems.map(({ message }) => message);
+  // Reported by the resolver, which knows why they are not there.
+  const switchedOffKeys = (objectName: string) =>
+    new Set(
+      paperText.switchedOffParts
+        .filter((part) => part.objectName === objectName)
+        .map(({ key }) => key.toLowerCase()),
+    );
+  const offFigureKeys = switchedOffKeys('figure');
+  const offReferenceKeys = switchedOffKeys('reference');
+  const isSwitchedOff = (key: string) =>
+    offFigureKeys.has(key.toLowerCase()) ||
+    offFigureKeys.has(key.toLowerCase().replace(/^[a-z]+:/, ''));
   const withAnchors = options.citationAnchors === true;
 
   // The metadata already renders title-page fields, and a generated
   // bibliography replaces an imported source References section.
-  const sections = manuscriptSectionsForExport(input);
+  const exportedSections = manuscriptSectionsForExport(input);
+  const sectionReferences = buildSectionReferences(
+    exportedSections,
+    style,
+    sectionHeadingLevel,
+  );
+  // First, so that what they print is ordinary text to everything below.
+  const withSectionReferences = (value: string, where: string): string => {
+    const { text, unresolvedKeys } = resolveSectionReferences(
+      value,
+      sectionReferences,
+    );
+    for (const key of unresolvedKeys) {
+      if (paperText.switchedOffReferences.includes(key.toLowerCase())) continue;
+      warnings.push(`${where} references unknown section [#${key}]`);
+    }
+    return text;
+  };
+  const sections = exportedSections.map((section) =>
+    isNonEmptyString(section.content)
+      ? {
+          ...section,
+          content: withSectionReferences(
+            section.content,
+            `Section "${section.name ?? section.sectionType}"`,
+          ),
+        }
+      : section,
+  );
 
   const numbered = numberAssets(
     input.figures.map((figure) => ({
       ...figure,
       ...(isNonEmptyString(figure.caption)
-        ? { caption: stripManuscriptNotes(figure.caption) }
+        ? {
+            caption: withSectionReferences(
+              stripManuscriptNotes(figure.caption),
+              `The caption of "${figure.name ?? figure.refKey}"`,
+            ),
+          }
         : {}),
       ...(isNonEmptyString(figure.tableData)
-        ? { tableData: stripManuscriptNotes(figure.tableData) }
+        ? {
+            tableData: withSectionReferences(
+              stripManuscriptNotes(figure.tableData),
+              `The table "${figure.name ?? figure.refKey}"`,
+            ),
+          }
         : {}),
     })),
     style,
@@ -308,6 +382,7 @@ export const buildManuscriptBundle = (
         withAnchors,
       );
       for (const key of unresolvedKeys) {
+        if (isSwitchedOff(key)) continue;
         warnings.push(
           `${figure.label} ${field === 'caption' ? 'caption' : 'table'} references unknown asset [#${key}]`,
         );
@@ -354,6 +429,7 @@ export const buildManuscriptBundle = (
       referencesByKey,
       warnings,
       withAnchors,
+      isSwitchedOff,
     ),
   );
   const citedKeys: string[] = [];
@@ -398,6 +474,7 @@ export const buildManuscriptBundle = (
     style.citationMode,
   );
   for (const key of missingKeys) {
+    if (offReferenceKeys.has(key.toLowerCase())) continue;
     warnings.push(`Citation [@${key}] has no matching reference`);
   }
 
@@ -573,6 +650,7 @@ export const buildManuscriptBundle = (
     .join('\n\n');
 
   return {
+    paperText,
     citationProvenance: initialCitationProvenance(style.citationStyleId),
     metadata: {
       title: manuscript.name ?? 'Untitled manuscript',

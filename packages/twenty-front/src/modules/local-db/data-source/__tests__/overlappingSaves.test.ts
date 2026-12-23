@@ -215,4 +215,35 @@ describe('overlapping saves', () => {
     put.mockRestore();
     expect((await stored()).content).toBe('Start.');
   });
+
+  it.each([
+    ['manuscript', 'namedValues'],
+    ['manuscript', 'optionalGroups'],
+    ['manuscript', 'contributorDetails'],
+    ['manuscript', 'researchAssets'],
+    ['manuscript', 'submissionExtras'],
+    ['manuscriptSection', 'optionalGroup'],
+    ['figure', 'dataLinks'],
+    ['reviewerComment', 'replyText'],
+    ['submissionRound', 'files'],
+  ])(
+    'asks about %s.%s too, and never writes over it',
+    async (object, field) => {
+      const asked: SaveConflict[] = [];
+      setSaveConflictResolver(async (conflict) => {
+        asked.push(conflict);
+        return 'THEIRS';
+      });
+      await here.createOne(object, { id: 'part', [field]: 'first' }, {});
+      await here.findMany(object, ALL, {});
+      await elsewhere.findMany(object, ALL, {});
+      await elsewhere.updateOne(object, 'part', { [field]: 'theirs' }, {});
+      await here.updateOne(object, 'part', { [field]: 'mine' }, {});
+
+      expect(asked.map(({ fields }) => fields)).toEqual([
+        [{ name: field, mine: 'mine', theirs: 'theirs' }],
+      ]);
+      expect((await here.db.table(object).get('part'))[field]).toBe('theirs');
+    },
+  );
 });

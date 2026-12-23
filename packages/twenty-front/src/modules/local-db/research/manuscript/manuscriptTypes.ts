@@ -29,6 +29,10 @@ export type SectionLike = {
   wordLimit?: number | null;
   wordCount?: number | null;
   includeInExport?: boolean | null;
+  // The optional group it is switched with. See optionalGroups.
+  optionalGroup?: string | null;
+  // What [#sec:key] points at. Without one, the title is the key.
+  refKey?: string | null;
 };
 
 export type FigureLike = {
@@ -57,6 +61,9 @@ export type FigureLike = {
   // For diagram figures: the Mermaid source or GraphKit spec, rendered to an
   // image at export.
   diagramSource?: string | null;
+  // Where the series of a GraphKit chart come from, as JSON. See chartLinkTypes.
+  dataLinks?: string | null;
+  optionalGroup?: string | null;
   // The vector artwork behind `imageUrl`, set while exporting and never stored.
   imageSvg?: string | null;
 };
@@ -78,6 +85,7 @@ export type ReferenceLike = {
   url?: string | null;
   cslJson?: string | null;
   notes?: string | null;
+  optionalGroup?: string | null;
 };
 
 // The journal format's knobs — everything the numbering/citation/layout logic
@@ -123,12 +131,15 @@ export type JournalStyle = {
   keywordMaximum?: number | null;
   requiredArtifacts?: string[] | null;
   submissionRequirements?: string | null;
+  // Which files the journal takes at each stage. See journalPackageDefinition.
+  submissionPackage?: string | null;
   lineNumbering?: boolean | null;
   pageNumbering?: boolean | null;
   sectionNumbering?: boolean | null;
   twoColumn?: boolean | null;
   frontMatterLayout?: string | null;
   // Arrangement of the title page itself (journal masthead vs thesis cover).
+  // NONE leaves it out, for a supplement the journal gives its own.
   titlePageTemplate?: string | null;
   fontFamily?: string | null;
   bodyFontSize?: number | null;
@@ -166,4 +177,6 @@ export type NumberedFigure = FigureLike & {
   label: string;
   // How an in-text cross-reference to this asset renders (per crossRefFormat).
   crossRefLabel: string;
+  // How it renders where a sentence starts, if the journal wants another form.
+  sentenceStartLabel?: string;
 };

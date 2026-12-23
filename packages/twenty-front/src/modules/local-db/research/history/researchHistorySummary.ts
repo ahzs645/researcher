@@ -16,6 +16,7 @@ export const SAVE_POINT_KIND_LABELS: Record<SavePointKind, string> = {
   BEFORE_RESTORE: 'Automatic, before a restore',
   AFTER_RESTORE: 'Automatic, after a restore',
   EXPORT: 'Automatic, at an export',
+  BEFORE_DATA_CHANGE: 'Automatic, before a change to data or parts',
 };
 
 const KEPT_AUTOMATIC_SAVE_POINTS = 10;

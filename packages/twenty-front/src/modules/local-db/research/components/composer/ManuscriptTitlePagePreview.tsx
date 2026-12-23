@@ -2,6 +2,9 @@ import { styled } from '@linaria/react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { usePaperData } from '@/local-db/research/linked-data/components/PaperDataContext';
+import { PrintedValue } from '@/local-db/research/linked-data/components/ValueText';
+import { resolveSectionText } from '@/local-db/research/paper-text/resolvePaperText';
 import {
   formatManuscriptAuthorLine,
   parseManuscriptAffiliations,
@@ -157,6 +160,7 @@ export const ManuscriptTitlePagePreview = ({
   keywords,
   style,
 }: ManuscriptTitlePagePreviewProps) => {
+  const { text } = usePaperData();
   const viewportRef = useRef<HTMLDivElement>(null);
   const [fitScale, setFitScale] = useState(0.5);
   const [zoom, setZoom] = useState<'fit' | number>('fit');
@@ -247,7 +251,12 @@ export const ManuscriptTitlePagePreview = ({
         >
           <StyledPaper style={{ transform: `scale(${scale})` }}>
             <StyledTitle style={{ fontSize: `${style.titleFontSize ?? 16}px` }}>
-              {title.trim() || 'Untitled manuscript'}
+              <PrintedValue
+                text={
+                  resolveSectionText(title, text).text.trim() ||
+                  'Untitled manuscript'
+                }
+              />
             </StyledTitle>
             {authorLine.trim().length > 0 ? (
               <StyledAuthorLine>

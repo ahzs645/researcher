@@ -1,5 +1,4 @@
 import { styled } from '@linaria/react';
-import { H2Title } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { useHeldRecord } from '@/local-db/research/components/composer/hooks/useHeldRecord';
@@ -43,11 +42,7 @@ type ManuscriptSubmissionTabProps = {
 const StyledTab = styled.div`
   display: flex;
   flex-direction: column;
-  gap: ${themeCssVariables.spacing[3]};
-
-  & h2 {
-    margin-bottom: 0;
-  }
+  gap: ${themeCssVariables.spacing[4]};
 `;
 
 export const ManuscriptSubmissionTab = ({
@@ -97,7 +92,6 @@ export const ManuscriptSubmissionTab = ({
         onSaveRequirements={onSaveRequirements}
         onKeepJournalValue={onKeepJournalValue}
       />
-      <H2Title title="Supplement details" />
       <ManuscriptSubmissionDetailsPanel
         key={manuscript.id}
         initialValues={{

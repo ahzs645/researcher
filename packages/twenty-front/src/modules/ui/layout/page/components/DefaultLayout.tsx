@@ -4,6 +4,7 @@ import { AppFullScreenErrorFallback } from '@/error-handler/components/AppFullSc
 import { AppPageErrorFallback } from '@/error-handler/components/AppPageErrorFallback';
 import { FileUploadProvider } from '@/file-upload/components/FileUploadProvider';
 import { InformationBannerIsImpersonating } from '@/information-banner/components/impersonate/InformationBannerIsImpersonating';
+import { GoogleDriveAutoSaveEffect } from '@/local-db/research/workspace-backup/components/GoogleDriveAutoSaveEffect';
 import { InformationBannerDemoWorkspace } from '@/local-db/twenty-local/InformationBannerDemoWorkspace';
 import { KeyboardShortcutMenu } from '@/keyboard-shortcut-menu/components/KeyboardShortcutMenu';
 import { LayoutCustomizationBar } from '@/layout-customization/components/LayoutCustomizationBar';
@@ -96,6 +97,7 @@ export const DefaultLayout = () => {
           <AppErrorBoundary FallbackComponent={AppFullScreenErrorFallback}>
             <InformationBannerIsImpersonating />
             <InformationBannerDemoWorkspace />
+            <GoogleDriveAutoSaveEffect />
             <LayoutCustomizationBar />
             <StyledPageContainer
               animate={{

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Button, type SelectOption } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { StyledResearchTextarea } from '@/local-db/research/components/interface/ResearchFields';
 import { describeSaveError } from '@/local-db/data-source/saveErrors';
 import { useCombinedChart } from '@/local-db/research/hooks/useCombinedChart';
 import { useCombineManuscriptFigures } from '@/local-db/research/hooks/useCombineManuscriptFigures';
@@ -77,16 +78,8 @@ const StyledField = styled.label`
   gap: ${themeCssVariables.spacing[1]};
 `;
 
-const StyledCaption = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-family: inherit;
-  font-size: ${themeCssVariables.font.size.sm};
+const StyledCaption = styled(StyledResearchTextarea)`
   min-height: 64px;
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
-  resize: vertical;
 `;
 
 const StyledPreview = styled.div`
@@ -284,7 +277,7 @@ export const ManuscriptFigureCombineForm = ({
               title="Combine"
               variant="primary"
               accent="blue"
-              size="small"
+              size="medium"
               disabled={!isReady || isSaving}
               onClick={() => void save()}
             />

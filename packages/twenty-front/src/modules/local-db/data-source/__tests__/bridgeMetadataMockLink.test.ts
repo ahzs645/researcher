@@ -91,8 +91,9 @@ describe('bridgeMetadataMockLink', () => {
         }
       }
     `);
-    const trackAnalytics = (data as Record<string, unknown>)
-      .trackAnalytics as { success: boolean };
+    const trackAnalytics = (data as Record<string, unknown>).trackAnalytics as {
+      success: boolean;
+    };
     expect(trackAnalytics.success).toBe(true);
   });
 
@@ -159,5 +160,26 @@ describe('bridgeMetadataMockLink', () => {
       composed,
     ).catch(() => undefined);
     expect(forwarded).toBe(true);
+  });
+
+  it('takes a chosen colour scheme, and says that other settings are lost', async () => {
+    const mutation = gql`
+      mutation UpdateWorkspaceMemberSettings(
+        $input: UpdateWorkspaceMemberSettingsInput!
+      ) {
+        updateWorkspaceMemberSettings(input: $input)
+      }
+    `;
+    const save = (update: Record<string, unknown>) =>
+      buildClient(bridgeMetadataMockLink).mutate({
+        mutation,
+        variables: { input: { workspaceMemberId: 'member', update } },
+      });
+    await expect(save({ colorScheme: 'Dark' })).resolves.toMatchObject({
+      data: { updateWorkspaceMemberSettings: true },
+    });
+    await expect(save({ dateFormat: 'DAY_FIRST' })).rejects.toThrow(
+      'This setting is lost',
+    );
   });
 });

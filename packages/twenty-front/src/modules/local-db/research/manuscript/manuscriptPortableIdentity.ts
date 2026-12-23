@@ -47,6 +47,8 @@ export type PortablePaperRecords = {
   sections: StoredRecord[];
   figures: StoredRecord[];
   references: StoredRecord[];
+  // Only when the author chose to send them along.
+  comments?: StoredRecord[];
   journalTemplate?: StoredRecord;
   datasets: StoredRecord[];
   project?: StoredRecord;
@@ -134,6 +136,9 @@ export const withPortablePaperRecords = (
   );
   return {
     ...manifest,
+    ...(records.comments === undefined
+      ? {}
+      : { comments: records.comments.map(linkedCopy) }),
     metadata: {
       ...manifest.metadata,
       ...pick(records.manuscript, MANUSCRIPT_DETAIL_FIELDS),

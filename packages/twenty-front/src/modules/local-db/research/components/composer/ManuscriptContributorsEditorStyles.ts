@@ -2,15 +2,18 @@ import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 export const StyledContributorRow = styled.div`
-  background: ${themeCssVariables.background.secondary};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  display: grid;
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[2]};
-  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) auto;
-  padding: ${themeCssVariables.spacing[2]};
 
-  @media (max-width: 720px) {
-    grid-template-columns: 1fr;
+  /* The name and the affiliations share the row, or take one each. */
+  & > :not(:last-child) {
+    flex: 1 1 180px;
+  }
+
+  & > :last-child {
+    margin-left: auto;
   }
 `;
 

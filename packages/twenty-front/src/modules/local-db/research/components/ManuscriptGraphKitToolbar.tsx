@@ -32,7 +32,7 @@ const StyledToolbar = styled.div`
 `;
 
 const StyledHint = styled.p`
-  color: ${themeCssVariables.font.color.tertiary};
+  color: ${themeCssVariables.font.color.secondary};
   font-size: ${themeCssVariables.font.size.xs};
   margin: 0;
 `;
@@ -126,7 +126,7 @@ export const ManuscriptGraphKitToolbar = ({
       <StyledHint>
         {widths !== null
           ? `Column widths of ${journalName}. Check them against its author guide.`
-          : 'Choose a journal template on the Export tab to get its column widths, or type a printed width below.'}
+          : 'Choose a journal template on the Export tab to get its column widths, or type a printed width under Style.'}
         {figureStyle !== null
           ? ' This paper has a shared chart style. Settings changed here apply to this figure only.'
           : ''}

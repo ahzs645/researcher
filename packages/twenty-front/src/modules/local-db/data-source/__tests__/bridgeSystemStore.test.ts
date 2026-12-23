@@ -56,6 +56,30 @@ describe('bridgeSystemStore', () => {
     __resetBridgeSystemSeedForTests();
   });
 
+  it('gives new kinds of record a list page in a workspace that was set up before', async () => {
+    await getViews();
+    const { view, viewField } = getBridgeSystemDexie();
+    const isNew = (record: Record<string, unknown>) =>
+      record.name === 'All Reviewer comments';
+    const [added] = await view.filter(isNew).toArray();
+    const [kept] = await view
+      .filter(({ name }) => name === 'All Manuscripts')
+      .toArray();
+    await view.delete(added.id);
+    await viewField.where('viewId').equals(added.id).delete();
+    await view.update(kept.id, { name: 'My papers' });
+    const viewCount = await view.count();
+    __resetBridgeSystemSeedForTests();
+
+    await getViews();
+    expect(await view.count()).toBe(viewCount + 1);
+    expect(await view.filter(isNew).toArray()).toEqual([added]);
+    expect(
+      await viewField.where('viewId').equals(added.id).count(),
+    ).toBeGreaterThan(0);
+    expect((await view.get(kept.id))?.name).toBe('My papers');
+  });
+
   it('seeds and returns the current user via getCurrentUser', async () => {
     const user = await getCurrentUser();
     expect(user).not.toBeNull();

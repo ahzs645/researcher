@@ -1,7 +1,9 @@
 import { type Dexie, type Table } from 'dexie';
 import { type DataSourceRecord } from 'twenty-shared/data-source';
 
+import { paperDatasetIds } from '@/local-db/research/linked-data/paperDatasetIds';
 import { RESEARCH_RELATIONS } from '@/local-db/research/researchRelations';
+import { OBJECTS_OUTSIDE_PAPER_VERSIONS } from '@/local-db/research/submission/submissionObjectSpecs';
 
 import { ResearchHistoryError } from './researchHistoryErrors';
 
@@ -10,11 +12,14 @@ export type PaperRecords = Record<string, DataSourceRecord[]>;
 
 export const MANUSCRIPT_OBJECT_NAME = 'manuscript';
 export const JOURNAL_TEMPLATE_OBJECT_NAME = 'journalTemplate';
+export const DATASET_OBJECT_NAME = 'dataset';
 
 // What a paper owns: every object that points at a manuscript, so a new kind
 // of part joins the history without a change here.
 export const PAPER_PART_OBJECT_NAMES = RESEARCH_RELATIONS.filter(
-  ({ one }) => one === MANUSCRIPT_OBJECT_NAME,
+  ({ one, many }) =>
+    one === MANUSCRIPT_OBJECT_NAME &&
+    !OBJECTS_OUTSIDE_PAPER_VERSIONS.includes(many),
 ).map(({ many }) => many);
 
 // The journal template is shared between papers. It is kept because it decides
@@ -23,6 +28,9 @@ export const PAPER_OBJECT_NAMES = [
   MANUSCRIPT_OBJECT_NAME,
   ...PAPER_PART_OBJECT_NAMES,
   JOURNAL_TEMPLATE_OBJECT_NAME,
+  // Shared too. The data behind its charts and numbers are kept, so a version
+  // of the paper can always be traced to what it was made from.
+  DATASET_OBJECT_NAME,
 ];
 
 export const isPaperObjectName = (objectName: string): boolean =>
@@ -86,6 +94,10 @@ export const readPaperRecordsInTransaction = async (
   paperRecords[JOURNAL_TEMPLATE_OBJECT_NAME] = isLiveRecord(journalTemplate)
     ? [journalTemplate]
     : [];
+  const datasets: (DataSourceRecord | undefined)[] = await database
+    .table(DATASET_OBJECT_NAME)
+    .bulkGet(paperDatasetIds(manuscript, paperRecords.figure ?? []));
+  paperRecords[DATASET_OBJECT_NAME] = datasets.filter(isLiveRecord);
   return paperRecords;
 };
 

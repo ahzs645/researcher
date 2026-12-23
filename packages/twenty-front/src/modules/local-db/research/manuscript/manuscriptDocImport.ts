@@ -43,7 +43,9 @@ export type ImportedSectionDraft = {
   includeInExport: boolean;
   status?: string;
   wordLimit?: number;
+  optionalGroup?: string;
   notes?: string;
+  refKey?: string;
 };
 
 export type ImportedDocument = {
@@ -82,6 +84,8 @@ export type ImportedFigureDraft = {
   diagramSource?: string;
   imageSource: 'NONE' | 'UPLOAD' | 'DIAGRAM' | 'URL' | 'DATASET' | 'GENERATED';
   datasetId?: string;
+  dataLinks?: string;
+  optionalGroup?: string;
   notes?: string;
   imageUrl?: string;
   altText?: string;

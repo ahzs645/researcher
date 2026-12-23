@@ -1,3 +1,5 @@
+import { journalPackageOf } from '@/local-db/research/submission/journalPackage';
+
 import {
   type AssetKind,
   type FigureLike,
@@ -28,7 +30,7 @@ const ASSET_KINDS: AssetKind[] = [
   'EQUATION',
 ];
 
-const asKind = (value: string | null | undefined): AssetKind =>
+export const asAssetKind = (value: string | null | undefined): AssetKind =>
   ASSET_KINDS.includes(value as AssetKind) ? (value as AssetKind) : 'FIGURE';
 
 const isSupplement = (placement: string | null | undefined): boolean =>
@@ -54,6 +56,9 @@ const crossRefFormatFor = (kind: AssetKind, style: JournalStyle): string =>
   kind === 'FIGURE' && style.crossRefFormat
     ? style.crossRefFormat
     : labelFormatFor(kind, style);
+
+const isAbbreviated = (format: string | null | undefined): boolean =>
+  /\p{L}\./u.test(format ?? '');
 
 // Stable ordering: main before supplement, then by explicit orderIndex, then by
 // title so the sequence is deterministic even when orderIndex is unset.
@@ -97,12 +102,16 @@ export const numberAssets = (
   }
   const counters = new Map<string, number>();
   const ordered = [...figures].sort(compareAssets);
+  const journalPackage = journalPackageOf(style);
+  const spellsOutAtSentenceStart =
+    isAbbreviated(style.crossRefFormat) && journalPackage !== null;
+  const equationForm = journalPackage?.equationReference;
   // Figures not anchored to a section join the chapter of the previous
   // anchored figure; anything before the first chapter joins chapter 1.
   let lastChapter = 1;
 
   return ordered.map((figure) => {
-    const kind = asKind(figure.assetKind);
+    const kind = asAssetKind(figure.assetKind);
     const supplement = isSupplement(figure.placement);
     let chapter = 0;
     if (perSection && !supplement) {
@@ -129,7 +138,24 @@ export const numberAssets = (
     const label = applyTemplate(labelFormatFor(kind, style), number);
     const crossRefLabel = applyTemplate(crossRefFormatFor(kind, style), number);
 
-    return { ...figure, number, label, crossRefLabel };
+    return {
+      ...figure,
+      number,
+      label,
+      crossRefLabel,
+      ...(kind === 'FIGURE' && spellsOutAtSentenceStart
+        ? { sentenceStartLabel: label }
+        : {}),
+      ...(kind === 'EQUATION' && equationForm !== undefined
+        ? {
+            crossRefLabel: applyTemplate(equationForm.inText, number),
+            sentenceStartLabel: applyTemplate(
+              equationForm.atSentenceStart,
+              number,
+            ),
+          }
+        : {}),
+    };
   });
 };
 

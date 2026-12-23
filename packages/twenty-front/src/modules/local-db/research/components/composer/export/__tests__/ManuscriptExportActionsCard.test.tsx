@@ -112,3 +112,61 @@ describe('visible citation formatting status at export', () => {
     ).not.toBeDisabled();
   });
 });
+
+describe('sending comments along', () => {
+  const renderOptions = (includesHistory: boolean) => {
+    const onWord = jest.fn();
+    const onZip = jest.fn();
+    render(
+      <ManuscriptExportActionsCard
+        activeExportId={null}
+        exporters={[
+          {
+            id: 'blocknote-docx',
+            label: 'Word',
+            formats: ['DOCX'],
+            offline: true,
+            export: async () => [],
+          },
+        ]}
+        readiness={validateSubmission(
+          buildManuscriptBundle(citationProvenanceInput(null)),
+          {},
+        )}
+        warnings={[]}
+        commentsOption={{
+          count: 2,
+          word: { isIncluded: false, onChange: onWord },
+          zip: { isIncluded: false, onChange: onZip },
+        }}
+        historyOption={{ isIncluded: includesHistory, onChange: jest.fn() }}
+        onExport={jest.fn()}
+        onPortableResearchExport={jest.fn()}
+        onSubmissionPackageExport={jest.fn()}
+      />,
+    );
+    return { onWord, onZip };
+  };
+
+  it('is off until it is asked for, for each kind of file', () => {
+    const { onWord, onZip } = renderOptions(false);
+    const word = screen.getByRole('checkbox', { name: /as comments in Word/ });
+    const zip = screen.getByRole('checkbox', {
+      name: /send the ZIP to can then read what was said/,
+    });
+    expect(word).not.toBeChecked();
+    expect(zip).not.toBeChecked();
+    fireEvent.click(word);
+    expect(onWord).toHaveBeenCalledWith(true);
+    expect(onZip).not.toHaveBeenCalled();
+  });
+
+  it('says that save points take the comments with them', () => {
+    renderOptions(true);
+    const zip = screen.getByRole('checkbox', {
+      name: /save points hold them too/,
+    });
+    expect(zip).toBeChecked();
+    expect(zip).toBeDisabled();
+  });
+});

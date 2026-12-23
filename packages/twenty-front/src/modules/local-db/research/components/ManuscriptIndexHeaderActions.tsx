@@ -30,7 +30,7 @@ const ManuscriptIndexHeaderActionsContent = () => {
         title="Import as new manuscript…"
         variant="primary"
         accent="blue"
-        size="small"
+        size="medium"
         disabled={isImportingNewManuscript}
         onClick={() => void startImportAsNewManuscript()}
       />

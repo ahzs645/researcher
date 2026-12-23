@@ -12,6 +12,14 @@ import { useDeleteOneRecord } from '@/object-record/hooks/useDeleteOneRecord';
 import { useFindManyRecords } from '@/object-record/hooks/useFindManyRecords';
 import { useUpdateOneRecord } from '@/object-record/hooks/useUpdateOneRecord';
 
+const mockCopyPaperComments = jest.fn();
+jest.mock('@/local-db/research/history/researchHistoryWorkspace', () => ({
+  isResearchHistoryAvailable: () => true,
+}));
+jest.mock('@/local-db/research/word-review/wordReviewWorkspace', () => ({
+  copyPaperComments: (...parameters: unknown[]) =>
+    mockCopyPaperComments(...parameters),
+}));
 jest.mock('react-router-dom', () => ({ useSearchParams: jest.fn() }));
 jest.mock('@/object-record/hooks/useCreateOneRecord', () => ({
   useCreateOneRecord: jest.fn(),
@@ -412,6 +420,8 @@ describe('useManuscriptComposer submission persistence', () => {
     const sourceSection = {
       id: 'source-section-id',
       name: 'Results',
+      refKey: 'sec:results',
+      optionalGroup: 'aside',
       sectionType: 'RESULTS',
       placement: 'MAIN',
       content: 'Findings',
@@ -429,6 +439,8 @@ describe('useManuscriptComposer submission persistence', () => {
       assetKind: 'FIGURE',
       placement: 'MAIN',
       imageSource: 'URL',
+      optionalGroup: 'aside',
+      dataLinks: '[{"series":0}]',
       imageUrl: 'https://example.com/trend.png',
       orderIndex: 0,
       section: { id: sourceSection.id },
@@ -440,6 +452,7 @@ describe('useManuscriptComposer submission persistence', () => {
       citationKey: 'source2026',
       authors: 'Source, Sam',
       year: 2026,
+      optionalGroup: 'aside',
       manuscript: { id: manuscript.id },
     };
     const createManuscript = jest.fn(async () => ({ id: 'copy-id' }));
@@ -450,7 +463,18 @@ describe('useManuscriptComposer submission persistence', () => {
       .mocked(useFindManyRecords)
       .mockImplementation(({ objectNameSingular }) => {
         if (objectNameSingular === 'manuscript') {
-          return findManyResult([manuscript], manuscriptRefetch);
+          return findManyResult(
+            [
+              {
+                ...manuscript,
+                contributorDetails: '[{"name":"Mira Testwell"}]',
+                researchAssets: '[{"id":"a"}]',
+                namedValues: '[{"name":"n"}]',
+                optionalGroups: '[{"key":"aside"}]',
+              },
+            ],
+            manuscriptRefetch,
+          );
         }
         if (objectNameSingular === 'journalTemplate') {
           return findManyResult([journal], journalRefetch);
@@ -488,25 +512,42 @@ describe('useManuscriptComposer submission persistence', () => {
       expect.objectContaining({
         name: 'Test manuscript (copy)',
         status: 'DRAFTING',
+        contributorDetails: '[{"name":"Mira Testwell"}]',
+        researchAssets: '[{"id":"a"}]',
+        namedValues: '[{"name":"n"}]',
+        optionalGroups: '[{"key":"aside"}]',
       }),
     );
     expect(createSection).toHaveBeenCalledWith(
       expect.objectContaining({
         manuscriptId: 'copy-id',
         name: 'Results',
+        refKey: 'sec:results',
+        optionalGroup: 'aside',
       }),
     );
     expect(createFigure).toHaveBeenCalledWith(
       expect.objectContaining({
         manuscriptId: 'copy-id',
         sectionId: 'copy-section-id',
+        optionalGroup: 'aside',
+        dataLinks: '[{"series":0}]',
       }),
     );
     expect(createReference).toHaveBeenCalledWith(
       expect.objectContaining({
         manuscriptId: 'copy-id',
         citationKey: 'source2026',
+        optionalGroup: 'aside',
       }),
+    );
+    expect(mockCopyPaperComments).toHaveBeenCalledWith(
+      manuscript.id,
+      'copy-id',
+      new Map([
+        ['source-section-id', 'copy-section-id'],
+        ['source-figure-id', 'copy-figure-id'],
+      ]),
     );
   });
 

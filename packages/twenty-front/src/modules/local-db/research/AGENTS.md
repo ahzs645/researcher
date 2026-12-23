@@ -68,6 +68,8 @@ Map document-level information to the `manuscript` record:
 | Supplement title/authors/affiliations                 | supplement fields          |
 | Cover letter, highlights, conflicts, reviewers        | submission-material fields |
 | Journal-specific form values                          | `submissionExtras`         |
+| ORCID iD, email and CRediT roles of each author       | `contributorDetails`       |
+| Data, code and samples with DOI                       | `researchAssets`           |
 
 Do not infer a DOI, journal, author, affiliation, or submission status when it
 is not present in the source or supplied by the user.
@@ -145,16 +147,25 @@ Section content is Markdown with semantic tokens:
 | Suppress author  | `[-@key]`                   | `Li's model [-@li2017]`                              |
 | In the sentence  | `@key`                      | `As @li2017 showed`                                  |
 | Cross-reference  | `[#asset-key]`              | `Shown in [#exposure-map].`                          |
+| Section number   | `[#sec:section]`            | `See [#sec:where-the-loss-starts].`                  |
 | Asset placement  | `[[asset:asset-key]]`       | `[[asset:exposure-map]]`                             |
 | Inline equation  | `$latex$`                   | `$E = mc^2$`                                         |
 | Display equation | `$$latex$$` on its own line | `$$E = mc^2$$`                                       |
+| Named value      | `{{name}}`                  | `a slope of {{slope_north}}`                         |
+| Optional passage | `[[option:…]]…[[/option]]`  | `[[option:sulfate/limits]][[with]]More.[[/option]]`  |
 
 Rules:
 
+- `{{name}}` prints a number from the paper's `namedValues`. Never write one the
+  paper does not have, and never type over a linked number in the text.
+- An optional passage prints while its group in `optionalGroups` is on. Keep
+  undecided material this way instead of deleting it.
 - Use one citation token for a source cluster; do not create adjacent tokens
   when the source presents one citation cluster.
 - Preserve cluster order, locators, prefixes, suffixes, and suppressed authors.
 - Use `[#key]` where prose refers to an asset.
+- Use `[#sec:key]` where prose names a numbered section, with the section's
+  `refKey` or its title in small letters with hyphens.
 - Use a standalone `[[asset:key]]` at the source placement location.
 - One asset should normally have one placement marker. Duplicate placement is
   a warning and must be reviewed.
@@ -187,6 +198,11 @@ A Word file can hold more than the import takes: comments, notes, tracked
 changes, embedded objects. The wizard lists them before anything is written
 (`fileNotices`). Pass that list on, with the text of each comment. Comments are
 not imported.
+
+If the file is a reviewed copy of a paper that is already in the workspace, do
+not import it: bring it back under **Word review** (`word-review/`), which keeps
+its comments and tracked changes and the paper's live links. See
+`docs/manuscript-format.md`, "Word review".
 
 ### 2. Parse without inventing
 
@@ -309,6 +325,13 @@ the inventory, link reconciliation, preflight, and export verification.
 
 ## Relevant implementation files
 
+- `paper-text/resolvePaperText.ts`: the printed text. Numbers are filled in and
+  parts that are off left out here, before numbering, citations and exports. Use
+  `resolveSectionText` for one text.
+- `linked-data/`: datasets, chart links, named values, and the plan behind
+  "Replace data" (`planDataChange.ts`), which is worked out in full before
+  anything is written.
+- `optional-passages/`: groups, the marks in the text, and what a switch changes.
 - `manuscript/manuscriptDocxFile.ts`: source-file reader.
 - `manuscript/manuscriptDocImport.ts`: document parsing and extraction.
 - `manuscript/manuscriptWordInline.ts`: formatting, links and equations of a Word
@@ -330,9 +353,25 @@ the inventory, link reconciliation, preflight, and export verification.
 - `manuscript/manuscriptMathMl.ts`: LaTeX → MathML (KaTeX, no stylesheet).
 - `manuscript/manuscriptDiagram.ts`: Mermaid rendering for figures and fences.
 - `manuscript/manuscriptDocxTemplate.ts`: styles.xml lifted from a user template.
+- `word-review/`: a reviewed Word file back into its paper. `sentCopy.ts` (what
+  was printed from what), `reviewItems.ts` (what changed), `reviewMerge.ts` (three
+  versions), `applyReview.ts` (all or nothing), `valueTokens.ts` (an edited value),
+  `comments/` (records, passages, Word export), `wordReviewWorkspace.ts` (what the
+  app calls). The Word file itself is read and written by Document Kit; do not add
+  a second parser.
+- `components/composer/word-review/` and `components/composer/comments/`: the
+  review page and the comments beside the text.
 - `manuscript/manuscriptPortableManifest.ts`: canonical manifest schema.
 - `manuscript/manuscriptPortableZip.ts`: round-trip ZIP creation/reading.
-- `manuscript/manuscriptSubmissionPackage.ts`: journal submission package.
+- `manuscript/manuscriptSubmissionPackage.ts`: the general submission package.
+- `submission/`: the package a journal defines (`journalPackageDefinition.ts`,
+  `copernicusPackage.ts`), its checks, closing statements, author details and
+  data list. Rules in `copernicusPackage.ts` are read from the journal's pages:
+  check them there before changing one, and never guess a missing one.
+- `submission/printedSectionText.ts`: a section's text as it prints. Checks that
+  read text go through it.
+- `revisions/`: submission rounds, the marked-up paper (`markup/`) and the reply
+  to reviewers. Never write a reply or a statement for the author.
 - `docs/paper-format-assessment/manuscript-token-grammar.md`: token reference.
 - `docs/paper-format-assessment/citation-formats-and-storage.md`: CSL storage.
 

@@ -1,12 +1,17 @@
 import { type Dexie } from 'dexie';
 import { type DataSourceRecord } from 'twenty-shared/data-source';
 
+import {
+  combineFitFigures,
+  moveFitValues,
+} from '@/local-db/research/linked-data/moveFigureLinks';
 import { countWords } from '@/local-db/research/manuscript/manuscriptAssembly';
 import {
   type CombinedPart,
   rewriteCombinedReferences,
 } from '@/local-db/research/manuscript/manuscriptFigureCombine';
 import { FIGURE_KEY_TEXT_FIELDS } from '@/local-db/research/manuscript/manuscriptFigureKeyRewrite';
+import { REVIEWER_COMMENT_OBJECT_NAME } from '@/local-db/research/submission/submissionObjectSpecs';
 
 type ChangedRecord = {
   objectName: string;
@@ -17,16 +22,19 @@ type ChangedRecord = {
 const isLive = ({ deletedAt }: DataSourceRecord): boolean =>
   deletedAt === null || deletedAt === undefined;
 
-const keyOf = ({ id, refKey }: DataSourceRecord): string =>
+const keyOf = ({ id, refKey }: { id: string; refKey?: unknown }): string =>
   typeof refKey === 'string' && refKey.trim().length > 0 ? refKey.trim() : id;
 
 const orderOf = ({ orderIndex }: DataSourceRecord): number =>
   typeof orderIndex === 'number' ? orderIndex : 0;
 
 const tablesOf = (database: Dexie) =>
-  ['figure', 'manuscriptSection', 'manuscript'].map((name) =>
-    database.table<DataSourceRecord, string>(name),
-  );
+  [
+    'figure',
+    'manuscriptSection',
+    'manuscript',
+    REVIEWER_COMMENT_OBJECT_NAME,
+  ].map((name) => database.table<DataSourceRecord, string>(name));
 
 export class PaperChangedError extends Error {
   constructor(message: string) {
@@ -52,11 +60,12 @@ export const replaceCombinedFigures = async ({
   combinedId: string;
   parts: CombinedPart[];
 }): Promise<ChangedRecord[]> => {
-  const [figureTable, sectionTable, manuscriptTable] = tablesOf(database);
+  const [figureTable, sectionTable, manuscriptTable, replyTable] =
+    tablesOf(database);
 
   return database.transaction(
     'rw',
-    [figureTable, sectionTable, manuscriptTable],
+    [figureTable, sectionTable, manuscriptTable, replyTable],
     async () => {
       const inPaper = async (table: typeof figureTable) =>
         (
@@ -87,6 +96,13 @@ export const replaceCombinedFigures = async ({
         changed.push({ objectName, before, after });
       };
 
+      const moveFits = combineFitFigures(
+        parts.map(({ figure, panelCount }) => ({
+          figureKey: keyOf(figure),
+          panelCount,
+        })),
+        combinedKey,
+      );
       let isPlaced = false;
       const rewrite = async (
         objectName: string,
@@ -95,6 +111,8 @@ export const replaceCombinedFigures = async ({
       ) => {
         for (const record of records) {
           const changes: Record<string, unknown> = {};
+          const namedValues = moveFitValues(record.namedValues, moveFits);
+          if (namedValues !== null) changes.namedValues = namedValues;
           for (const field of FIGURE_KEY_TEXT_FIELDS[objectName] ?? []) {
             const value = record[field];
             if (typeof value !== 'string') continue;
@@ -129,6 +147,11 @@ export const replaceCombinedFigures = async ({
       if (manuscript !== undefined) {
         await rewrite('manuscript', manuscriptTable, [manuscript]);
       }
+      await rewrite(
+        REVIEWER_COMMENT_OBJECT_NAME,
+        replyTable,
+        await inPaper(replyTable),
+      );
       await rewrite(
         'figure',
         figureTable,

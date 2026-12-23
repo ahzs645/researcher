@@ -43,6 +43,8 @@ export type IncomingWorkspace = {
   records: IncomingRecords;
   history: IncomingHistory;
   recordVersions: RecordVersions;
+  // Objects the file says nothing about. What is here of them stays.
+  leftOutObjects?: string[];
   readAsset: (hash: ContentHash) => Promise<Uint8Array>;
 };
 

@@ -12,6 +12,10 @@ const COPIED_FIELDS = [
   'supplementTitle',
   'supplementAuthorLine',
   'supplementAffiliations',
+  'namedValues',
+  'optionalGroups',
+  'contributorDetails',
+  'researchAssets',
 ] as const;
 
 type ManuscriptFields = {
@@ -31,7 +35,9 @@ export const buildPortableManuscriptMetadata = (
     ...Object.fromEntries(
       COPIED_FIELDS.flatMap((field) => {
         const value = manuscript[field];
-        return value === null || value === undefined ? [] : [[field, value]];
+        return value === null || value === undefined || value === ''
+          ? []
+          : [[field, value]];
       }),
     ),
     ...(titlePageExtraLines.length > 0 ? { titlePageExtraLines } : {}),

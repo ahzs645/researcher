@@ -21,6 +21,18 @@ import {
   type CitationClusterItem,
 } from './manuscriptCitationTokens';
 
+import {
+  namedValueToken,
+  namedValueTokenAt,
+} from '@/local-db/research/paper-text/fillNamedValues';
+import {
+  OPTION_CLOSE,
+  OPTION_WITH,
+  type OptionToken,
+  optionOpenMarker,
+  optionTokenAt,
+} from '@/local-db/research/optional-passages/optionalPassages';
+
 export type { CitationClusterItem };
 
 type JsonRecord = Record<string, unknown>;
@@ -34,7 +46,17 @@ export type ManuscriptInlineNode =
   | { type: 'inlineEquation'; props: { latex: string }; content?: undefined }
   | { type: 'citation'; props: { citationKey: string }; content?: undefined }
   | { type: 'crossRef'; props: { refKey: string }; content?: undefined }
-  | { type: 'note'; props: { text: string }; content?: undefined };
+  | { type: 'note'; props: { text: string }; content?: undefined }
+  | {
+      type: 'namedValue';
+      props: { name: string; bold: boolean; italic: boolean };
+      content?: undefined;
+    }
+  | {
+      type: 'optionMark';
+      props: { kind: OptionToken['kind']; group: string; passage: string };
+      content?: undefined;
+    };
 
 // A citation cluster (`[@a; @b]`) is one semantic unit: the formatter renders it
 // as a single "(A, 2017; B, 2020)" label, so it must stay one inline node. But
@@ -261,6 +283,44 @@ const editorNoteAt = (
     : note;
 };
 
+// A number of the paper, or a mark of an optional passage.
+const paperTokenAt = (
+  text: string,
+  start: number,
+): { source: string; node: ManuscriptInlineNode } | undefined => {
+  const value = namedValueTokenAt(text, start);
+  if (value !== undefined) {
+    return {
+      source: value.source,
+      node: {
+        type: 'namedValue',
+        props: { name: value.name, bold: false, italic: false },
+      },
+    };
+  }
+  const mark = optionTokenAt(text, start);
+  return mark === undefined
+    ? undefined
+    : {
+        source: mark.source,
+        node: {
+          type: 'optionMark',
+          props: {
+            kind: mark.kind,
+            group: mark.kind === 'open' ? mark.group : '',
+            passage: mark.kind === 'open' ? mark.passage : '',
+          },
+        },
+      };
+};
+
+const optionMarkText = (props: JsonRecord): string =>
+  props.kind === 'open'
+    ? optionOpenMarker(String(props.group), String(props.passage))
+    : props.kind === 'with'
+      ? OPTION_WITH
+      : OPTION_CLOSE;
+
 const nextToken = (
   text: string,
   start: number,
@@ -268,6 +328,11 @@ const nextToken = (
 ): { end: number; node: ManuscriptInlineNode } | undefined => {
   if (!isUnescaped(text, start) || text[start - 1] === ESCAPED_TOKEN_MARKER) {
     return undefined;
+  }
+
+  const paperToken = paperTokenAt(text, start);
+  if (paperToken !== undefined) {
+    return { end: start + paperToken.source.length, node: paperToken.node };
   }
 
   if (text[start] === '[') {
@@ -343,15 +408,21 @@ const textToInlineNodes = (
 ): unknown[] => {
   const text = typeof node.text === 'string' ? node.text : '';
   // A citation or equation inside bold text stays typed: it cannot keep the
-  // style. A note has none to keep, and typed out it would be read as text.
-  const isStyled =
-    isJsonRecord(node.styles) && Object.keys(node.styles).length > 0;
-  if (
-    isStyled &&
-    (!text.includes('<!--') || (node.styles as JsonRecord).code === true)
-  ) {
+  // style. A note or the mark of a passage has none to keep, and typed out it
+  // would be read as text. A number carries it along.
+  const styles = isJsonRecord(node.styles) ? node.styles : {};
+  const isStyled = Object.keys(styles).length > 0;
+  if (isStyled && (!/<!--|\{\{|\[\[/.test(text) || styles.code === true)) {
     return [node];
   }
+  const canStand = (token: ManuscriptInlineNode): boolean =>
+    !isStyled ||
+    token.type === 'note' ||
+    token.type === 'optionMark' ||
+    (token.type === 'namedValue' &&
+      Object.keys(styles).every(
+        (name) => name === 'bold' || name === 'italic',
+      ));
   const result: unknown[] = [];
   let plainStart = 0;
   let cursor = 0;
@@ -364,12 +435,23 @@ const textToInlineNodes = (
 
   while (cursor < text.length) {
     const token = nextToken(text, cursor, knownKeys);
-    if (token === undefined || (isStyled && token.node.type !== 'note')) {
+    if (token === undefined || !canStand(token.node)) {
       cursor += 1;
       continue;
     }
     pushPlainText(cursor);
-    result.push(token.node);
+    result.push(
+      token.node.type === 'namedValue'
+        ? {
+            ...token.node,
+            props: {
+              ...token.node.props,
+              bold: styles.bold === true,
+              italic: styles.italic === true,
+            },
+          }
+        : token.node,
+    );
     cursor = token.end;
     plainStart = cursor;
   }
@@ -461,6 +543,19 @@ const inlineNodeToText = (node: JsonRecord): JsonRecord | undefined => {
       text: manuscriptNoteToMarkdown(node.props.text),
       styles: {},
     };
+  }
+  if (node.type === 'namedValue' && typeof node.props.name === 'string') {
+    return {
+      type: 'text',
+      text: namedValueToken(node.props.name),
+      styles: {
+        ...(node.props.bold === true ? { bold: true } : {}),
+        ...(node.props.italic === true ? { italic: true } : {}),
+      },
+    };
+  }
+  if (node.type === 'optionMark') {
+    return { type: 'text', text: optionMarkText(node.props), styles: {} };
   }
   return undefined;
 };
@@ -705,6 +800,7 @@ export const manuscriptNodesToTokens = <TBlock>(blocks: TBlock[]): TBlock[] =>
 const startsEscapableToken = (markdown: string, index: number): boolean =>
   markdown.startsWith('[@', index) ||
   markdown.startsWith('[#', index) ||
+  paperTokenAt(markdown, index) !== undefined ||
   markdown[index] === '@' ||
   markdown[index] === '$';
 
@@ -878,6 +974,14 @@ export const markdownToManuscriptBlocks = <TBlock>(
               length: note.source.length,
             };
           }
+          // Its underscores and brackets are not Markdown.
+          const token = paperTokenAt(source, index);
+          if (token !== undefined) {
+            return {
+              text: math.stash(token.source),
+              length: token.source.length,
+            };
+          }
           return hasMarkers ? undefined : scriptReplacementAt(source, index);
         },
       ),
@@ -894,6 +998,57 @@ export const markdownToManuscriptBlocks = <TBlock>(
   return manuscriptTokensToNodes(restored, knownKeys);
 };
 
+// A name typed by hand is written as it stands, or `{{slope_all}}` would get a
+// backslash before its underscore and no longer be the name.
+const stashTypedTokens = (
+  node: JsonRecord,
+  stash: (text: string) => string,
+): string => {
+  const text = String(node.text);
+  if (isJsonRecord(node.styles) && node.styles.code === true) return text;
+  let result = '';
+  let index = 0;
+  while (index < text.length) {
+    const token =
+      text[index - 1] === ESCAPED_TOKEN_MARKER || !isUnescaped(text, index)
+        ? undefined
+        : paperTokenAt(text, index);
+    result += token === undefined ? text[index] : stash(token.source);
+    index += token?.source.length ?? 1;
+  }
+  return result;
+};
+
+// Two runs of bold text side by side would each get their own asterisks, which
+// Markdown can then read as something else.
+const joinTextRuns = (value: unknown): unknown => {
+  if (isJsonRecord(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, joinTextRuns(item)]),
+    );
+  }
+  if (!Array.isArray(value)) return value;
+  const joined: unknown[] = [];
+  for (const item of value.map(joinTextRuns)) {
+    const previous = joined.at(-1);
+    if (
+      isJsonRecord(item) &&
+      isJsonRecord(previous) &&
+      item.type === 'text' &&
+      previous.type === 'text' &&
+      JSON.stringify(item.styles) === JSON.stringify(previous.styles)
+    ) {
+      joined[joined.length - 1] = {
+        ...previous,
+        text: `${String(previous.text)}${String(item.text)}`,
+      };
+    } else {
+      joined.push(item);
+    }
+  }
+  return joined;
+};
+
 export const manuscriptBlocksToMarkdown = <TBlock>(
   editor: MarkdownEditor<TBlock>,
   document: TBlock[],
@@ -908,6 +1063,14 @@ export const manuscriptBlocksToMarkdown = <TBlock>(
         ),
         styles: {},
       };
+    }
+    if (node.type === 'namedValue' || node.type === 'optionMark') {
+      const token = inlineNodeToText(node);
+      if (token === undefined) return node;
+      return { ...token, text: math.stash(String(token.text)) };
+    }
+    if (node.type === 'text' && typeof node.text === 'string') {
+      return { ...node, text: stashTypedTokens(node, math.stash) };
     }
     if (!isJsonRecord(node.props) || typeof node.props.latex !== 'string')
       return node;
@@ -938,7 +1101,9 @@ export const manuscriptBlocksToMarkdown = <TBlock>(
     unstashRawBlocks(
       restoreEscapedTokens(
         editor
-          .blocksToMarkdownLossy(manuscriptNodesToTokens(protectedBlocks))
+          .blocksToMarkdownLossy(
+            manuscriptNodesToTokens(joinTextRuns(protectedBlocks) as TBlock[]),
+          )
           .replace(/&#xE0B([0-3]);/gi, (_entity, digit: string) =>
             String.fromCharCode(0xe0b0 + Number(digit)),
           )

@@ -5,8 +5,12 @@ export type ManuscriptComposerTab =
   | 'titlePage'
   | 'figures'
   | 'references'
+  | 'data'
+  | 'optional'
+  | 'wordReview'
   | 'submission'
   | 'export'
+  | 'revisions'
   | 'history';
 
 const MANUSCRIPT_COMPOSER_TABS: ManuscriptComposerTab[] = [
@@ -14,8 +18,12 @@ const MANUSCRIPT_COMPOSER_TABS: ManuscriptComposerTab[] = [
   'titlePage',
   'figures',
   'references',
+  'data',
+  'optional',
+  'wordReview',
   'submission',
   'export',
+  'revisions',
   'history',
 ];
 

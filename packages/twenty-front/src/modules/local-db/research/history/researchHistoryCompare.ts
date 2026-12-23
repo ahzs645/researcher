@@ -7,6 +7,7 @@ import {
   type FigureStyle,
   parseFigureStyle,
 } from '@/local-db/research/manuscript/manuscriptFigureStyle';
+import { COMMENT_PLACE_FIELDS } from '@/local-db/research/word-review/comments/commentFields';
 
 import { describeSharedStyleChanges } from './researchHistoryChartDiff';
 import {
@@ -20,6 +21,7 @@ import {
 import { canonicalJson } from './researchHistoryHash';
 import { FIELDS_OUTSIDE_HISTORY } from './researchHistoryObjects';
 import {
+  DATASET_OBJECT_NAME,
   JOURNAL_TEMPLATE_OBJECT_NAME,
   MANUSCRIPT_OBJECT_NAME,
   PAPER_PART_OBJECT_NAMES,
@@ -55,13 +57,16 @@ const GROUP_LABELS: Record<string, string> = {
   manuscriptSection: 'Sections',
   figure: 'Figures, tables and equations',
   reference: 'References',
+  manuscriptComment: 'Comments',
   journalTemplate: 'Journal format',
+  dataset: 'Data',
 };
 
 const GROUP_ORDER = [
   MANUSCRIPT_OBJECT_NAME,
   ...PAPER_PART_OBJECT_NAMES,
   JOURNAL_TEMPLATE_OBJECT_NAME,
+  DATASET_OBJECT_NAME,
 ];
 
 // Ids, bookkeeping, and what follows from the text or is shown as a move.
@@ -73,6 +78,9 @@ const HIDDEN_FIELDS = new Set<string>([
   'manuscriptId',
   'wordCount',
   'orderIndex',
+  'contentHash',
+  // Where a comment is, which follows from the text.
+  ...COMMENT_PLACE_FIELDS,
 ]);
 
 const ORDERED_OBJECTS = new Set(['manuscriptSection', 'figure']);
@@ -370,8 +378,11 @@ export const comparePapers = (
       changes: compareGroup(objectName).filter(
         // Another template is a choice made in the paper details. The one that
         // was left did not lose anything.
+        // Likewise for data, which a figure or number now uses or no longer does.
         ({ status }) =>
-          objectName !== JOURNAL_TEMPLATE_OBJECT_NAME || status === 'CHANGED',
+          (objectName !== JOURNAL_TEMPLATE_OBJECT_NAME &&
+            objectName !== DATASET_OBJECT_NAME) ||
+          status === 'CHANGED',
       ),
     })).filter(({ changes }) => changes.length > 0),
   };

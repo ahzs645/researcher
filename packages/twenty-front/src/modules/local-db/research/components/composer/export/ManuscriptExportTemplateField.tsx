@@ -2,6 +2,8 @@ import { styled } from '@linaria/react';
 import { useState } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchButton } from '@/local-db/research/components/interface/ResearchButton';
+import { ResearchFileButton } from '@/local-db/research/components/interface/ResearchFileButton';
 import { type ManuscriptStyleFileControl } from '@/local-db/research/manuscript/manuscriptExportStyleControlDefinitions';
 import { type ManuscriptExportStyleOverrides } from '@/local-db/research/manuscript/manuscriptExportStyleOverrides';
 import {
@@ -17,12 +19,18 @@ type ManuscriptExportTemplateFieldProps = {
   onChange: (updates: ManuscriptExportStyleOverrides) => void;
 };
 
-const StyledField = styled.label`
+// Not a label: it holds buttons of its own.
+const StyledTemplate = styled.div`
   color: ${themeCssVariables.font.color.secondary};
   display: flex;
   flex-direction: column;
-  font-size: ${themeCssVariables.font.size.xs};
+  font-size: ${themeCssVariables.font.size.sm};
+  font-weight: ${themeCssVariables.font.weight.semiBold};
   gap: ${themeCssVariables.spacing[1]};
+
+  & > * {
+    font-weight: ${themeCssVariables.font.weight.regular};
+  }
 `;
 
 const StyledRow = styled.div`
@@ -30,16 +38,6 @@ const StyledRow = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledInput = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font: inherit;
-  min-height: 32px;
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
 `;
 
 const StyledSummary = styled.span`
@@ -50,16 +48,6 @@ const StyledSummary = styled.span`
 const StyledRejection = styled.span`
   color: ${themeCssVariables.color.orange};
   font-size: ${themeCssVariables.font.size.xs};
-`;
-
-const StyledClearButton = styled.button`
-  background: none;
-  border: none;
-  color: ${themeCssVariables.font.color.tertiary};
-  cursor: pointer;
-  font: inherit;
-  padding: 0;
-  text-decoration: underline;
 `;
 
 const stringValue = (
@@ -82,12 +70,11 @@ export const ManuscriptExportTemplateField = ({
   const storedStyles = stringValue(style, control.field);
 
   return (
-    <StyledField>
+    <StyledTemplate>
       {control.label}
       <StyledRow>
-        <StyledInput
-          id={control.id}
-          type="file"
+        <ResearchFileButton
+          title="Choose a Word file…"
           accept={control.accept}
           onChange={async (event) => {
             const file = event.target.files?.[0];
@@ -114,8 +101,9 @@ export const ManuscriptExportTemplateField = ({
           )}
         </StyledSummary>
         {storedStyles.length > 0 ? (
-          <StyledClearButton
-            type="button"
+          <ResearchButton
+            title="Remove"
+            level="text"
             onClick={() => {
               setRejection(null);
               onChange({
@@ -123,9 +111,7 @@ export const ManuscriptExportTemplateField = ({
                 [control.sourceNameField]: '',
               } as ManuscriptExportStyleOverrides);
             }}
-          >
-            Remove
-          </StyledClearButton>
+          />
         ) : null}
       </StyledRow>
       {rejection === null ? (
@@ -133,6 +119,6 @@ export const ManuscriptExportTemplateField = ({
       ) : (
         <StyledRejection>{rejection}</StyledRejection>
       )}
-    </StyledField>
+    </StyledTemplate>
   );
 };

@@ -1,7 +1,11 @@
 import { styled } from '@linaria/react';
+import { IconAdjustments } from 'twenty-ui/display';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSidePanel } from '@/local-db/research/components/interface/ResearchSidePanel';
+import { ResearchSidePanelButton } from '@/local-db/research/components/interface/ResearchSidePanelButton';
+import { ResearchStatus } from '@/local-db/research/components/interface/ResearchStatus';
 import { ManuscriptExportProfileSummary } from '@/local-db/research/components/ManuscriptExportProfileSummary';
 import { ManuscriptExportStyleControls } from '@/local-db/research/components/ManuscriptExportStyleControls';
 import {
@@ -16,6 +20,7 @@ import { type JournalStyle } from '@/local-db/research/manuscript/manuscriptType
 
 type ManuscriptExportStyleCardProps = {
   bundle: ManuscriptBundle;
+  hasUnsavedSettings: boolean;
   isSavingSettings: boolean;
   style: JournalStyle;
   styleOverrides: ManuscriptExportStyleOverrides;
@@ -30,45 +35,61 @@ const StyledActions = styled.div`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledSaveNote = styled.span`
-  color: ${themeCssVariables.font.color.tertiary};
-  font-size: ${themeCssVariables.font.size.xs};
-`;
+const STYLE_PANEL_ID = 'export-style';
 
 export const ManuscriptExportStyleCard = ({
   bundle,
+  hasUnsavedSettings,
   isSavingSettings,
   style,
   styleOverrides,
   onChange,
   onSave,
-}: ManuscriptExportStyleCardProps) => (
-  <StyledExportCard>
-    <StyledExportCardHeader>
-      <StyledExportCardTitle>Style settings</StyledExportCardTitle>
-      <StyledExportCardDescription>
-        Expand only the group you need to customize.
-      </StyledExportCardDescription>
-    </StyledExportCardHeader>
-    <ManuscriptExportProfileSummary bundle={bundle} />
-    <ManuscriptExportStyleControls
-      style={style}
-      styleOverrides={styleOverrides}
-      onChange={onChange}
+}: ManuscriptExportStyleCardProps) => {
+  const saveButton = (
+    <Button
+      title={isSavingSettings ? 'Saving settings…' : 'Save export settings'}
+      variant="primary"
+      accent="blue"
+      size="medium"
+      disabled={isSavingSettings}
+      onClick={onSave}
     />
-    <StyledActions>
-      <Button
-        title={isSavingSettings ? 'Saving settings…' : 'Save export settings'}
-        variant="primary"
-        accent="blue"
-        size="small"
-        disabled={isSavingSettings}
-        onClick={onSave}
-      />
-      <StyledSaveNote>
-        Saved settings apply only to this manuscript; the journal profile
-        remains reusable.
-      </StyledSaveNote>
-    </StyledActions>
-  </StyledExportCard>
-);
+  );
+  return (
+    <StyledExportCard>
+      <StyledExportCardHeader>
+        <StyledExportCardTitle>Style settings</StyledExportCardTitle>
+        <StyledExportCardDescription>
+          Page, text, front matter, figures and tables of every export.
+        </StyledExportCardDescription>
+      </StyledExportCardHeader>
+      <ManuscriptExportProfileSummary bundle={bundle} />
+      <StyledActions>
+        <ResearchSidePanelButton
+          panelId={STYLE_PANEL_ID}
+          title="Change style settings"
+          Icon={IconAdjustments}
+        />
+        {hasUnsavedSettings ? (
+          <>
+            {saveButton}
+            <ResearchStatus kind="note">Not saved yet</ResearchStatus>
+          </>
+        ) : null}
+      </StyledActions>
+      <ResearchSidePanel
+        panelId={STYLE_PANEL_ID}
+        title="Style settings"
+        subject="They apply only to this paper. The journal profile stays as it is."
+        footer={saveButton}
+      >
+        <ManuscriptExportStyleControls
+          style={style}
+          styleOverrides={styleOverrides}
+          onChange={onChange}
+        />
+      </ResearchSidePanel>
+    </StyledExportCard>
+  );
+};

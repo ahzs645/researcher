@@ -4,7 +4,9 @@ import { ResearchHistoryError } from './researchHistoryErrors';
 import { canonicalJson, hashText } from './researchHistoryHash';
 import { joinRecord, splitRecord } from './researchHistoryObjects';
 import {
+  DATASET_OBJECT_NAME,
   isPaperObjectName,
+  JOURNAL_TEMPLATE_OBJECT_NAME,
   type PaperRecords,
 } from './researchHistoryPaperRecords';
 import { type PersistentResearchHistoryStore } from './researchHistoryStore';
@@ -24,6 +26,7 @@ const SAVE_POINT_KINDS: SavePointKind[] = [
   'AFTER_IMPORT',
   'BEFORE_RESTORE',
   'AFTER_RESTORE',
+  'BEFORE_DATA_CHANGE',
   'EXPORT',
 ];
 const CONTENT_HASH = /^[0-9a-f]{64}$/;
@@ -187,7 +190,9 @@ export const belongsToPaper = (
 ): boolean =>
   objectName === 'manuscript'
     ? record.id === manuscriptId
-    : objectName === 'journalTemplate' || record.manuscriptId === manuscriptId;
+    : objectName === JOURNAL_TEMPLATE_OBJECT_NAME ||
+      objectName === DATASET_OBJECT_NAME ||
+      record.manuscriptId === manuscriptId;
 
 // The paper as it was, checked from the save point down to each image.
 export const loadSavePointRecords = async (

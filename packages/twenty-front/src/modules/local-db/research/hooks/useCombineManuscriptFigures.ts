@@ -1,12 +1,13 @@
 import { useCallback } from 'react';
 
 import { getBridgeDataSource } from '@/local-db/data-source/buildBridgeDataSource';
-import { announceWorkspaceChange } from '@/local-db/data-source/workspaceChanges';
+import { announceRecordChanges } from '@/local-db/research/announceRecordChanges';
 import {
   deriveFigureNameFromCaption,
   uniqueFigureKey,
 } from '@/local-db/research/components/composer/manuscriptFigurePanelUtils';
 import { useManuscriptSaveStatus } from '@/local-db/research/components/composer/ManuscriptSaveStatusContext';
+import { combineDataLinks } from '@/local-db/research/linked-data/moveFigureLinks';
 import { type CombinedPart } from '@/local-db/research/manuscript/manuscriptFigureCombine';
 import { type FigureLike } from '@/local-db/research/manuscript/manuscriptTypes';
 import {
@@ -26,24 +27,6 @@ export type CombineManuscriptFiguresInput = {
 type UseCombineManuscriptFiguresArgs = {
   manuscriptId: string;
   figures: FigureLike[];
-};
-
-const announce = (changed: { objectName: string; id: string }[]) => {
-  const { db } = getBridgeDataSource();
-  for (const objectName of new Set(
-    changed.map((record) => record.objectName),
-  )) {
-    announceWorkspaceChange(
-      {
-        databaseName: db.name,
-        objectName,
-        recordIds: changed
-          .filter((record) => record.objectName === objectName)
-          .map(({ id }) => id),
-      },
-      { isUnknownHere: true },
-    );
-  }
 };
 
 // Stores the combined figure and, unless the separate ones are kept, puts it
@@ -96,6 +79,18 @@ export const useCombineManuscriptFigures = ({
         imageUrl: '',
         imageSource: 'DIAGRAM',
         diagramSource: source,
+        dataLinks: combineDataLinks(
+          parts.map(({ figure, panelCount }) => ({
+            dataLinks: figure.dataLinks,
+            panelCount,
+          })),
+        ),
+        ...(first.optionalGroup &&
+        parts.every(
+          ({ figure }) => figure.optionalGroup === first.optionalGroup,
+        )
+          ? { optionalGroup: first.optionalGroup }
+          : {}),
         orderIndex: replacesParts
           ? (first.orderIndex ?? figures.length)
           : figures.length,
@@ -119,10 +114,10 @@ export const useCombineManuscriptFigures = ({
           })),
           { objectName: 'figure', id: combinedId },
         ];
-        announce(changedRecords);
+        announceRecordChanges(changedRecords);
         return async () => {
           await restoreCombinedFigures({ database: db, combinedId, changed });
-          announce(changedRecords);
+          announceRecordChanges(changedRecords);
         };
       } catch (error) {
         // Nothing was replaced, so the new figure would only be a double.

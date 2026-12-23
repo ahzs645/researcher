@@ -1,9 +1,18 @@
 import { styled } from '@linaria/react';
-import { IconChevronDown, IconChevronRight } from 'twenty-ui/display';
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconDotsVertical,
+} from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchMenu } from '@/local-db/research/components/interface/ResearchMenu';
 import { type ManuscriptSectionOutlineNode } from '@/local-db/research/components/composer/manuscriptSectionOutlineTree';
-import { type SectionPlacement } from '@/local-db/research/manuscript/manuscriptTypes';
+import { usePaperData } from '@/local-db/research/linked-data/components/PaperDataContext';
+import {
+  type SectionLike,
+  type SectionPlacement,
+} from '@/local-db/research/manuscript/manuscriptTypes';
 
 const PLACEMENTS: Array<{ value: SectionPlacement; label: string }> = [
   { value: 'FRONT_MATTER', label: 'Front matter' },
@@ -12,30 +21,25 @@ const PLACEMENTS: Array<{ value: SectionPlacement; label: string }> = [
   { value: 'SUPPLEMENT', label: 'Supplement' },
 ];
 
-const isSectionPlacement = (value: string): value is SectionPlacement =>
-  PLACEMENTS.some((placement) => placement.value === value);
-
 const StyledNode = styled.div<{ depth: number }>`
   margin-left: ${({ depth }) => (depth > 0 ? '12px' : '0')};
 `;
 
 const StyledRow = styled.div<{
   active: boolean;
-  excludedFromExport: boolean;
 }>`
   align-items: center;
   background: ${({ active }) =>
     active ? themeCssVariables.background.transparent.blue : 'transparent'};
   border-radius: ${themeCssVariables.border.radius.sm};
   display: flex;
-  opacity: ${({ excludedFromExport }) => (excludedFromExport ? 0.55 : 1)};
   position: relative;
-  transition: opacity 100ms ease;
 
-  &:hover,
-  &:focus-within {
-    background: ${themeCssVariables.background.transparent.light};
-    opacity: ${({ excludedFromExport }) => (excludedFromExport ? 0.75 : 1)};
+  &:hover {
+    background: ${({ active }) =>
+      active
+        ? themeCssVariables.background.transparent.blue
+        : themeCssVariables.background.transparent.light};
   }
 `;
 
@@ -43,10 +47,11 @@ const StyledChevron = styled.button`
   align-items: center;
   background: transparent;
   border: 0;
-  color: ${themeCssVariables.font.color.secondary};
+  color: ${themeCssVariables.font.color.tertiary};
   cursor: pointer;
   display: flex;
   flex: 0 0 24px;
+  height: 24px;
   justify-content: center;
   padding: 0;
 `;
@@ -67,14 +72,16 @@ const StyledSectionButton = styled.button`
   min-width: 0;
   padding: ${themeCssVariables.spacing[2]} 0;
   text-align: left;
+
+  &[aria-current='true'] > span:first-of-type {
+    font-weight: ${themeCssVariables.font.weight.semiBold};
+  }
 `;
 
 const StyledTitle = styled.span`
   font-size: ${themeCssVariables.font.size.sm};
   font-weight: ${themeCssVariables.font.weight.medium};
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   width: 100%;
 `;
 
@@ -82,6 +89,7 @@ const StyledMeta = styled.span`
   align-items: center;
   color: ${themeCssVariables.font.color.tertiary};
   display: flex;
+  flex-wrap: wrap;
   font-size: ${themeCssVariables.font.size.xs};
   gap: ${themeCssVariables.spacing[1]};
 `;
@@ -89,40 +97,22 @@ const StyledMeta = styled.span`
 const StyledBadge = styled.span`
   background: ${themeCssVariables.background.transparent.light};
   border-radius: ${themeCssVariables.border.radius.pill};
-  max-width: 110px;
-  overflow: hidden;
   padding: 1px ${themeCssVariables.spacing[1]};
-  text-overflow: ellipsis;
   white-space: nowrap;
 `;
 
-// Overlaid on the row's right edge so its natural width never squeezes the
-// title flex layout (a flex-participating select got crushed to ~28px).
-const StyledPlacementSelect = styled.select`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  box-shadow: ${themeCssVariables.boxShadow.light};
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  font-size: ${themeCssVariables.font.size.xs};
-  opacity: 0;
-  padding: 2px;
-  pointer-events: none;
-  position: absolute;
-  right: ${themeCssVariables.spacing[1]};
-  top: 50%;
-  transform: translateY(-50%);
-
-  ${StyledRow}:hover &,
-  ${StyledRow}:focus-within & {
-    opacity: 1;
-    pointer-events: auto;
-  }
+const StyledMove = styled.span`
+  display: flex;
+  margin-right: ${themeCssVariables.spacing[1]};
 `;
 
-const sectionTypeLabel = (sectionType?: string | null) =>
-  (sectionType ?? 'OTHER').toLowerCase().replaceAll('_', ' ');
+// Left out where the title says it already.
+const describeType = ({ name, sectionType }: SectionLike): string => {
+  const type = (sectionType ?? 'OTHER').toLowerCase().replaceAll('_', ' ');
+  return type === 'other' || (name ?? '').toLowerCase().includes(type)
+    ? ''
+    : ` · ${type}`;
+};
 
 type ManuscriptSectionOutlineRowProps = {
   node: ManuscriptSectionOutlineNode;
@@ -146,6 +136,7 @@ export const ManuscriptSectionOutlineRow = ({
   onToggleExpanded,
 }: ManuscriptSectionOutlineRowProps) => {
   const { section, children } = node;
+  const { offPartIds } = usePaperData();
   const hasChildren = children.length > 0;
   const isExpanded = hasChildren && expandedSectionIds.has(section.id);
 
@@ -154,7 +145,6 @@ export const ManuscriptSectionOutlineRow = ({
       <StyledRow
         draggable
         active={section.id === selectedSectionId}
-        excludedFromExport={section.includeInExport === false}
         onDragStart={(event) => {
           event.dataTransfer.effectAllowed = 'move';
           event.dataTransfer.setData('text/manuscript-section-id', section.id);
@@ -180,37 +170,46 @@ export const ManuscriptSectionOutlineRow = ({
             aria-expanded={isExpanded}
             onClick={() => onToggleExpanded(section.id)}
           >
-            {isExpanded ? <IconChevronDown /> : <IconChevronRight />}
+            {isExpanded ? (
+              <IconChevronDown size={14} aria-hidden />
+            ) : (
+              <IconChevronRight size={14} aria-hidden />
+            )}
           </StyledChevron>
         ) : (
           <StyledChevronSpacer />
         )}
         <StyledSectionButton
           type="button"
+          aria-current={section.id === selectedSectionId ? 'true' : undefined}
           onClick={() => onSelectSection(section.id)}
         >
           <StyledTitle>{section.name ?? 'Untitled section'}</StyledTitle>
           <StyledMeta>
-            <StyledBadge>{sectionTypeLabel(section.sectionType)}</StyledBadge>
-            <span>{section.wordCount ?? 0} words</span>
+            <span>
+              {section.wordCount ?? 0} words{describeType(section)}
+            </span>
+            {offPartIds.has(section.id) ? <StyledBadge>off</StyledBadge> : null}
+            {section.includeInExport === false ? (
+              <StyledBadge>not exported</StyledBadge>
+            ) : null}
           </StyledMeta>
         </StyledSectionButton>
-        <StyledPlacementSelect
-          aria-label={`Move ${section.name ?? 'section'} to another group`}
-          title="Move to another group"
-          value={section.placement ?? 'MAIN'}
-          onChange={(event) => {
-            if (isSectionPlacement(event.target.value)) {
-              onChangePlacement(section.id, event.target.value);
-            }
-          }}
-        >
-          {PLACEMENTS.map((placement) => (
-            <option key={placement.value} value={placement.value}>
-              {placement.label}
-            </option>
-          ))}
-        </StyledPlacementSelect>
+        <StyledMove>
+          <ResearchMenu
+            title="Move to another group"
+            ariaLabel={`Move ${section.name ?? 'section'} to another group`}
+            Icon={IconDotsVertical}
+            isIconOnly
+            level="text"
+            items={PLACEMENTS.map(({ value, label }) => ({
+              id: value,
+              title: label,
+              isSelected: value === (section.placement ?? 'MAIN'),
+              onSelect: () => onChangePlacement(section.id, value),
+            }))}
+          />
+        </StyledMove>
       </StyledRow>
       {isExpanded
         ? children.map((child) => (

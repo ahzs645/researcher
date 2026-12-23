@@ -1,8 +1,16 @@
 import { styled } from '@linaria/react';
 import { useState } from 'react';
+import { IconAdjustments } from 'twenty-ui/display';
 import { Button, type SelectOption } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ResearchSidePanel } from '@/local-db/research/components/interface/ResearchSidePanel';
+import { ResearchSidePanelButton } from '@/local-db/research/components/interface/ResearchSidePanelButton';
+import {
+  StyledResearchField,
+  StyledResearchInput,
+  StyledResearchTextarea,
+} from '@/local-db/research/components/interface/ResearchFields';
 import { ManuscriptDiagramEditor } from '@/local-db/research/components/ManuscriptDiagramEditor';
 import { ManuscriptFigureMetadataFields } from '@/local-db/research/components/ManuscriptFigureMetadataFields';
 import { ManuscriptGraphKitEditor } from '@/local-db/research/components/ManuscriptGraphKitEditor';
@@ -19,7 +27,11 @@ import {
   deriveFigureNameFromCaption,
   syncFigureNameFromCaption,
 } from '@/local-db/research/components/composer/manuscriptFigurePanelUtils';
-import { assetPlacementMarker } from '@/local-db/research/manuscript/manuscriptAssetPlacement';
+import { ChartLinkPanel } from '@/local-db/research/linked-data/components/ChartLinkPanel';
+import { ChartLinkProblems } from '@/local-db/research/linked-data/components/ChartLinkProblems';
+import { InsertNumberButton } from '@/local-db/research/linked-data/components/InsertNumberButton';
+import { PrintedTextPreview } from '@/local-db/research/linked-data/components/PrintedTextPreview';
+import { OptionalGroupSelect } from '@/local-db/research/optional-passages/components/OptionalGroupSelect';
 import { type ChartKind } from '@/local-db/research/manuscript/manuscriptChart';
 import { isGraphKitSource } from '@/local-db/research/manuscript/manuscriptDiagram';
 import { type ManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptDocxTable';
@@ -35,14 +47,10 @@ import { Select } from '@/ui/input/components/Select';
 type ManuscriptFigureExpandedEditorProps = {
   figure: NumberedFigure;
   sections: SectionLike[];
-  peerIndex: number;
-  peerCount: number;
   isAdding: boolean;
   tableStyle: ManuscriptTableStyle;
   style: JournalStyle;
-  onDelete: () => void;
   onPersist: (values: Record<string, unknown>) => Promise<boolean>;
-  onMove: (direction: -1 | 1) => void;
   onPlotTable: () => void;
   onReplaceImage: (file: File) => void;
   onChangeReferenceKey: (refKey: string) => Promise<boolean>;
@@ -59,7 +67,12 @@ const CHART_KIND_OPTIONS: SelectOption<ChartKind>[] = [
   { value: 'line', label: 'Line chart' },
 ];
 
+const FIGURE_DETAILS_PANEL_ID = 'figure-details';
+
 const UNASSIGNED_SECTION = '__UNASSIGNED__';
+
+const insertAt = (text: string, words: string, cursor: number | null): string =>
+  `${text.slice(0, cursor ?? text.length)}${words}${text.slice(cursor ?? text.length)}`;
 
 const isValidReferenceKey = (key: string): boolean =>
   /^[A-Za-z0-9:._-]+$/.test(key);
@@ -80,95 +93,41 @@ const isChartFigure = (figure: NumberedFigure): boolean =>
   figure.tableData.trim().length > 0;
 
 const StyledExpanded = styled.div`
-  background: ${themeCssVariables.background.primary};
-  border-top: 1px solid ${themeCssVariables.border.color.light};
   display: flex;
   flex-direction: column;
-  gap: ${themeCssVariables.spacing[2]};
-  padding: ${themeCssVariables.spacing[3]};
+  gap: ${themeCssVariables.spacing[3]};
+  padding: ${themeCssVariables.spacing[2]} 0 ${themeCssVariables.spacing[6]};
 `;
 
-const StyledAssetEditor = styled.div`
-  display: grid;
-  gap: ${themeCssVariables.spacing[2]};
-  grid-template-columns: minmax(160px, 1fr) minmax(160px, 1fr);
-
-  @media (max-width: 720px) {
-    grid-template-columns: 1fr;
-  }
-`;
-
-const StyledField = styled.label`
-  color: ${themeCssVariables.font.color.secondary};
+const StyledTools = styled.div`
+  align-items: center;
   display: flex;
-  flex-direction: column;
-  font-size: ${themeCssVariables.font.size.xs};
-  gap: ${themeCssVariables.spacing[1]};
+  flex-wrap: wrap;
+  gap: ${themeCssVariables.spacing[2]};
 `;
 
+// A label for a list of Twenty's own, which takes its name from inside.
 const StyledSelectField = styled.div`
   color: ${themeCssVariables.font.color.secondary};
   display: flex;
   flex-direction: column;
-  font-size: ${themeCssVariables.font.size.xs};
+  font-size: ${themeCssVariables.font.size.sm};
+  font-weight: ${themeCssVariables.font.weight.semiBold};
   gap: ${themeCssVariables.spacing[1]};
+
+  & > * {
+    font-weight: ${themeCssVariables.font.weight.regular};
+  }
 `;
 
-const StyledWideField = styled(StyledField)`
-  grid-column: 1 / -1;
-`;
-
-const StyledInput = styled.input`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-size: ${themeCssVariables.font.size.sm};
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
-`;
-
-const StyledCaptionArea = styled.textarea`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.primary};
-  font-family: inherit;
-  font-size: ${themeCssVariables.font.size.sm};
+const StyledCaptionArea = styled(StyledResearchTextarea)`
   min-height: 52px;
-  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
-  resize: vertical;
 `;
 
 const StyledActions = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledDetails = styled.details`
-  background: ${themeCssVariables.background.secondary};
-  border: 1px solid ${themeCssVariables.border.color.light};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  grid-column: 1 / -1;
-
-  & > summary {
-    color: ${themeCssVariables.font.color.secondary};
-    cursor: pointer;
-    font-size: ${themeCssVariables.font.size.sm};
-    font-weight: ${themeCssVariables.font.weight.medium};
-    padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
-  }
-`;
-
-const StyledDetailsContent = styled.div`
-  display: grid;
-  gap: ${themeCssVariables.spacing[2]};
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: 0 ${themeCssVariables.spacing[3]} ${themeCssVariables.spacing[3]};
-
-  @media (max-width: 720px) {
-    grid-template-columns: 1fr;
-  }
 `;
 
 const StyledHint = styled.span`
@@ -179,14 +138,10 @@ const StyledHint = styled.span`
 export const ManuscriptFigureExpandedEditor = ({
   figure,
   sections,
-  peerIndex,
-  peerCount,
   isAdding,
   tableStyle,
   style,
-  onDelete,
   onPersist,
-  onMove,
   onPlotTable,
   onReplaceImage,
   onChangeReferenceKey,
@@ -203,6 +158,7 @@ export const ManuscriptFigureExpandedEditor = ({
   const [captionDraft, setCaptionDraft] = useState(
     figure.caption ?? figure.name ?? '',
   );
+  const [captionCursor, setCaptionCursor] = useState<number | null>(null);
   const [nameDraft, setNameDraft] = useState(
     figure.name?.trim() || deriveFigureNameFromCaption(figure.caption ?? ''),
   );
@@ -217,6 +173,7 @@ export const ManuscriptFigureExpandedEditor = ({
     graph: null as string | null,
   });
   const isChart = isChartFigure(figure);
+  const isGraphKit = isGraphKitSource(figure.diagramSource ?? '');
   const graphSource =
     graphDraft !== null && graphDraft !== saved.graph ? graphDraft : null;
 
@@ -302,14 +259,6 @@ export const ManuscriptFigureExpandedEditor = ({
         label: section.name ?? section.sectionType ?? 'Section',
       })),
   ];
-  const copyText = async (value: string, message: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      enqueueSuccessSnackBar({ message });
-    } catch {
-      enqueueErrorSnackBar({ message: 'Could not copy to clipboard' });
-    }
-  };
   const updateCaptionDraft = (nextCaption: string) => {
     setNameDraft((currentName) =>
       syncFigureNameFromCaption({
@@ -342,17 +291,20 @@ export const ManuscriptFigureExpandedEditor = ({
 
   return (
     <StyledExpanded>
-      <StyledAssetEditor>
-        <StyledWideField>
-          Caption
-          <StyledCaptionArea
-            aria-label={`${figure.label} caption`}
-            value={captionDraft}
-            placeholder="Full figure caption"
-            onChange={(event) => updateCaptionDraft(event.target.value)}
-            onBlur={persistCaption}
-          />
-        </StyledWideField>
+      <StyledTools>
+        <ResearchSidePanelButton
+          panelId={FIGURE_DETAILS_PANEL_ID}
+          title="Figure details"
+          ariaLabel={`Figure details of ${figure.label}`}
+          Icon={IconAdjustments}
+        />
+        {isGraphKit ? <ChartLinkPanel figure={figure} /> : null}
+      </StyledTools>
+      <ResearchSidePanel
+        panelId={FIGURE_DETAILS_PANEL_ID}
+        title="Figure details"
+        subject={`${figure.label} ${captionDraft}`}
+      >
         <StyledSelectField>
           Section
           <Select
@@ -379,90 +331,71 @@ export const ManuscriptFigureExpandedEditor = ({
             }
           />
         </StyledSelectField>
-        <StyledDetails>
-          <summary>Details</summary>
-          <StyledDetailsContent>
-            <StyledField>
-              Name
-              <StyledHint>
-                Short name (defaults to the caption&apos;s first words)
-              </StyledHint>
-              <StyledInput
-                aria-label={`${figure.label} name`}
-                value={nameDraft}
-                placeholder="Figure name"
-                onChange={(event) => setNameDraft(event.target.value)}
-                onBlur={persistName}
-              />
-            </StyledField>
-            <StyledField>
-              Reference key
-              <StyledHint>
-                Updates matching cross-references and placement markers.
-              </StyledHint>
-              <StyledInput
-                aria-label={`${figure.label} reference key`}
-                aria-invalid={!refKeyIsValid}
-                value={refKeyInput.value}
-                onChange={refKeyInput.onChange}
-                onBlur={refKeyInput.onBlur}
-              />
-            </StyledField>
-            {figure.assetKind !== 'TABLE' ? (
-              <ManuscriptFigureMetadataFields
-                figure={figure}
-                onPersist={onPersist}
-                onReplaceImage={onReplaceImage}
-              />
-            ) : null}
-          </StyledDetailsContent>
-        </StyledDetails>
-        <StyledActions>
-          <Button
-            title="Move up"
-            variant="secondary"
-            size="small"
-            disabled={peerIndex === 0}
-            onClick={() => onMove(-1)}
+        <OptionalGroupSelect
+          label="Printed"
+          value={figure.optionalGroup}
+          onChange={(optionalGroup) => void onPersist({ optionalGroup })}
+        />
+        <StyledResearchField>
+          Name
+          <StyledHint>
+            Short name (defaults to the caption&apos;s first words)
+          </StyledHint>
+          <StyledResearchInput
+            aria-label={`${figure.label} name`}
+            value={nameDraft}
+            placeholder="Figure name"
+            onChange={(event) => setNameDraft(event.target.value)}
+            onBlur={persistName}
           />
-          <Button
-            title="Move down"
-            variant="secondary"
-            size="small"
-            disabled={peerIndex === peerCount - 1}
-            onClick={() => onMove(1)}
+        </StyledResearchField>
+        <StyledResearchField>
+          Reference key
+          <StyledHint>
+            Updates matching cross-references and placement markers.
+          </StyledHint>
+          <StyledResearchInput
+            aria-label={`${figure.label} reference key`}
+            aria-invalid={!refKeyIsValid}
+            value={refKeyInput.value}
+            onChange={refKeyInput.onChange}
+            onBlur={refKeyInput.onBlur}
           />
-          <Button
-            title="Copy reference"
-            variant="secondary"
-            size="small"
-            onClick={() =>
-              void copyText(
-                `[#${figure.refKey ?? figure.id}]`,
-                `Copied live reference for ${figure.label}`,
-              )
-            }
+        </StyledResearchField>
+        {figure.assetKind !== 'TABLE' ? (
+          <ManuscriptFigureMetadataFields
+            figure={figure}
+            onPersist={onPersist}
+            onReplaceImage={onReplaceImage}
           />
-          <Button
-            title="Copy placement linker"
-            variant="secondary"
-            size="small"
-            onClick={() =>
-              void copyText(
-                assetPlacementMarker(figure.refKey ?? figure.id),
-                `Copied placement linker for ${figure.label}`,
-              )
-            }
-          />
-          <Button
-            title="Delete"
-            variant="secondary"
-            accent="danger"
-            size="small"
-            onClick={onDelete}
-          />
-        </StyledActions>
-      </StyledAssetEditor>
+        ) : null}
+      </ResearchSidePanel>
+      {isGraphKit ? <ChartLinkProblems figure={figure} /> : null}
+      <StyledResearchField>
+        Caption
+        <StyledCaptionArea
+          aria-label={`${figure.label} caption`}
+          value={captionDraft}
+          placeholder="Full figure caption"
+          onChange={(event) => updateCaptionDraft(event.target.value)}
+          onSelect={(event) =>
+            setCaptionCursor(event.currentTarget.selectionEnd)
+          }
+          onBlur={persistCaption}
+        />
+      </StyledResearchField>
+      <PrintedTextPreview
+        text={captionDraft}
+        place={`The caption of ${figure.label}`}
+      />
+      <InsertNumberButton
+        onInsert={(token) => {
+          const caption = insertAt(captionDraft, token, captionCursor);
+          updateCaptionDraft(caption);
+          setCaptionCursor(null);
+          void persistDrafts({ caption });
+        }}
+      />
       {figure.assetKind === 'TABLE' ? (
         <>
           <ManuscriptTableEditor
@@ -475,14 +408,14 @@ export const ManuscriptFigureExpandedEditor = ({
               title="Save table"
               variant="primary"
               accent="blue"
-              size="small"
+              size="medium"
               disabled={tableDraft === saved.tableData}
               onClick={() => void persistDrafts({ tableData: tableDraft })}
             />
             <Button
               title="Plot as chart"
               variant="secondary"
-              size="small"
+              size="medium"
               disabled={isAdding}
               onClick={onPlotTable}
             />
@@ -507,7 +440,7 @@ export const ManuscriptFigureExpandedEditor = ({
               title="Save data & re-plot"
               variant="primary"
               accent="blue"
-              size="small"
+              size="medium"
               disabled={isReplotting}
               onClick={() => {
                 setIsReplotting(true);
@@ -547,7 +480,7 @@ export const ManuscriptFigureExpandedEditor = ({
           </StyledActions>
         </>
       ) : null}
-      {isGraphKitSource(figure.diagramSource ?? '') ? (
+      {isGraphKit ? (
         <ManuscriptGraphKitEditor
           source={figure.diagramSource ?? ''}
           style={style}
@@ -579,7 +512,7 @@ export const ManuscriptFigureExpandedEditor = ({
               title="Save diagram"
               variant="primary"
               accent="blue"
-              size="small"
+              size="medium"
               disabled={diagramDraft.trim() === saved.diagramSource.trim()}
               onClick={() =>
                 void persistDrafts({ diagramSource: diagramDraft })
@@ -607,7 +540,7 @@ export const ManuscriptFigureExpandedEditor = ({
               title="Save equation"
               variant="primary"
               accent="blue"
-              size="small"
+              size="medium"
               disabled={
                 equationDraft === saved.equationLatex ||
                 equationValidationError(equationDraft) !== null

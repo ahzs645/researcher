@@ -1,7 +1,11 @@
+import 'fake-indexeddb/auto';
+
 import { type XYChart } from '@ahzs645/graph-kit/report';
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import { getBridgeDataSource } from '@/local-db/data-source/buildBridgeDataSource';
 import { ManuscriptGraphKitChartEditor } from '@/local-db/research/components/ManuscriptGraphKitChartEditor';
+import { createChartStyleStore } from '@/local-db/research/manuscript/chartStyleStore';
 
 const chart: XYChart = {
   kind: 'xy',
@@ -106,5 +110,27 @@ describe('ManuscriptGraphKitChartEditor', () => {
       // One column of the journal.
       publication: { widthMm: 90 },
     });
+  });
+
+  it('saves the look of a chart as a style of the workspace', async () => {
+    const { click } = renderEditor();
+    click('One column · 83 mm');
+    fireEvent.click(screen.getByRole('tab', { name: /^Style/ }));
+    fireEvent.change(screen.getByLabelText('Name of the new style'), {
+      target: { value: 'My paper' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save style' }));
+    await screen.findByRole('option', { name: 'My paper · saved' });
+    expect(
+      await createChartStyleStore(getBridgeDataSource().db).list(),
+    ).toEqual([
+      {
+        id: expect.any(String),
+        style: expect.objectContaining({
+          name: 'My paper',
+          publication: expect.objectContaining({ widthMm: 83 }),
+        }),
+      },
+    ]);
   });
 });

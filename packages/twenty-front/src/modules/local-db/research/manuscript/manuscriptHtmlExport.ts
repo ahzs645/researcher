@@ -429,6 +429,13 @@ const outlineHtml = (outline: OutlineEntry[]): string => {
   ].join('');
 };
 
+// A reader of the document has no business with the author's data and groups.
+// Those problems show on the export page.
+const documentWarnings = ({ warnings, paperText }: ManuscriptBundle) => {
+  const own = new Set(paperText.problems.map(({ message }) => message));
+  return warnings.filter((warning) => !own.has(warning));
+};
+
 const warningsHtml = (warnings: string[]): string =>
   warnings.length === 0
     ? ''
@@ -496,7 +503,7 @@ export const exportManuscriptToHtml = async (
     outlineHtml(state.outline),
     bodyHtml,
     bibliographyHtml,
-    warningsHtml(prepared.warnings),
+    warningsHtml(documentWarnings(prepared)),
     '</main>',
     '</body>',
     '</html>',

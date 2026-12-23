@@ -1,8 +1,13 @@
 import { type Dexie } from 'dexie';
 import { type DataSourceRecord } from 'twenty-shared/data-source';
 
+import {
+  moveFitValues,
+  renameFitFigures,
+} from '@/local-db/research/linked-data/moveFigureLinks';
 import { countWords } from '@/local-db/research/manuscript/manuscriptAssembly';
 import { rewriteFigureKeysInRecord } from '@/local-db/research/manuscript/manuscriptFigureKeyRewrite';
+import { REVIEWER_COMMENT_OBJECT_NAME } from '@/local-db/research/submission/submissionObjectSpecs';
 
 const isLive = ({ deletedAt }: DataSourceRecord): boolean =>
   deletedAt === null || deletedAt === undefined;
@@ -36,10 +41,13 @@ export const renameFigureKey = async ({
   const sectionTable = database.table<DataSourceRecord, string>(
     'manuscriptSection',
   );
+  const replyTable = database.table<DataSourceRecord, string>(
+    REVIEWER_COMMENT_OBJECT_NAME,
+  );
 
   return database.transaction(
     'rw',
-    [figureTable, manuscriptTable, sectionTable],
+    [figureTable, manuscriptTable, sectionTable, replyTable],
     async () => {
       const figure = await figureTable.get(figureId);
       if (figure === undefined) throw new Error('That figure is gone');
@@ -78,10 +86,15 @@ export const renameFigureKey = async ({
             otherKeys,
           );
           const isRenamed = record.id === figureId;
-          if (text === null && !isRenamed) continue;
+          const namedValues = moveFitValues(
+            record.namedValues,
+            renameFitFigures(replacements),
+          );
+          if (text === null && namedValues === null && !isRenamed) continue;
           await table.put({
             ...record,
             ...text,
+            ...(namedValues === null ? {} : { namedValues }),
             ...(isRenamed ? { refKey: nextKey } : {}),
             ...(text?.content !== undefined
               ? { wordCount: countWords(text.content) }
@@ -97,6 +110,11 @@ export const renameFigureKey = async ({
         'manuscriptSection',
         sectionTable,
         await inPaper(sectionTable),
+      );
+      await rewrite(
+        REVIEWER_COMMENT_OBJECT_NAME,
+        replyTable,
+        await inPaper(replyTable),
       );
       const manuscript = await manuscriptTable.get(manuscriptId);
       if (manuscript !== undefined) {

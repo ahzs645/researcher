@@ -5,6 +5,7 @@ import { ResearchHistoryError } from './researchHistoryErrors';
 import { canonicalJson } from './researchHistoryHash';
 import { FIELDS_OUTSIDE_HISTORY } from './researchHistoryObjects';
 import {
+  DATASET_OBJECT_NAME,
   isLiveRecord,
   JOURNAL_TEMPLATE_OBJECT_NAME,
   MANUSCRIPT_OBJECT_NAME,
@@ -29,7 +30,7 @@ export type RestoreScope =
   | { kind: 'RECORD'; objectName: string; recordId: string };
 
 export type RestoreResult =
-  | { status: 'UNCHANGED' }
+  | { status: 'UNCHANGED'; differingDatasets: string[] }
   | {
       status: 'RESTORED';
       // Holds the paper as it was just before.
@@ -43,6 +44,9 @@ export type RestoreResult =
       // The journal template was edited since. It serves other papers too, so
       // it was left alone.
       journalTemplateDiffers: boolean;
+      // Names of the datasets that hold other data now. They were left alone
+      // for the same reason, and can be restored one by one.
+      differingDatasets: string[];
     };
 
 const contentOf = (record: DataSourceRecord): string =>
@@ -84,6 +88,8 @@ export const planRestore = (
   for (const objectName of [
     MANUSCRIPT_OBJECT_NAME,
     ...PAPER_PART_OBJECT_NAMES,
+    // Only when it is what someone asked for.
+    ...(scope.kind === 'RECORD' ? [DATASET_OBJECT_NAME] : []),
   ]) {
     const isInScope = (recordId: string) =>
       scope.kind === 'PAPER' ||
@@ -186,6 +192,25 @@ const restoreMissingJournalTemplate = async (
   return false;
 };
 
+// The saved datasets the workspace lost, to bring back, and the names of those
+// that hold something else now, which stay as they are.
+const checkSavedDatasets = async (
+  database: Dexie,
+  saved: PaperRecords,
+): Promise<{ missing: DataSourceRecord[]; differing: string[] }> => {
+  const table = database.table<DataSourceRecord, string>(DATASET_OBJECT_NAME);
+  const missing: DataSourceRecord[] = [];
+  const differing: string[] = [];
+  for (const dataset of saved[DATASET_OBJECT_NAME] ?? []) {
+    const existing = await table.get(dataset.id);
+    if (!isLiveRecord(existing)) missing.push(dataset);
+    else if (contentOf(existing) !== contentOf(dataset)) {
+      differing.push(String(existing.name ?? 'Untitled dataset'));
+    }
+  }
+  return { missing, differing };
+};
+
 export const restoreSavePoint = async ({
   database,
   store,
@@ -217,8 +242,15 @@ export const restoreSavePoint = async ({
   }
   const current = await readPaperRecords(database, manuscriptId);
   const plan = planRestore(current, saved, scope);
+  const { missing, differing: differingDatasets } =
+    scope.kind === 'PAPER'
+      ? await checkSavedDatasets(database, saved)
+      : { missing: [], differing: [] };
+  plan.write.push(
+    ...missing.map((record) => ({ objectName: DATASET_OBJECT_NAME, record })),
+  );
   if (plan.write.length === 0 && plan.remove.length === 0) {
-    return { status: 'UNCHANGED' };
+    return { status: 'UNCHANGED', differingDatasets };
   }
 
   const { savePoint: before } = await createSavePoint({
@@ -230,7 +262,13 @@ export const restoreSavePoint = async ({
     now,
   });
 
-  const objectNames = [MANUSCRIPT_OBJECT_NAME, ...PAPER_PART_OBJECT_NAMES];
+  const objectNames = [
+    MANUSCRIPT_OBJECT_NAME,
+    ...PAPER_PART_OBJECT_NAMES,
+    ...(scope.kind === 'RECORD' && scope.objectName === DATASET_OBJECT_NAME
+      ? [DATASET_OBJECT_NAME]
+      : []),
+  ];
   const restoresDetails =
     scope.kind === 'PAPER' || scope.objectName === MANUSCRIPT_OBJECT_NAME;
   // One transaction over every table: either all of it lands or none of it.
@@ -275,6 +313,7 @@ export const restoreSavePoint = async ({
     before,
     changedRecordIds: listChangedRecordIds(plan),
     journalTemplateDiffers,
+    differingDatasets,
   };
   try {
     const { savePoint: after } = await createSavePoint({

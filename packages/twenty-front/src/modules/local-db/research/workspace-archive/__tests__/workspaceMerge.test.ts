@@ -17,6 +17,7 @@ import {
   loadBothVersions,
   reviewWorkspaceImport,
 } from '@/local-db/research/workspace-archive/workspaceImport';
+import { groupPlannedChanges } from '@/local-db/research/workspace-backup/utils/describeImport';
 import { byteSourceFromBytes } from '@/local-db/research/workspace-archive/workspaceZipReader';
 
 const open: TestWorkspace[] = [];
@@ -320,6 +321,35 @@ describe('workspace import into a workspace with content', () => {
       });
     },
   );
+
+  it('asks when a paper was deleted there and a reviewer was answered here', async () => {
+    const home = openWorkspace();
+    const office = openWorkspace();
+    const about = { ...PROJECT, manuscriptId: 'manuscript-1' };
+    await writePaper(home.database, {
+      ...buildPaper(),
+      reviewerComment: [{ ...about, id: 'review-1', replyText: '' }],
+      wordReview: [{ ...PROJECT, id: 'word-1', paperId: 'manuscript-1' }],
+    });
+    const { plan } = await review(office, await exportBytes(home));
+    const groups = groupPlannedChanges(plan);
+    expect(groups[0].title).not.toBe('Not part of a paper');
+    expect(groups[0].entries.map(({ key }) => key)).toEqual(
+      expect.arrayContaining(['reviewerComment:review-1', 'wordReview:word-1']),
+    );
+
+    await importBytes(office, await exportBytes(home));
+    await editRecord(office, 'manuscript', 'manuscript-1', {
+      deletedAt: '2026-01-02T00:00:00.000Z',
+    });
+    await editRecord(home, 'reviewerComment', 'review-1', {
+      replyText: 'We agree.',
+    });
+    expect(await decisionsOf(home, await exportBytes(office))).toMatchObject({
+      'manuscript:manuscript-1': 'ASK',
+      'reviewerComment:review-1': 'KEEP',
+    });
+  });
 
   it('asks about a paper with the same id and no shared save point', async () => {
     const home = openWorkspace();

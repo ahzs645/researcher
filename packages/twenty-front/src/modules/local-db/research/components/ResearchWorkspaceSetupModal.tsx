@@ -1,5 +1,5 @@
 import { styled } from '@linaria/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { Button } from 'twenty-ui/input';
 import { ModalBackdrop } from 'twenty-ui/layout';
@@ -11,6 +11,8 @@ import {
   setBridgeWorkspaceSetup,
 } from '@/local-db/data-source/bridgeSystemStore';
 import { isBridgeDemoOpen } from '@/local-db/data-source/buildBridgeDataSource';
+import { ResearchSurface } from '@/local-db/research/components/interface/ResearchSurface';
+import { keepFocusInside } from '@/local-db/research/components/interface/keepFocusInside';
 import { RESEARCH_BACKUP_PATH } from '@/local-db/research/researchMetadataBuilder';
 import { type WorkspaceMode } from '@/local-db/research/researchObjectModel';
 import { getTwentyDataBridgeConfig } from '@/local-db/twenty-local/getTwentyDataBridgeConfig';
@@ -37,6 +39,7 @@ const StyledCard = styled.div`
   flex-direction: column;
   gap: ${themeCssVariables.spacing[4]};
   max-width: 520px;
+  outline: none;
   padding: ${themeCssVariables.spacing[8]};
   position: relative;
   width: 100%;
@@ -136,6 +139,17 @@ export const ResearchWorkspaceSetupModal = () => {
   const shouldShow =
     isLocalBridge && isDefined(currentWorkspace) && setupCompleted === false;
 
+  // The app behind it cannot be used yet, so the keyboard stays in here.
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!shouldShow || card === null) return;
+    card.focus();
+    const handleKeyDown = keepFocusInside(card);
+    card.addEventListener('keydown', handleKeyDown);
+    return () => card.removeEventListener('keydown', handleKeyDown);
+  }, [shouldShow]);
+
   if (!shouldShow) {
     return null;
   }
@@ -164,56 +178,67 @@ export const ResearchWorkspaceSetupModal = () => {
         overlay="dark"
         backdropZIndex={RootStackingContextZIndices.RootModalBackDrop}
       />
-      <StyledOverlay>
-        <StyledCard>
-          <StyledTitle>Welcome to your research workspace</StyledTitle>
-          <StyledSubtitle>
-            How will you use it? You can change this later — it just tailors the
-            navigation and defaults.
-          </StyledSubtitle>
-          <StyledChoices>
-            <StyledChoice
-              type="button"
-              disabled={isSubmitting}
-              onClick={() => handleChoose('SOLO')}
-            >
-              <StyledChoiceTitle>Solo researcher</StyledChoiceTitle>
-              <StyledChoiceDescription>
-                Track your own projects, funding, collaborators, outputs, and
-                obligations without lab administration.
-              </StyledChoiceDescription>
-            </StyledChoice>
-            <StyledChoice
-              type="button"
-              disabled={isSubmitting}
-              onClick={() => handleChoose('LAB')}
-            >
-              <StyledChoiceTitle>Research lab</StyledChoiceTitle>
-              <StyledChoiceDescription>
-                Manage several researchers, projects, and a shared funding
-                pipeline.
-              </StyledChoiceDescription>
-            </StyledChoice>
-          </StyledChoices>
-          <StyledActions>
-            <Button
-              title="Set up solo workspace"
-              variant="secondary"
-              disabled={isSubmitting}
-              onClick={() => handleChoose('SOLO')}
-            />
-            {/* A backup belongs in the person's own workspace, not the demo. */}
-            {!isBridgeDemoOpen() ? (
-              <Button
-                title="Import a backup…"
-                variant="tertiary"
+      <ResearchSurface>
+        <StyledOverlay>
+          <StyledCard
+            ref={cardRef}
+            role="dialog"
+            aria-modal
+            aria-labelledby="research-workspace-setup-title"
+            tabIndex={-1}
+          >
+            <StyledTitle id="research-workspace-setup-title">
+              Welcome to your research workspace
+            </StyledTitle>
+            <StyledSubtitle>
+              How will you use it? You can change this later — it just tailors
+              the navigation and defaults.
+            </StyledSubtitle>
+            <StyledChoices>
+              <StyledChoice
+                type="button"
                 disabled={isSubmitting}
-                onClick={() => void handleImportBackup()}
+                onClick={() => handleChoose('SOLO')}
+              >
+                <StyledChoiceTitle>Solo researcher</StyledChoiceTitle>
+                <StyledChoiceDescription>
+                  Track your own projects, funding, collaborators, outputs, and
+                  obligations without lab administration.
+                </StyledChoiceDescription>
+              </StyledChoice>
+              <StyledChoice
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => handleChoose('LAB')}
+              >
+                <StyledChoiceTitle>Research lab</StyledChoiceTitle>
+                <StyledChoiceDescription>
+                  Manage several researchers, projects, and a shared funding
+                  pipeline.
+                </StyledChoiceDescription>
+              </StyledChoice>
+            </StyledChoices>
+            <StyledActions>
+              <Button
+                title="Set up solo workspace"
+                variant="primary"
+                accent="blue"
+                disabled={isSubmitting}
+                onClick={() => handleChoose('SOLO')}
               />
-            ) : null}
-          </StyledActions>
-        </StyledCard>
-      </StyledOverlay>
+              {/* A backup belongs in the person's own workspace, not the demo. */}
+              {!isBridgeDemoOpen() ? (
+                <Button
+                  title="Import a backup…"
+                  variant="tertiary"
+                  disabled={isSubmitting}
+                  onClick={() => void handleImportBackup()}
+                />
+              ) : null}
+            </StyledActions>
+          </StyledCard>
+        </StyledOverlay>
+      </ResearchSurface>
     </>
   );
 };

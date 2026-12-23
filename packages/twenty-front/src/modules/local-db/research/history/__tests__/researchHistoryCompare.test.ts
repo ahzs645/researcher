@@ -395,4 +395,68 @@ describe('describeChartChanges', () => {
       'Series “Long”: 1 of 100000 points changed',
     ]);
   });
+
+  it('says what changed in the numbers, groups, links and data', () => {
+    const number = (result: number) =>
+      JSON.stringify([
+        {
+          name: 'slope',
+          source: {
+            kind: 'DATASET',
+            datasetId: 'dataset-1',
+            statistic: 'MEAN',
+            column: 'b',
+          },
+          format: { rounding: 'DECIMALS', digits: 1 },
+          result,
+        },
+      ]);
+    const link = (input: string) =>
+      JSON.stringify([
+        {
+          panel: 0,
+          series: 0,
+          seriesName: 'North',
+          datasetId: 'dataset-1',
+          x: 'a',
+          y: 'b',
+          filters: [],
+          input,
+          drawn: input,
+        },
+      ]);
+    const paper = (isLater: boolean) => {
+      const records = buildPaper();
+      Object.assign(records.manuscript[0], {
+        namedValues: number(isLater ? 2.5 : 1.5),
+        optionalGroups: JSON.stringify([
+          { key: 'sulfate', name: 'Sulfate', isOn: !isLater },
+        ]),
+      });
+      records.figure[0].dataLinks = link(isLater ? 'new' : 'old');
+      records.dataset = [
+        {
+          id: 'dataset-1',
+          name: 'Filters',
+          dataTable: isLater ? 'a,b\n1,3\n2,2' : 'a,b\n1,1\n2,2',
+        },
+      ];
+      return records;
+    };
+    const details = comparePapers(paper(false), paper(true)).groups.flatMap(
+      ({ changes }) =>
+        changes.flatMap(({ fields }) =>
+          fields.flatMap((field) =>
+            field.kind === 'NOTE' ? field.details : [],
+          ),
+        ),
+    );
+    expect(details).toEqual([
+      'slope: 1.5 → 2.5',
+      'Sulfate: on → off',
+      '“North” drawn from newer data',
+      '1 cell changed',
+      '1, b: 1 → 3',
+    ]);
+  });
 });

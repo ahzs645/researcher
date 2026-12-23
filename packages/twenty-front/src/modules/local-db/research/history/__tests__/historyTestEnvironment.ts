@@ -11,6 +11,7 @@ import {
   PAPER_OBJECT_NAMES,
   type PaperRecords,
 } from '@/local-db/research/history/researchHistoryPaperRecords';
+import { OBJECTS_OUTSIDE_PAPER_VERSIONS } from '@/local-db/research/submission/submissionObjectSpecs';
 
 // jsdom has no Web Crypto digest, and the shared test setup copies through
 // JSON, which would turn stored image bytes into plain objects.
@@ -32,10 +33,9 @@ export const openRecordsDatabase = (name = 'history-test-records'): Dexie => {
     .version(1)
     .stores(
       Object.fromEntries(
-        PAPER_OBJECT_NAMES.map((objectName) => [
-          objectName,
-          '&id, manuscriptId, deletedAt',
-        ]),
+        [...PAPER_OBJECT_NAMES, ...OBJECTS_OUTSIDE_PAPER_VERSIONS].map(
+          (objectName) => [objectName, '&id, manuscriptId, deletedAt'],
+        ),
       ),
     );
   return database;

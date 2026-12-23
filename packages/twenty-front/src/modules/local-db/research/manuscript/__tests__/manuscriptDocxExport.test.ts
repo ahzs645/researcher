@@ -227,6 +227,44 @@ describe('Word export', () => {
 
     expect(equation?.text).toBe('y = x(7)');
   });
+
+  it('keeps the line above a table with the table', async () => {
+    const xml = await exportXml({
+      sections: [
+        {
+          id: 'results',
+          name: 'Results',
+          sectionType: 'RESULTS',
+          placement: 'MAIN',
+          content: 'Text before.\n\n[[asset:tab:a]]\n\nText after.',
+        },
+      ],
+      figures: [
+        {
+          id: 'a',
+          name: 'Sites',
+          caption: 'Sites.',
+          assetKind: 'TABLE',
+          refKey: 'tab:a',
+          placement: 'MAIN',
+          tableData: '| A |\n| --- |\n| 1 |',
+        },
+      ],
+    });
+
+    expect(
+      paragraphs(xml)
+        .filter(({ text }) => /^(?:Table 1|Text)/.test(text))
+        .map(({ text, xml: paragraph }) => [
+          text.slice(0, 7),
+          paragraph.includes('<w:keepNext'),
+        ]),
+    ).toEqual([
+      ['Text be', false],
+      ['Table 1', true],
+      ['Text af', false],
+    ]);
+  });
 });
 
 describe('reading our own Word export back', () => {

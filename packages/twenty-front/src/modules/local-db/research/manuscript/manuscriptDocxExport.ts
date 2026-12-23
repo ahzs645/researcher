@@ -68,6 +68,7 @@ type ManuscriptDocxMappingOptions = {
   // Vector artwork for a picture, by the data URL of its bitmap.
   svgByImageUrl: ReadonlyMap<string, string>;
   numberedListByItem: ReadonlyMap<unknown, number>;
+  isTableCaptionAbove: boolean;
   figureCaptionLineSpacing: number;
   figureCaptionGap: number;
   figureCaptionSpacingAfter: number;
@@ -229,6 +230,7 @@ const createManuscriptDocxMappings = ({
   figureCaptionSpacingAfter,
   svgByImageUrl,
   numberedListByItem: listByItem,
+  isTableCaptionAbove,
 }: ManuscriptDocxMappingOptions): typeof docxDefaultSchemaMappings => ({
   ...docxDefaultSchemaMappings,
   blockMapping: {
@@ -247,6 +249,10 @@ const createManuscriptDocxMappings = ({
       const source = await exporter.resolveFile(block.props.url);
       const mappedImage = [
         new Paragraph({
+          // Word would otherwise start a page between figure and caption.
+          ...(typeof caption === 'string' && caption.length > 0
+            ? { keepNext: true }
+            : {}),
           alignment:
             block.props.textAlignment === 'center'
               ? AlignmentType.CENTER
@@ -409,6 +415,9 @@ const createManuscriptDocxMappings = ({
         block.props.textColor !== 'title-line';
       return new Paragraph({
         alignment,
+        ...(isFigureCaption || (isTableCaption && isTableCaptionAbove)
+          ? { keepNext: true }
+          : {}),
         ...(isBodyProse && paragraphFirstLineIndent > 0
           ? { indent: { firstLine: Math.round(paragraphFirstLineIndent * 20) } }
           : {}),
@@ -541,6 +550,7 @@ export const exportManuscriptToDocxBlob = async (
       figureCaptionGap,
       figureCaptionSpacingAfter,
       numberedListByItem: numberedListByItem(blocks),
+      isTableCaptionAbove: bundle.style.tableCaptionPosition !== 'BELOW',
       svgByImageUrl: new Map(
         bundle.numberedFigures.flatMap(({ imageUrl, imageSvg }) =>
           isNonEmptyString(imageUrl) && isNonEmptyString(imageSvg)
@@ -660,6 +670,7 @@ export const exportManuscriptToDocxBlob = async (
                 children: [
                   new Paragraph({
                     alignment: AlignmentType.CENTER,
+                    suppressLineNumbers: true,
                     children: [new TextRun({ children: [PageNumber.CURRENT] })],
                   }),
                 ],

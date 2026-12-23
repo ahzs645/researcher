@@ -15,6 +15,7 @@ import {
   type ManuscriptCitationProvenance,
 } from './manuscriptCitationProvenance';
 import {
+  extractBareCitationKeys,
   extractCitationKeys,
   resolveCrossReferences,
 } from './manuscriptCrossReference';
@@ -71,7 +72,7 @@ export const countWords = (markdown: string): number => {
   return text.length === 0 ? 0 : text.split(/\s+/).length;
 };
 
-const keyOf = (reference: ReferenceLike): string =>
+const referenceKeyOf = (reference: ReferenceLike): string =>
   isNonEmptyString(reference.citationKey?.trim())
     ? (reference.citationKey as string).trim()
     : reference.id;
@@ -169,6 +170,10 @@ export type ManuscriptBundle = {
   cslJson: Record<string, unknown>[];
   bibliography: FormattedBibliographyEntry[];
   citedKeys: string[];
+  // The references in the printed list, in order.
+  printedReferenceKeys: string[];
+  // References no text, caption or table cites, printed or not.
+  uncitedReferenceKeys: string[];
   numberedFigures: NumberedFigure[];
   // A neutral, render-target-agnostic document model. The Markdown exporter and
   // the BlockNote/DOCX exporter both consume this, so figures become real
@@ -243,6 +248,19 @@ const renderSectionBody = (
   return { heading, resolved: text, citationKeys };
 };
 
+// The reference records behind the printed list, in its order.
+export const printedReferences = (
+  bundle: Pick<ManuscriptBundle, 'printedReferenceKeys' | 'sourceInput'>,
+): ReferenceLike[] => {
+  const byKey = new Map(
+    bundle.sourceInput.references.map((reference) => [
+      referenceKeyOf(reference),
+      reference,
+    ]),
+  );
+  return bundle.printedReferenceKeys.flatMap((key) => byKey.get(key) ?? []);
+};
+
 export const buildManuscriptBundle = (
   input: BuildBundleInput,
   citationFormatting?: ManuscriptCitationFormatting,
@@ -306,7 +324,7 @@ export const buildManuscriptBundle = (
 
   const referencesByKey = new Map<string, ReferenceLike>();
   for (const reference of input.references) {
-    referencesByKey.set(keyOf(reference), reference);
+    referencesByKey.set(referenceKeyOf(reference), reference);
   }
 
   // First pass: resolve cross-refs and collect citation keys in document order.
@@ -337,18 +355,17 @@ export const buildManuscriptBundle = (
     }
   }
 
-  // References belong to this manuscript, not a global library. Preserve
-  // imported bibliography entries even when the source draft does not contain
-  // machine-readable citation markers; cited items remain first in document
-  // order and uncited items follow in their stored order.
-  const bibliographyKeys = [...citedKeys];
-  for (const reference of input.references) {
-    const key = keyOf(reference);
-    if (!seenKeys.has(key)) {
-      seenKeys.add(key);
-      bibliographyKeys.push(key);
-    }
-  }
+  // Journals list only what the text cites. An imported draft whose citations
+  // are still typed by hand cites nothing yet, though, and would lose its
+  // whole reference list, so there everything prints until one is linked.
+  const uncitedReferenceKeys = [...referencesByKey.keys()].filter(
+    (key) => !seenKeys.has(key),
+  );
+  const hasLinkedCitation = citedKeys.some((key) => referencesByKey.has(key));
+  const bibliographyKeys =
+    style.includeUncitedReferences === true || !hasLinkedCitation
+      ? [...citedKeys, ...uncitedReferenceKeys]
+      : [...citedKeys];
 
   const { context, orderedKeys, missingKeys } = buildCitationContext(
     bibliographyKeys,
@@ -357,6 +374,14 @@ export const buildManuscriptBundle = (
   );
   for (const key of missingKeys) {
     warnings.push(`Citation [@${key}] has no matching reference`);
+  }
+  for (const section of sections) {
+    for (const key of extractBareCitationKeys(section.content ?? '')) {
+      if (!referencesByKey.has(key)) continue;
+      warnings.push(
+        `Section "${section.name ?? section.sectionType}" mentions @${key} without brackets; write [@${key}] to cite it`,
+      );
+    }
   }
 
   // Second pass: render citations and assemble per-placement blocks + nodes.
@@ -554,6 +579,8 @@ export const buildManuscriptBundle = (
     cslJson: input.references.map(referenceToCslItem),
     bibliography,
     citedKeys,
+    printedReferenceKeys: orderedKeys,
+    uncitedReferenceKeys,
     numberedFigures: numbered,
     nodes,
     warnings,

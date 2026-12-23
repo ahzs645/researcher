@@ -81,3 +81,20 @@ export const extractCitationKeys = (markdown: string): string[] => {
   }
   return keys;
 };
+
+// Keys written as a bare `@smith2020`, which prints as typed because only the
+// bracketed form is a citation. Callers check them against known references:
+// an `@` in prose is usually a handle or an address.
+export const extractBareCitationKeys = (markdown: string): string[] => {
+  const prose = markdown
+    .replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/\[[^\]]*\]/g, ' ');
+  return [
+    ...new Set(
+      [...prose.matchAll(/(?<![\w@./\\-])@([\w][\w:.-]*\w)/g)].map(
+        (match) => match[1],
+      ),
+    ),
+  ];
+};

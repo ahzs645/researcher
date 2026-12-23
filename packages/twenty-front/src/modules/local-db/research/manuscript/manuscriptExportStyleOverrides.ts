@@ -9,6 +9,7 @@ export const MANUSCRIPT_EXPORT_STYLE_OVERRIDE_KEYS = [
   'supplementPrefix',
   'numberingScope',
   'crossRefFormat',
+  'includeUncitedReferences',
   'figureCaptionPosition',
   'figureCaptionFontSize',
   'figureCaptionLineSpacing',
@@ -112,6 +113,7 @@ const NUMBER_FIELDS = new Set<ManuscriptExportStyleOverrideKey>([
   'lineSpacing',
   'abstractLineSpacing',
   'paragraphSpacingAfter',
+  'paragraphFirstLineIndent',
   'affiliationLineSpacing',
   'affiliationSpacingAfter',
   'tableFontSize',
@@ -119,6 +121,7 @@ const NUMBER_FIELDS = new Set<ManuscriptExportStyleOverrideKey>([
 ]);
 
 const BOOLEAN_FIELDS = new Set<ManuscriptExportStyleOverrideKey>([
+  'includeUncitedReferences',
   'supplementCoverPage',
   'lineNumbering',
   'pageNumbering',

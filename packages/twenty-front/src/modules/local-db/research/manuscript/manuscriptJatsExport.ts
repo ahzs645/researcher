@@ -1,7 +1,12 @@
 import { manuscriptFigureFilePath } from './manuscriptFigureFiles';
 import { isNonEmptyString } from '@sniptt/guards';
 
-import { slugifyTitle, type ManuscriptBundle } from './manuscriptAssembly';
+import {
+  printedReferences,
+  slugifyTitle,
+  type ManuscriptBundle,
+} from './manuscriptAssembly';
+import { referenceToCslItem } from './manuscriptCiteproc';
 import { prepareManuscriptBundleWithCsl } from './manuscriptCslIntegration';
 import { withCitationFormattingReport } from './manuscriptExportProvenance';
 import { prepareManuscriptDiagramImages } from './manuscriptDiagram';
@@ -245,7 +250,11 @@ const nodesToJats = (bundle: ManuscriptBundle): JatsPart => {
         '   <ref-list>',
         '    <title>References</title>',
       );
-      part.back.push(...bundle.cslJson.map(cslItemToRefJats));
+      part.back.push(
+        ...printedReferences(bundle)
+          .map(referenceToCslItem)
+          .map(cslItemToRefJats),
+      );
       part.back.push('   </ref-list>', '  </back>');
       return;
     }

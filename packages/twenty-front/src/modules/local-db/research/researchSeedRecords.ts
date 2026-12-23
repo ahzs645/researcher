@@ -1186,6 +1186,48 @@ const ATMOSPHERIC_ENVIRONMENT_SUBMISSION_REQUIREMENTS =
     ['ORIGINALITY_STATEMENT', true],
   ]);
 
+const COPERNICUS_SUBMISSION_REQUIREMENTS = journalSubmissionRequirements([
+  ['SHORT_SUMMARY', true],
+]);
+
+// The closing order of the Copernicus author guidelines.
+const COPERNICUS_SECTION_SKELETON = JSON.stringify([
+  { name: 'Title page', sectionType: 'TITLE_PAGE', placement: 'FRONT_MATTER' },
+  { name: 'Abstract', sectionType: 'ABSTRACT', placement: 'FRONT_MATTER' },
+  { name: 'Introduction', sectionType: 'INTRODUCTION', placement: 'MAIN' },
+  { name: 'Methods', sectionType: 'METHODS', placement: 'MAIN' },
+  { name: 'Results', sectionType: 'RESULTS', placement: 'MAIN' },
+  { name: 'Discussion', sectionType: 'DISCUSSION', placement: 'MAIN' },
+  { name: 'Conclusions', sectionType: 'CONCLUSION', placement: 'MAIN' },
+  { name: 'Code availability', sectionType: 'OTHER', placement: 'BACK_MATTER' },
+  {
+    name: 'Data availability',
+    sectionType: 'DATA_AVAILABILITY',
+    placement: 'BACK_MATTER',
+  },
+  {
+    name: 'Author contribution',
+    sectionType: 'AUTHOR_CONTRIBUTIONS',
+    placement: 'BACK_MATTER',
+  },
+  {
+    name: 'Competing interests',
+    sectionType: 'CONFLICTS',
+    placement: 'BACK_MATTER',
+  },
+  {
+    name: 'Acknowledgements',
+    sectionType: 'ACKNOWLEDGMENTS',
+    placement: 'BACK_MATTER',
+  },
+  {
+    name: 'Financial support',
+    sectionType: 'FUNDING',
+    placement: 'BACK_MATTER',
+  },
+  { name: 'References', sectionType: 'REFERENCES', placement: 'BACK_MATTER' },
+]);
+
 // The starter format library. Ships in BOTH blank and demo workspaces (a format
 // is scaffolding, not demo content), so a fresh workspace can format a paper
 // without hand-building a template first. Supported journal profiles point to
@@ -1558,6 +1600,8 @@ const journalTemplateRecords = (): SeedRecord[] => [
     profileKey: 'copernicus-publications',
     citationMode: 'AUTHOR_DATE',
     citationStyleId: 'copernicus-publications',
+    sectionSkeleton: COPERNICUS_SECTION_SKELETON,
+    submissionRequirements: COPERNICUS_SUBMISSION_REQUIREMENTS,
     figureLabelFormat: 'Figure {n}',
     tableLabelFormat: 'Table {n}',
     supplementPrefix: 'S',

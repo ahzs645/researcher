@@ -88,6 +88,9 @@ export type JournalStyle = {
   profileKey?: string | null;
   citationMode?: string | null;
   citationStyleId?: string | null;
+  // Print references the text never cites. An export setting only: the journal
+  // record has no such field, because no journal asks for it.
+  includeUncitedReferences?: boolean | null;
   figureLabelFormat?: string | null;
   tableLabelFormat?: string | null;
   supplementPrefix?: string | null;

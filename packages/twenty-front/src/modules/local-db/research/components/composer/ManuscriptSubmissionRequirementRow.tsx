@@ -157,6 +157,12 @@ export const ManuscriptSubmissionRequirementRow = ({
       {item.definition.kind === 'LIST' ? (
         <StyledHint>Enter one item per line.</StyledHint>
       ) : null}
+      {item.definition.maxCharacters !== undefined ? (
+        <StyledHint>
+          {item.value.trim().length} of {item.definition.maxCharacters}{' '}
+          characters, spaces included
+        </StyledHint>
+      ) : null}
       {conflict !== undefined ? (
         <StyledConflict>
           <span>{conflict.message}</span>

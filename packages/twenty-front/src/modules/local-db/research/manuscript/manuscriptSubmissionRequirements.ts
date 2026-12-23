@@ -11,6 +11,8 @@ export type SubmissionRequirementDefinition = {
   label: string;
   kind: SubmissionRequirementKind;
   description: string;
+  // The portal's own limit, counted with spaces.
+  maxCharacters?: number;
 };
 
 export type JournalSubmissionRequirement = {
@@ -212,6 +214,14 @@ export const SUBMISSION_REQUIREMENT_CATALOG: SubmissionRequirementDefinition[] =
       kind: 'LIST',
       description:
         'Short bullet-point research highlights, preserving line count and per-line length.',
+    },
+    {
+      key: 'SHORT_SUMMARY',
+      label: 'Short summary',
+      kind: 'LONG_TEXT',
+      maxCharacters: 500,
+      description:
+        'Non-technical text of up to 500 characters including spaces, in paragraph form without lists, that the journal uses to promote the paper.',
     },
     {
       key: 'GRAPHICAL_ABSTRACT',

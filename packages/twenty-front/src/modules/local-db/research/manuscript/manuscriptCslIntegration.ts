@@ -1,5 +1,6 @@
 import {
   buildManuscriptBundle,
+  printedReferences,
   manuscriptSectionsForExport,
   type ManuscriptBundle,
   type ManuscriptBundleOptions,
@@ -111,7 +112,8 @@ export const prepareManuscriptBundleWithCsl = async (
   try {
     const engine = await createCiteprocEngine({
       styleId,
-      references: bundle.sourceInput.references,
+      // Only what is printed: the engine lists every reference it is given.
+      references: printedReferences(bundle),
     });
     if (engine === null) {
       return fallback({

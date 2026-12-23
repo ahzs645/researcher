@@ -1,7 +1,11 @@
 import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
 
-import { countWords, type ManuscriptBundle } from './manuscriptAssembly';
+import {
+  countWords,
+  manuscriptSectionsForExport,
+  type ManuscriptBundle,
+} from './manuscriptAssembly';
 import { isImageDataUrl } from './manuscriptImages';
 import {
   citationFormattingReady,
@@ -22,7 +26,12 @@ export type SubmissionMaterials = {
 export type SubmissionCheckSeverity = 'ERROR' | 'WARNING' | 'READY';
 
 export type SubmissionCheckTarget =
-  'write' | 'titlePage' | 'figures' | 'references' | 'submission' | 'export';
+  | 'write'
+  | 'titlePage'
+  | 'figures'
+  | 'references'
+  | 'submission'
+  | 'export';
 
 export type SubmissionCheck = {
   id: string;
@@ -120,12 +129,102 @@ const checkRange = ({
   };
 };
 
-const headingNames = (bundle: ManuscriptBundle): Set<string> =>
-  new Set(
-    bundle.nodes
-      .filter((node) => node.kind === 'heading')
-      .map((node) => node.text.toLowerCase()),
+// Section titles, and headings the author typed inside a section: several
+// journals' closing statements often sit under one "Declarations" section.
+const headingNames = (bundle: ManuscriptBundle): string[] =>
+  bundle.nodes.flatMap((node) =>
+    node.kind === 'heading'
+      ? [node.text.toLowerCase()]
+      : node.kind === 'prose'
+        ? [...node.markdown.matchAll(/^#{1,6}[ \t]+(.+)$/gm)].map((match) =>
+            match[1].toLowerCase(),
+          )
+        : [],
   );
+
+const COPERNICUS_PROFILE_KEY = 'copernicus-publications';
+
+type DeclarationCheck = {
+  id: string;
+  label: string;
+  patterns: string[];
+  sectionType?: string;
+  missing?: string;
+};
+
+// The closing statements most journals ask for. Copernicus names them its own
+// way and requires two more, so its wording is used for its journals.
+const declarationChecks = (isCopernicus: boolean): DeclarationCheck[] => [
+  {
+    id: 'funding',
+    label: isCopernicus ? 'Financial support' : 'Funding',
+    patterns: ['funding', 'financial support', 'financial disclosure'],
+    sectionType: 'FUNDING',
+    missing: isCopernicus
+      ? 'Add a "Financial support" section with the funders and grant numbers'
+      : undefined,
+  },
+  {
+    id: 'competing-section',
+    label: 'Competing interests',
+    patterns: [
+      'competing interest',
+      'conflict of interest',
+      'conflicts of interest',
+      'declaration of interest',
+    ],
+    sectionType: 'CONFLICTS',
+    missing: isCopernicus
+      ? 'Add a "Competing interests" section. With none to report, the journal asks for: "The authors declare that they have no conflict of interest."'
+      : undefined,
+  },
+  {
+    id: 'data-availability',
+    label: 'Data availability',
+    patterns: ['data availability', 'availability of data'],
+    sectionType: 'DATA_AVAILABILITY',
+  },
+  ...(isCopernicus
+    ? [
+        {
+          id: 'author-contribution',
+          label: 'Author contribution',
+          patterns: ['author contribution', 'authors contribution', 'credit'],
+          sectionType: 'AUTHOR_CONTRIBUTIONS',
+          missing:
+            'Add an "Author contribution" section before the acknowledgements that says what each author did',
+        },
+      ]
+    : []),
+];
+
+const CODE_MENTION =
+  /\b(?:source code|(?:python|matlab|r|analysis|processing) (?:code|scripts?|packages?)|software|github|gitlab|jupyter)\b/i;
+
+const uncitedReferencesCheck = (
+  bundle: ManuscriptBundle,
+): SubmissionCheck[] => {
+  const keys = bundle.uncitedReferenceKeys;
+  if (keys.length === 0) return [];
+  const named = `${keys.slice(0, 5).join(', ')}${
+    keys.length > 5 ? ` and ${keys.length - 5} more` : ''
+  }`;
+  const printed = bundle.printedReferenceKeys.includes(keys[0]);
+  const nothingCited = keys.length >= bundle.sourceInput.references.length;
+  return [
+    {
+      id: 'uncited-references',
+      label: 'References the text never cites',
+      detail: nothingCited
+        ? `No citation in the text is linked to a reference yet, so all ${keys.length} will be printed`
+        : printed
+          ? `${keys.length} will be printed because the export format asks for it: ${named}`
+          : `${keys.length} will not be printed: ${named}. Cite them, delete them, or choose to print them under Citations in the export settings`,
+      severity: 'WARNING',
+      target: 'references',
+    },
+  ];
+};
 
 const bundleWarningCheck = (
   warning: string,
@@ -143,6 +242,7 @@ const bundleWarningCheck = (
   const isDuplicatePlacement = warning.includes(
     'has more than one placement marker',
   );
+  const isBareCitation = warning.includes('without brackets; write [@');
   const isHardError =
     isCitation ||
     isUnknownCrossReference ||
@@ -151,7 +251,7 @@ const bundleWarningCheck = (
     isMissingImage;
   const target: SubmissionCheckTarget = isCitation
     ? 'references'
-    : isUnknownCrossReference || isUnknownPlacement
+    : isUnknownCrossReference || isUnknownPlacement || isBareCitation
       ? 'write'
       : isMissingEquation || isMissingImage || isDuplicatePlacement
         ? 'figures'
@@ -171,7 +271,9 @@ const bundleWarningCheck = (
               ? 'Missing figure image'
               : isDuplicatePlacement
                 ? 'Duplicate asset placement'
-                : 'Formatting issue',
+                : isBareCitation
+                  ? 'Citation without brackets'
+                  : 'Formatting issue',
     detail: warning,
     severity: isHardError ? 'ERROR' : 'WARNING',
     target,
@@ -251,6 +353,8 @@ export const validateSubmission = (
     target: 'references',
   });
 
+  checks.push(...uncitedReferencesCheck(bundle));
+
   checks.push(
     ...bundle.warnings.map((warning, index) =>
       bundleWarningCheck(warning, index),
@@ -258,27 +362,46 @@ export const validateSubmission = (
   );
 
   const headings = headingNames(bundle);
-  for (const declaration of [
-    { id: 'funding', patterns: ['funding'] },
-    {
-      id: 'competing-section',
-      patterns: ['competing interests', 'conflicts of interest'],
-    },
-    {
-      id: 'data-availability',
-      patterns: ['data availability', 'availability of data'],
-    },
-  ]) {
-    const present = declaration.patterns.some((pattern) =>
-      [...headings].some((heading) => heading.includes(pattern)),
-    );
+  const isCopernicus = style.profileKey === COPERNICUS_PROFILE_KEY;
+  const sectionTypes = new Set(
+    manuscriptSectionsForExport(bundle.sourceInput).map(
+      (section) => section.sectionType,
+    ),
+  );
+  for (const declaration of declarationChecks(isCopernicus)) {
+    const present =
+      sectionTypes.has(declaration.sectionType) ||
+      declaration.patterns.some((pattern) =>
+        headings.some((heading) => heading.includes(pattern)),
+      );
     checks.push({
       id: declaration.id,
-      label: declaration.patterns[0]
-        .split(' ')
-        .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
-        .join(' '),
-      detail: present ? 'Section included' : 'Add this declaration section',
+      label: declaration.label,
+      detail: present
+        ? 'Section included'
+        : (declaration.missing ?? 'Add this declaration section'),
+      severity: present ? 'READY' : 'WARNING',
+      target: 'write',
+    });
+  }
+
+  const codeMention = isCopernicus
+    ? CODE_MENTION.exec(
+        bundle.nodes
+          .map((node) => (node.kind === 'prose' ? node.markdown : ''))
+          .join('\n'),
+      )?.[0]
+    : undefined;
+  if (codeMention !== undefined) {
+    const present = headings.some((heading) =>
+      /\bcode\b.*\bavailability|availability\b.*\bcode\b/.test(heading),
+    );
+    checks.push({
+      id: 'code-availability',
+      label: 'Code availability',
+      detail: present
+        ? 'Section included'
+        : `The text mentions "${codeMention}". Add a "Code availability" or "Code and data availability" section`,
       severity: present ? 'READY' : 'WARNING',
       target: 'write',
     });
@@ -330,6 +453,18 @@ export const validateSubmission = (
     // same missing material reads as two different problems.
     const artifactCheckedKeys = new Set(style.requiredArtifacts ?? []);
     for (const item of requirementItems) {
+      const maximum = item.definition.maxCharacters;
+      if (item.filled && maximum !== undefined) {
+        const length = item.value.trim().length;
+        checks.push({
+          id: `journal-requirement-${item.definition.key}`,
+          label: item.definition.label,
+          detail: `${length} of ${maximum} characters`,
+          severity: length > maximum ? 'WARNING' : 'READY',
+          target: 'submission',
+        });
+        continue;
+      }
       if (!item.required || item.filled) continue;
       if (artifactCheckedKeys.has(item.definition.key)) continue;
       // Satisfied by the package contents rather than a free-text field.

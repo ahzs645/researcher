@@ -1,4 +1,5 @@
 import {
+  MANUSCRIPT_EXPORT_STYLE_OVERRIDE_KEYS,
   citationSettingsForMode,
   citationStyleKeyFromStyle,
   citationSettingsForStyle,
@@ -23,6 +24,31 @@ describe('manuscript export style overrides', () => {
       bodyFontSize: 11,
       pageNumbering: true,
       supplementCoverPage: false,
+    });
+  });
+
+  it('keeps every setting the export page can change', () => {
+    for (const key of MANUSCRIPT_EXPORT_STYLE_OVERRIDE_KEYS) {
+      const candidates = ['AUTHOR_DATE', 12.5, true];
+      const kept = candidates.filter((value) => {
+        const saved = parseManuscriptExportStyleOverrides(
+          JSON.stringify({ [key]: value }),
+        );
+        return saved[key] === value;
+      });
+      expect({ key, kept: kept.length }).toEqual({ key, kept: 1 });
+    }
+  });
+
+  it('keeps the first-line indent and the uncited-references choice', () => {
+    const serialized = serializeManuscriptExportStyleOverrides({
+      paragraphFirstLineIndent: 0.5,
+      includeUncitedReferences: true,
+    });
+
+    expect(parseManuscriptExportStyleOverrides(serialized)).toEqual({
+      paragraphFirstLineIndent: 0.5,
+      includeUncitedReferences: true,
     });
   });
 

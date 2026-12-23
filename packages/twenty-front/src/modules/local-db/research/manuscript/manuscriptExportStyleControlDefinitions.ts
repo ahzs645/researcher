@@ -478,7 +478,7 @@ export const MANUSCRIPT_STYLE_CONTROL_GROUPS: ManuscriptStyleControlGroup[] = [
     id: 'citations',
     title: 'Citations',
     description:
-      'CSL formatting details for the citation style selected above.',
+      'CSL formatting details for the citation style selected above, and which references are printed.',
     texts: [
       {
         id: 'manuscript-export-citation-style-input',
@@ -500,6 +500,17 @@ export const MANUSCRIPT_STYLE_CONTROL_GROUPS: ManuscriptStyleControlGroup[] = [
           { value: 'NUMERIC_SUPERSCRIPT', label: 'Numeric superscript¹' },
           { value: 'AUTHOR_DATE', label: 'Author–date (Smith, 2024)' },
           { value: 'AUTHOR_NUMBER', label: 'Author + number' },
+        ],
+      },
+      {
+        id: 'manuscript-export-uncited-references-select',
+        label: 'References the text never cites',
+        field: 'includeUncitedReferences',
+        defaultValue: 'false',
+        valueType: 'BOOLEAN',
+        options: [
+          { value: 'false', label: 'Leave out of the list' },
+          { value: 'true', label: 'Print them too' },
         ],
       },
     ],

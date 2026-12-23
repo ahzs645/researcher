@@ -174,4 +174,15 @@ describe('manuscriptMarkdownToHtml', () => {
     expect(html).toContain('<th colspan="2">Percent Censored</th>');
     expect(html).toContain('<td>n&lt;50</td>');
   });
+
+  it('reads dollar signs, scripts and escapes like the other exports', () => {
+    expect(
+      manuscriptInlineToHtml(
+        'It cost $5 and $10. Here $a^*b^*$ for EC^b^, \\*n\\* = 3 and __bold__.',
+        context(),
+      ),
+    ).toBe(
+      'It cost $5 and $10. Here <math-inline>a^*b^*</math-inline> for EC<sup>b</sup>, *n* = 3 and <strong>bold</strong>.',
+    );
+  });
 });

@@ -206,3 +206,36 @@ describe('a drawn diagram in JATS', () => {
     expect(xml).toContain('<graphic xlink:href="figures/Figure-1.png"/>');
   });
 });
+
+describe('formulas and scripts in JATS', () => {
+  it('leaves money alone and keeps raised, lowered and linked text', () => {
+    const jats = buildJatsArticle(
+      buildManuscriptBundle({
+        ...input,
+        sections: [
+          {
+            id: 'res',
+            name: 'Loss of $\\tau$',
+            sectionType: 'RESULTS',
+            placement: 'MAIN',
+            orderIndex: 0,
+            content:
+              'It cost $5 and $10. Here $a^*b^* < c$ for CO<sub>2</sub> at m<sup>−3</sup>, \\*n\\* = 3, [the archive](https://example.org/a).',
+          },
+        ],
+      }),
+    );
+
+    expect(
+      new DOMParser()
+        .parseFromString(jats, 'text/xml')
+        .querySelector('parsererror'),
+    ).toBeNull();
+    expect(jats).toContain(
+      '<title>Loss of <inline-formula><tex-math>\\tau</tex-math></inline-formula></title>',
+    );
+    expect(jats).toContain(
+      '<p>It cost $5 and $10. Here <inline-formula><tex-math>a^*b^* &lt; c</tex-math></inline-formula> for CO<sub>2</sub> at m<sup>−3</sup>, *n* = 3, <ext-link ext-link-type="uri" xlink:href="https://example.org/a">the archive</ext-link>.</p>',
+    );
+  });
+});

@@ -3,7 +3,9 @@ import {
   citationAnchorKeys,
 } from './manuscriptCitations';
 import { CROSS_REF_ANCHOR_PATTERN } from './manuscriptCrossReference';
-import { manuscriptScriptSegments } from './manuscriptScripts';
+import { PANDOC_SCRIPT } from './manuscriptInlineMath';
+import { protectMarkdownMath } from './manuscriptMathProtection';
+import { scriptMarkersToTags } from './manuscriptScripts';
 import { parseManuscriptTableGrid } from './manuscriptTableGrid';
 
 // Markdown → HTML for the self-contained HTML export. Deliberately narrow: the
@@ -30,6 +32,9 @@ export type ManuscriptHtmlRenderContext = {
 };
 
 const PLACEHOLDER = '\u0000';
+
+// `\*` in the text is an asterisk, not emphasis.
+export const ESCAPED_CHARACTER = /\\([\\`*_$#~^<>[\]()|])/g;
 
 // Tags the manuscript pipeline itself emits (cross-reference anchors, script
 // runs). Anything else — `<50%`, a stray `<` in prose — is escaped as text.
@@ -77,17 +82,6 @@ export const sanitizeUrl = (url: string): string => {
     : '#';
 };
 
-const scriptMarkersToHtml = (value: string): string =>
-  manuscriptScriptSegments(value)
-    .map((segment) =>
-      segment.position === 'SUPERSCRIPT'
-        ? `<sup>${segment.text}</sup>`
-        : segment.position === 'SUBSCRIPT'
-          ? `<sub>${segment.text}</sub>`
-          : segment.text,
-    )
-    .join('');
-
 export const manuscriptInlineToHtml = (
   text: string,
   context: ManuscriptHtmlRenderContext,
@@ -104,12 +98,20 @@ export const manuscriptInlineToHtml = (
     )
     .replace(CROSS_REF_ANCHOR_PATTERN, (_match, key: string, label: string) =>
       protect(context.renderCrossReference(key, label)),
-    )
-    .replace(/\$([^$\n]+)\$/g, (_match, latex: string) =>
-      protect(context.renderInlineMath(latex)),
-    )
+    );
+  // The same reading of `$` as every other export: "$5 and $10" is money.
+  working = protectMarkdownMath(working, (source) =>
+    protect(
+      source.startsWith('$$')
+        ? context.renderDisplayMath(source.slice(2, -2).trim())
+        : context.renderInlineMath(source.slice(1, -1)),
+    ),
+  )
     .replace(/`([^`]+)`/g, (_match, code: string) =>
       protect(`<code>${escapeHtml(code)}</code>`),
+    )
+    .replace(ESCAPED_CHARACTER, (_match, character: string) =>
+      protect(escapeHtml(character)),
     )
     .replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, (_match, alt: string, src) =>
       protect(
@@ -120,6 +122,13 @@ export const manuscriptInlineToHtml = (
       PASSTHROUGH_TAG,
       (_match, closing: string, name: string, attributes: string) =>
         protect(sanitizePassthroughTag(closing, name, attributes)),
+    )
+    .replace(PANDOC_SCRIPT, (_match, raised?: string, lowered?: string) =>
+      protect(
+        raised === undefined
+          ? `<sub>${escapeHtml(lowered ?? '')}</sub>`
+          : `<sup>${escapeHtml(raised)}</sup>`,
+      ),
     );
 
   working = escapeHtml(working);
@@ -131,11 +140,12 @@ export const manuscriptInlineToHtml = (
         `<a href="${escapeHtmlAttribute(sanitizeUrl(href))}">${label}</a>`,
     )
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(?<![_\w])__([^_\n]+)__(?!\w)/g, '<strong>$1</strong>')
     .replace(/(?<![*\w])\*([^*\n]+)\*(?!\w)/g, '<em>$1</em>')
     .replace(/(?<![_\w])_([^_\n]+)_(?!\w)/g, '<em>$1</em>')
     .replace(/~~([^~]+)~~/g, '<del>$1</del>');
 
-  working = scriptMarkersToHtml(working);
+  working = scriptMarkersToTags(working);
 
   return working.replace(
     new RegExp(`${PLACEHOLDER}(\\d+)${PLACEHOLDER}`, 'g'),

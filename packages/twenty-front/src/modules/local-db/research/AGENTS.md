@@ -182,6 +182,11 @@ necessary. For PDFs, verify extracted text against rendered pages. A scanned or
 custom-encoded PDF may not contain usable text; request or use a DOCX source
 instead of silently importing garbled text.
 
+A Word file can hold more than the import takes: comments, notes, tracked
+changes, embedded objects. The wizard lists them before anything is written
+(`fileNotices`). Pass that list on, with the text of each comment. Comments are
+not imported.
+
 ### 2. Parse without inventing
 
 Preserve source wording, ordering, emphasis, and relationships. Normalization is
@@ -305,6 +310,12 @@ the inventory, link reconciliation, preflight, and export verification.
 
 - `manuscript/manuscriptDocxFile.ts`: source-file reader.
 - `manuscript/manuscriptDocImport.ts`: document parsing and extraction.
+- `manuscript/manuscriptWordInline.ts`: formatting, links and equations of a Word
+  paragraph.
+- `manuscript/manuscriptWordNotices.ts`: what a Word file holds that is not
+  imported, or is taken as final.
+- `manuscript/manuscriptInlineMath.ts`: maths and scripts inside one string, on
+  their way to Word and PDF.
 - `manuscript/manuscriptImportBlocks.ts`: reviewable block model.
 - `manuscript/manuscriptImportPrepare.ts`: normalization and reconciliation.
 - `import-wizard/`: upload, mapping, review, commit, retry, and rollback UI.

@@ -58,3 +58,15 @@ export const manuscriptScriptSegments = (
   flush();
   return segments;
 };
+
+// `<sup>` and `<sub>` mean the same in HTML and in JATS.
+export const scriptMarkersToTags = (value: string): string =>
+  manuscriptScriptSegments(value)
+    .map((segment) =>
+      segment.position === 'SUPERSCRIPT'
+        ? `<sup>${segment.text}</sup>`
+        : segment.position === 'SUBSCRIPT'
+          ? `<sub>${segment.text}</sub>`
+          : segment.text,
+    )
+    .join('');

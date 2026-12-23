@@ -11,6 +11,10 @@ import { prepareManuscriptBundleWithCsl } from './manuscriptCslIntegration';
 import { withCitationFormattingReport } from './manuscriptExportProvenance';
 import { prepareManuscriptDiagramImages } from './manuscriptDiagram';
 import { type ExportFile, type ManuscriptExporter } from './manuscriptExport';
+import { ESCAPED_CHARACTER } from './manuscriptHtmlMarkdown';
+import { markScriptTags } from './manuscriptInlineMath';
+import { protectMarkdownMath } from './manuscriptMathProtection';
+import { scriptMarkersToTags } from './manuscriptScripts';
 import {
   parseManuscriptTableGrid,
   type ManuscriptTableCell,
@@ -32,19 +36,33 @@ const escapeXml = (value: string): string =>
 // Inline Markdown → JATS inline elements. Citations/cross-refs are already
 // rendered to their final labels by the bundle, so they stay plain text.
 const inlineToJats = (markdown: string): string => {
-  let out = escapeXml(markdown);
-  out = out.replace(/\*\*([^*]+)\*\*/g, '<bold>$1</bold>');
-  out = out.replace(/\*([^*]+)\*/g, '<italic>$1</italic>');
-  out = out.replace(/`([^`]+)`/g, '<monospace>$1</monospace>');
-  out = out.replace(
-    /\$\$([^$]+)\$\$/g,
-    '<disp-formula><tex-math>$1</tex-math></disp-formula>',
+  const finished: string[] = [];
+  const keep = (xml: string): string => `\u0000${finished.push(xml) - 1}\u0000`;
+  const withoutMath = protectMarkdownMath(markdown, (source) =>
+    keep(
+      source.startsWith('$$')
+        ? `<disp-formula><tex-math>${escapeXml(source.slice(2, -2))}</tex-math></disp-formula>`
+        : `<inline-formula><tex-math>${escapeXml(source.slice(1, -1))}</tex-math></inline-formula>`,
+    ),
+  )
+    .replace(/`([^`]+)`/g, (_match, code: string) =>
+      keep(`<monospace>${escapeXml(code)}</monospace>`),
+    )
+    .replace(ESCAPED_CHARACTER, (_match, character: string) =>
+      keep(escapeXml(character)),
+    );
+  const styled = escapeXml(markScriptTags(withoutMath))
+    .replace(
+      /\[([^\]]+)\]\((?:&lt;)?(https?:\/\/[^\s]+?)(?:&gt;)?\)/g,
+      '<ext-link ext-link-type="uri" xlink:href="$2">$1</ext-link>',
+    )
+    .replace(/\*\*([^*]+)\*\*/g, '<bold>$1</bold>')
+    .replace(/(?<![_\w])__([^_\n]+)__(?!\w)/g, '<bold>$1</bold>')
+    .replace(/\*([^*]+)\*/g, '<italic>$1</italic>');
+  return scriptMarkersToTags(styled).replace(
+    /\u0000(\d+)\u0000/g,
+    (_match, index: string) => finished[Number(index)] ?? '',
   );
-  out = out.replace(
-    /\$([^$\n]+)\$/g,
-    '<inline-formula><tex-math>$1</tex-math></inline-formula>',
-  );
-  return out;
 };
 
 const proseToJats = (markdown: string): string =>
@@ -271,7 +289,10 @@ const nodesToJats = (bundle: ManuscriptBundle): JatsPart => {
       }
       closeTo(node.level);
       openLevels.push(node.level);
-      target().push('   <sec>', `    <title>${escapeXml(node.text)}</title>`);
+      target().push(
+        '   <sec>',
+        `    <title>${inlineToJats(node.text)}</title>`,
+      );
       return;
     }
     if (node.kind === 'prose') {
@@ -312,7 +333,7 @@ export const buildJatsArticle = (bundle: ManuscriptBundle): string => {
       ? [`    <article-id pub-id-type="doi">${escapeXml(doi)}</article-id>`]
       : []),
     '    <title-group>',
-    `     <article-title>${escapeXml(metadata.title)}</article-title>`,
+    `     <article-title>${inlineToJats(metadata.title)}</article-title>`,
     '    </title-group>',
     ...(authors.length > 0
       ? [
@@ -325,7 +346,7 @@ export const buildJatsArticle = (bundle: ManuscriptBundle): string => {
         ]
       : []),
     ...affiliations.map(
-      (affiliation) => `    <aff>${escapeXml(affiliation)}</aff>`,
+      (affiliation) => `    <aff>${inlineToJats(affiliation)}</aff>`,
     ),
     ...(isNonEmptyString(metadata.correspondingAuthor)
       ? [

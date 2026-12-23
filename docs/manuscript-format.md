@@ -93,17 +93,19 @@ preparation step.
 Section content is Markdown with semantic tokens. These are the Pandoc-friendly
 forms the editor preserves and the exporters resolve against records.
 
-| Purpose          | Syntax                      | Example                                |
-| ---------------- | --------------------------- | -------------------------------------- |
-| Citation         | `[@key]`                    | `Evidence [@li2017].`                  |
-| Citation cluster | `[@first; @second]`         | `Prior work [@li2017; @smith2020].`    |
-| Locator          | `[@key, p. 42]`             | `Reported elsewhere [@li2017, p. 42].` |
-| Citation prefix  | `[see @key]`                | `[see @li2017]`                        |
-| Suppress author  | `[-@key]`                   | `Li's model [-@li2017]`                |
-| Cross-reference  | `[#asset-key]`              | `Shown in [#exposure-map].`            |
-| Asset placement  | `[[asset:asset-key]]`       | `[[asset:exposure-map]]`               |
-| Inline math      | `$latex$`                   | `$E = mc^2$`                           |
-| Display math     | `$$latex$$` alone on a line | `$$E = mc^2$$`                         |
+| Purpose          | Syntax                         | Example                                |
+| ---------------- | ------------------------------ | -------------------------------------- |
+| Citation         | `[@key]`                       | `Evidence [@li2017].`                  |
+| Citation cluster | `[@first; @second]`            | `Prior work [@li2017; @smith2020].`    |
+| Locator          | `[@key, p. 42]`                | `Reported elsewhere [@li2017, p. 42].` |
+| Citation prefix  | `[see @key]`                   | `[see @li2017]`                        |
+| Suppress author  | `[-@key]`                      | `Li's model [-@li2017]`                |
+| Cross-reference  | `[#asset-key]`                 | `Shown in [#exposure-map].`            |
+| Asset placement  | `[[asset:asset-key]]`          | `[[asset:exposure-map]]`               |
+| Inline math      | `$latex$`                      | `$E = mc^2$`                           |
+| Display math     | `$$latex$$` alone on a line    | `$$E = mc^2$$`                         |
+| Raised, lowered  | `<sup>…</sup>`, `<sub>…</sub>` | `CO<sub>2</sub>`, `m<sup>−3</sup>`     |
+| Note to self     | `<!-- text -->`                | `<!-- check this number -->`           |
 
 Rules:
 
@@ -117,6 +119,15 @@ Rules:
   warning that must be reviewed.
 - Escape with a backslash to keep a token literal: `\[@not-a-citation]`, `\$5`.
 - Tokens inside styled text, links and fenced code blocks stay literal.
+- `$` opens maths only when both signs hug their contents and no digit follows
+  the second one, so `$5 and $10` stays money.
+- Inline maths works in body text, headings, titles, captions and table cells. It
+  is an equation in Word, MathML in HTML and set as text in PDF, where a fraction
+  is written on one line.
+- Pandoc's `EC^b^` and `CO~2~` are read too; the editor saves them as tags.
+- A note shows as a chip in the section editor. It is never exported and does not
+  count as words.
+- `\tag{3}` in display math prints that label at the margin.
 - Keep ordinary unnumbered inline math inline. Use an equation asset only when
   the source numbers or cross-references the display equation.
 
@@ -201,6 +212,17 @@ do not silently retry a different formatter after a successful check.
 Caption and table-grid citations participate in the same CSL preparation.
 This records formatter application, not a guarantee of journal compliance or
 lossless rendering.
+
+### Headings, references and page furniture
+
+A section name is a level 1 heading, and `##` and `###` inside it are levels 2
+and 3. `sectionNumbering` numbers them (1, 2.1, 2.1.1); front and back matter stay
+unnumbered and supplement sections are S1, S2. `lineNumbering` and
+`pageNumbering` apply to Word and PDF.
+
+Only references the text cites are printed. The others appear as a readiness
+warning, and **References the text never cites** under _Citations_ prints them
+as well. A draft without a single linked citation prints its whole list.
 
 ## 5. Export targets
 
@@ -288,6 +310,26 @@ version-1 archives without the field still read. This historical field is not
 imported as current readiness: rebuilding the manuscript requires fresh
 citation preparation. No style bytes, renderer hash, or guide digest are
 asserted by the outcome record.
+
+### Reading a Word file back
+
+Researcher reads its own Word export back as the same sections, with these
+differences:
+
+- Each heading becomes a section of its own with a level, so `## Data` inside
+  _Methods_ returns as a level 2 section after it.
+- Numbered equations, figures and tables return as assets named after their
+  number (`imported-equation-3`), and references in the text link to them. A bare
+  "(3)" without "Eq." before it stays text.
+- Chart specs do not travel through Word. A chart returns as a picture.
+- Author-year citations link when exactly one entry in the reference list fits.
+
+Bold, italics, raised and lowered text, links, lists and equations are kept.
+Before anything is written, the import wizard lists what stays behind in the file
+(comments with author, passage and text, footnotes, endnotes, highlights, embedded
+objects, Word charts, headers and footers) and what it takes as final (tracked
+insertions, deletions, moves and formatting changes). **Comments are not
+imported.**
 
 **Word style import is styles, not a whole template.** Supplying your own
 `.docx` lifts `word/styles.xml` — fonts and heading styles — and uses it as the

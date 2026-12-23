@@ -58,5 +58,8 @@ export const metadataStoreState = createAtomFamilyState<
   key: 'metadataStoreState',
   defaultValue: METADATA_STORE_ITEM_INITIAL_VALUE,
   useLocalStorage: true,
-  localStorageOptions: { getOnInit: true },
+  // Every tab loads the metadata itself and clears it first. Following another
+  // tab would leave an open page without its objects while that tab starts,
+  // and take the page down with whatever was being typed.
+  localStorageOptions: { getOnInit: true, isSharedByTabs: false },
 });

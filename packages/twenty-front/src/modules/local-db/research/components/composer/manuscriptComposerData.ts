@@ -99,6 +99,11 @@ export const MANUSCRIPT_GQL = {
   targetJournal: { id: true },
 };
 
+// `manuscriptId` is what the lists of a paper's parts are filtered on. Without
+// it a save makes the changed part drop out of its list for a moment, and the
+// editor someone is typing in closes and opens on another section.
+const PAPER_LINK_GQL = { manuscript: { id: true }, manuscriptId: true };
+
 export const SECTION_GQL = {
   id: true,
   name: true,
@@ -111,7 +116,7 @@ export const SECTION_GQL = {
   wordCount: true,
   includeInExport: true,
   status: true,
-  manuscript: { id: true },
+  ...PAPER_LINK_GQL,
 };
 
 export const SECTION_SUMMARY_GQL = {
@@ -124,7 +129,7 @@ export const SECTION_SUMMARY_GQL = {
   wordCount: true,
   includeInExport: true,
   status: true,
-  manuscript: { id: true },
+  ...PAPER_LINK_GQL,
 };
 
 export const FIGURE_GQL = {
@@ -144,7 +149,7 @@ export const FIGURE_GQL = {
   tableData: true,
   equationLatex: true,
   diagramSource: true,
-  manuscript: { id: true },
+  ...PAPER_LINK_GQL,
   section: { id: true },
   dataset: { id: true },
 };
@@ -171,7 +176,7 @@ export const REFERENCE_GQL = {
   url: true,
   cslJson: true,
   notes: true,
-  manuscript: { id: true },
+  ...PAPER_LINK_GQL,
   project: { id: true },
 };
 

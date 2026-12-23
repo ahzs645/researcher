@@ -1,7 +1,15 @@
 import { atom } from 'jotai';
-import { atomWithStorage } from 'jotai/utils';
+import { atomWithStorage, createJSONStorage } from 'jotai/utils';
 
 import { type FamilyState } from '@/ui/utilities/state/jotai/types/FamilyState';
+
+const createStorageOfOneTab = <ValueType>() => {
+  const { subscribe: _subscribe, ...storage } = createJSONStorage<ValueType>(
+    () => localStorage,
+  );
+
+  return storage;
+};
 
 export const createAtomFamilyState = <ValueType, FamilyKey>({
   key,
@@ -12,7 +20,7 @@ export const createAtomFamilyState = <ValueType, FamilyKey>({
   key: string;
   defaultValue: ValueType;
   useLocalStorage?: boolean;
-  localStorageOptions?: { getOnInit?: boolean };
+  localStorageOptions?: { getOnInit?: boolean; isSharedByTabs?: boolean };
 }): FamilyState<ValueType, FamilyKey> => {
   const atomCache = new Map<
     string,
@@ -36,7 +44,9 @@ export const createAtomFamilyState = <ValueType, FamilyKey>({
       ? atomWithStorage<ValueType>(
           atomKey,
           defaultValue,
-          undefined,
+          localStorageOptions?.isSharedByTabs === false
+            ? createStorageOfOneTab<ValueType>()
+            : undefined,
           localStorageOptions ?? undefined,
         )
       : atom(defaultValue);

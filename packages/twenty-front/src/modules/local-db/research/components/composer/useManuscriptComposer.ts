@@ -35,6 +35,7 @@ import {
 import { type FigureStyle } from '@/local-db/research/manuscript/manuscriptFigureStyle';
 import { type ReferenceRecordUpdate } from '@/local-db/research/manuscript/manuscriptReferenceForm';
 import { type PortableManuscriptSource } from '@/local-db/research/manuscript/manuscriptPortableManifest';
+import { buildPortableManuscriptMetadata } from '@/local-db/research/manuscript/manuscriptPortableMetadata';
 import {
   parseManuscriptTitlePageExtraLines,
   serializeManuscriptTitlePageExtraLines,
@@ -283,43 +284,7 @@ export const useManuscriptComposer = () => {
   const portableSource = useMemo<PortableManuscriptSource | undefined>(() => {
     if (!isDefined(manuscript)) return undefined;
     return {
-      manuscript: {
-        title: manuscript.name ?? 'Untitled manuscript',
-        ...(isDefined(manuscript.manuscriptType)
-          ? { manuscriptType: manuscript.manuscriptType }
-          : {}),
-        ...(isDefined(manuscript.status) ? { status: manuscript.status } : {}),
-        ...(isDefined(manuscript.targetVenue)
-          ? { targetVenue: manuscript.targetVenue }
-          : {}),
-        ...(isDefined(manuscript.doi) ? { doi: manuscript.doi } : {}),
-        ...(isDefined(manuscript.authorLine)
-          ? { authorLine: manuscript.authorLine }
-          : {}),
-        ...(isDefined(manuscript.affiliations)
-          ? { affiliations: manuscript.affiliations }
-          : {}),
-        ...(parseManuscriptTitlePageExtraLines(manuscript.titlePageExtraLines)
-          .length > 0
-          ? {
-              titlePageExtraLines: parseManuscriptTitlePageExtraLines(
-                manuscript.titlePageExtraLines,
-              ),
-            }
-          : {}),
-        ...(isDefined(manuscript.correspondingAuthor)
-          ? { correspondingAuthor: manuscript.correspondingAuthor }
-          : {}),
-        ...(isDefined(manuscript.supplementTitle)
-          ? { supplementTitle: manuscript.supplementTitle }
-          : {}),
-        ...(isDefined(manuscript.supplementAuthorLine)
-          ? { supplementAuthorLine: manuscript.supplementAuthorLine }
-          : {}),
-        ...(isDefined(manuscript.supplementAffiliations)
-          ? { supplementAffiliations: manuscript.supplementAffiliations }
-          : {}),
-      },
+      manuscript: buildPortableManuscriptMetadata(manuscript),
       sections,
       figures,
       references,

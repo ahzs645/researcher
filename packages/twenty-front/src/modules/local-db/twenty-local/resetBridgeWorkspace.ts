@@ -1,44 +1,55 @@
 import Dexie from 'dexie';
 
-import {
-  BRIDGE_SYSTEM_DEXIE_NAME,
-  closeBridgeSystemDexieForReset,
-} from '@/local-db/data-source/bridgeSystemDexie';
+import { getBridgeDatabaseNames } from '@/local-db/data-source/bridgeDatabaseNames';
+import { closeBridgeSystemDexieForReset } from '@/local-db/data-source/bridgeSystemDexie';
 import { closeBridgeDataSourceForReset } from '@/local-db/data-source/buildBridgeDataSource';
-import { clearResearchSeedMode } from '@/local-db/twenty-local/getResearchSeedMode';
-import { getTwentyRawPathPrefix } from '@/local-db/twenty-local/getTwentyPublicBasePath';
+import { getBridgeRelativePathname } from '@/local-db/twenty-local/getBridgeRelativePathname';
+import {
+  clearResearchSeedMode,
+  type ResearchSeedMode,
+} from '@/local-db/twenty-local/getResearchSeedMode';
 
-// Records Dexie database (kept in sync with `buildBridgeDataSource.ts`).
-const BRIDGE_RECORDS_DEXIE_NAME = 'twenty-bridge-data-source';
+// Automated tests set this session storage key to the word below before they
+// open `/reset`, which then erases without asking. A link cannot set it: only a
+// script already running on this site can.
+export const RESET_CONFIRMATION_STORAGE_KEY = 'researcher-confirm-reset';
+export const RESET_CONFIRMATION_WORD = 'erase';
 
-// `/reset` wipes the local bridge back to a fresh, blank workspace: both Dexie
-// databases (records + system) plus the demo-seed opt-in. The first-run persona
-// picker then shows again on next boot. Path-triggered to match the app's other
-// bridge controls (`/demo`, `/localdb`, `/convex`).
+// A paper's save points are kept next to the records they describe.
+export const getBridgeHistoryDatabaseName = (mode: ResearchSeedMode): string =>
+  `${getBridgeDatabaseNames(mode).records}-history`;
+
+// `/reset` asks before it erases anything. The address alone does nothing but
+// open the question.
 export const isBridgeResetPath = (): boolean => {
   if (typeof window === 'undefined') return false;
-
-  // Strip the deploy sub-path (e.g. `/researcher`) so `/reset` matches under
-  // project-site deployments too.
-  const rawPathPrefix = getTwentyRawPathPrefix();
-  const pathname =
-    rawPathPrefix.length > 0 &&
-    window.location.pathname.startsWith(rawPathPrefix)
-      ? window.location.pathname.slice(rawPathPrefix.length) || '/'
-      : window.location.pathname;
+  const pathname = getBridgeRelativePathname();
 
   return pathname === '/reset' || pathname.startsWith('/reset/');
 };
 
-// Delete both bridge databases and clear the demo flag. Call this before
-// anything opens a Dexie connection (i.e. at boot) so the deletes don't block
-// on an open handle.
-export const resetBridgeWorkspace = async (): Promise<void> => {
+// Good for one reset: the key is removed as it is read.
+export const takeAutomatedResetConfirmation = (): boolean => {
+  const confirmation = window.sessionStorage.getItem(
+    RESET_CONFIRMATION_STORAGE_KEY,
+  );
+  window.sessionStorage.removeItem(RESET_CONFIRMATION_STORAGE_KEY);
+
+  return confirmation === RESET_CONFIRMATION_WORD;
+};
+
+// Deletes the databases of the workspace or of the demo, never both, and goes
+// back to the workspace. The first-run persona picker then shows again.
+export const resetBridgeWorkspace = async (
+  mode: ResearchSeedMode,
+): Promise<void> => {
   closeBridgeDataSourceForReset();
   closeBridgeSystemDexieForReset();
-  await Promise.all([
-    Dexie.delete(BRIDGE_RECORDS_DEXIE_NAME),
-    Dexie.delete(BRIDGE_SYSTEM_DEXIE_NAME),
-  ]);
+  const { records, system } = getBridgeDatabaseNames(mode);
+  await Promise.all(
+    [records, system, getBridgeHistoryDatabaseName(mode)].map((databaseName) =>
+      Dexie.delete(databaseName),
+    ),
+  );
   clearResearchSeedMode();
 };

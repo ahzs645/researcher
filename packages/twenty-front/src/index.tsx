@@ -1,3 +1,4 @@
+import { Provider as JotaiProvider } from 'jotai';
 import ReactDOM from 'react-dom/client';
 
 import { App } from '@/app/components/App';
@@ -5,6 +6,7 @@ import {
   getTwentyDataBridgeConfig,
   isTwentyDataBridgeConfigured,
 } from '@/local-db/twenty-local/getTwentyDataBridgeConfig';
+import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import 'react-loading-skeleton/dist/skeleton.css';
 import 'twenty-ui/style.css';
 import 'twenty-ui/theme-light.css';
@@ -24,7 +26,11 @@ const renderApp = async () => {
       { seedTwentyBridgeAuthState },
       { getTwentyLocalObjectRoutePath, defaultTwentyLocalObjectConfig },
       { ensureBridgeDataSourceSeeded },
-      { isBridgeResetPath, resetBridgeWorkspace },
+      {
+        isBridgeResetPath,
+        resetBridgeWorkspace,
+        takeAutomatedResetConfirmation,
+      },
       { getTwentyRawPathPrefix },
     ] = await Promise.all([
       import('@/local-db/twenty-local/startLocalTwentyWorker'),
@@ -39,11 +45,35 @@ const renderApp = async () => {
     // `window.location.pathname` includes it but our route constants don't.
     const rawPathPrefix = getTwentyRawPathPrefix();
 
-    // `/reset` wipes the bridge first, while nothing holds a Dexie connection,
-    // then drops back to the index so the rest of boot re-seeds it blank.
+    // `/reset` asks first, and nothing else starts while it does, so no
+    // database is open. Tests can confirm beforehand; a link cannot.
     if (isBridgeResetPath()) {
-      await resetBridgeWorkspace();
-      window.history.replaceState(null, '', rawPathPrefix || '/');
+      if (takeAutomatedResetConfirmation()) {
+        await resetBridgeWorkspace('blank');
+        await resetBridgeWorkspace('demo');
+        window.history.replaceState(null, '', `${rawPathPrefix}/`);
+      } else {
+        const [{ BridgeResetPage }, { getResearchSeedMode }] =
+          await Promise.all([
+            import('@/local-db/twenty-local/BridgeResetPage'),
+            import('@/local-db/twenty-local/getResearchSeedMode'),
+          ]);
+        const openWorkspace = () =>
+          window.location.replace(`${rawPathPrefix}/`);
+        root.render(
+          <JotaiProvider store={jotaiStore}>
+            <BridgeResetPage
+              initialMode={getResearchSeedMode()}
+              onCancel={openWorkspace}
+              onErase={async (mode) => {
+                await resetBridgeWorkspace(mode);
+                openWorkspace();
+              }}
+            />
+          </JotaiProvider>,
+        );
+        return;
+      }
     }
 
     seedTwentyBridgeAuthState();

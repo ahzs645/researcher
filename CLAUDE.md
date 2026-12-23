@@ -44,7 +44,8 @@ template.
 To run the research app: `npx nx start twenty-front`, then open
 `http://localhost:3001/demo` for the worked example. A bare `/` is not empty —
 blank mode seeds the starter journal templates but no sample research records;
-`/reset` wipes it. On localhost the local bridge engages automatically.
+`/demo` keeps its samples in a database of its own, and `/reset` asks before it
+erases (automated tests: see `docs/offline-and-hosting.md`). On localhost the local bridge engages automatically.
 
 ## Key Commands
 

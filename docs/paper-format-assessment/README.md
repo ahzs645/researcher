@@ -60,7 +60,7 @@ are repurposed. See `research/README.md` for the merge points.
   the 3 journal templates, 4 manuscripts (one fully written), figures, tables and
   references.
 
-`/reset` wipes IndexedDB back to blank. So the "demo interface" the templates live
+`/reset` erases the workspace after asking. So the "demo interface" the templates live
 in is specifically the `?demo=1` seed — a first-time visitor on the bare URL sees
 none of it.
 

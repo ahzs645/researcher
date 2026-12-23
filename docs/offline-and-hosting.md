@@ -61,8 +61,8 @@ This is the real cost, and it is not a bug to be fixed later:
   per-device. There is no sync, no cross-device access, no server-side backup.
 - **No sharing or collaboration.** No accounts, no permissions, no multi-user
   anything. Two people cannot work on one manuscript.
-- **Clearing site data destroys the workspace.** So does `/reset`, by design.
-  The portable research ZIP is the backup — export it.
+- **Clearing site data destroys the workspace.** So does `/reset`, once you
+  confirm it. The portable research ZIP is the backup — export it.
 - **No server-side jobs.** Nothing scheduled, no background processing, no
   email.
 
@@ -71,16 +71,43 @@ parity work, not the default.
 
 ## Seeding and reset
 
-| URL                        | Effect                                                                        |
-| -------------------------- | ----------------------------------------------------------------------------- |
-| `/`                        | Blank workspace — the default for a fresh browser                             |
-| `/demo` or `?demo=1`       | Seeds the sample dataset: journal templates, manuscripts, figures, references |
-| `/reset`                   | Wipes IndexedDB back to blank and clears the persisted seed choice            |
-| `/localdb` or `?localdb=1` | Forces the local bridge on a non-localhost host                               |
+| URL                        | Effect                                                               |
+| -------------------------- | -------------------------------------------------------------------- |
+| `/`                        | Your workspace, blank in a fresh browser. Also leaves the demo       |
+| `/demo` or `?demo=1`       | The demo, with sample manuscripts, figures and references            |
+| `/reset`                   | Asks what to erase, offers a copy, and erases only what is confirmed |
+| `/localdb` or `?localdb=1` | Forces the local bridge on a non-localhost host                      |
 
 A first-time visitor on the bare URL gets the starter journal-template library
 but no sample research records, so formatting works immediately while the
-workspace stays free of demo content. `/demo` adds the worked example.
+workspace stays free of demo content.
+
+### The demo is a separate workspace
+
+`/demo` opens databases of its own (`data-source/bridgeDatabaseNames.ts`), so it
+cannot clear, change or mix with your workspace. What you write in the demo stays
+in the demo. The choice lasts for the browser tab; a banner shows it, and `/`
+leaves it.
+
+Before December 2026 the samples were loaded into the workspace itself. Nothing
+was moved or deleted when the two were separated: those samples, and any edits
+made to them, are still in the workspace at `/`. Opening `/demo` now shows fresh
+samples, and its banner says how many papers the workspace holds.
+
+### Erasing
+
+`/reset` by itself changes nothing. It opens a page that counts and names the
+papers that would go, says that save points go with them, and offers a ZIP with
+one portable research ZIP per paper. Erasing needs a typed word and a click, and
+covers the workspace or the demo, not both.
+
+An automated test can confirm beforehand from a script on the page, which no link
+can do. It works once, and erases the workspace and the demo:
+
+```js
+window.sessionStorage.setItem('researcher-confirm-reset', 'erase');
+window.location.assign('/reset');
+```
 
 ## Backing up a workspace
 

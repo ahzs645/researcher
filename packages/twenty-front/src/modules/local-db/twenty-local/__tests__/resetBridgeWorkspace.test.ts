@@ -1,8 +1,14 @@
+import 'fake-indexeddb/auto';
+
 import Dexie from 'dexie';
 
+import { getBridgeDatabaseNames } from '@/local-db/data-source/bridgeDatabaseNames';
 import {
+  getBridgeHistoryDatabaseName,
   isBridgeResetPath,
+  RESET_CONFIRMATION_STORAGE_KEY,
   resetBridgeWorkspace,
+  takeAutomatedResetConfirmation,
 } from '@/local-db/twenty-local/resetBridgeWorkspace';
 import { getTwentyRawPathPrefix } from '@/local-db/twenty-local/getTwentyPublicBasePath';
 
@@ -38,23 +44,53 @@ describe('isBridgeResetPath', () => {
   });
 });
 
+describe('takeAutomatedResetConfirmation', () => {
+  beforeEach(() => window.sessionStorage.clear());
+
+  it('cannot be given by an address', () => {
+    setUrl(`/reset?${RESET_CONFIRMATION_STORAGE_KEY}=erase&confirm=1#erase`);
+    expect(takeAutomatedResetConfirmation()).toBe(false);
+  });
+
+  it('is good for one reset', () => {
+    window.sessionStorage.setItem(RESET_CONFIRMATION_STORAGE_KEY, 'erase');
+    expect(takeAutomatedResetConfirmation()).toBe(true);
+    expect(takeAutomatedResetConfirmation()).toBe(false);
+  });
+});
+
 describe('resetBridgeWorkspace', () => {
-  beforeEach(() => {
+  const databasesOf = (mode: 'blank' | 'demo') => [
+    ...Object.values(getBridgeDatabaseNames(mode)),
+    getBridgeHistoryDatabaseName(mode),
+  ];
+
+  beforeEach(async () => {
     window.sessionStorage.clear();
+    for (const name of [...databasesOf('blank'), ...databasesOf('demo')]) {
+      const database = new Dexie(name);
+      database.version(1).stores({ manuscript: 'id' });
+      await database.open();
+      database.close();
+    }
   });
 
-  it('deletes both bridge databases and clears the demo opt-in', async () => {
-    const deleteSpy = jest
-      .spyOn(Dexie, 'delete')
-      .mockResolvedValue(undefined as never);
-    window.sessionStorage.setItem('research-seed-mode', 'demo');
+  it.each([
+    ['blank', 'demo'],
+    ['demo', 'blank'],
+  ] as const)(
+    'erases the %s records, settings and save points, and leaves %s alone',
+    async (erased, kept) => {
+      window.sessionStorage.setItem('researcher-workspace-choice', 'demo');
 
-    await resetBridgeWorkspace();
+      await resetBridgeWorkspace(erased);
 
-    expect(deleteSpy).toHaveBeenCalledWith('twenty-bridge-data-source');
-    expect(deleteSpy).toHaveBeenCalledWith('twenty-bridge-system-data-source');
-    expect(window.sessionStorage.getItem('research-seed-mode')).toBeNull();
-
-    deleteSpy.mockRestore();
-  });
+      expect((await Dexie.getDatabaseNames()).sort()).toEqual(
+        databasesOf(kept).sort(),
+      );
+      expect(
+        window.sessionStorage.getItem('researcher-workspace-choice'),
+      ).toBeNull();
+    },
+  );
 });

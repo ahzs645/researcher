@@ -27,16 +27,18 @@ Open `http://localhost:3001`. On localhost the local (Dexie/IndexedDB) bridge
 engages automatically — you do **not** need Postgres, Redis, `twenty-server`
 or the worker to use the research workspace or the manuscript composer.
 
-| URL                        | What it does                                                                  |
-| -------------------------- | ----------------------------------------------------------------------------- |
-| `/`                        | Fresh workspace — journal templates seeded, no sample research records        |
-| `/demo` or `?demo=1`       | Seeds the sample dataset: journal templates, manuscripts, figures, references |
-| `/reset`                   | Wipes IndexedDB back to blank                                                 |
-| `/compose?manuscript=<id>` | The manuscript composer                                                       |
+| URL                        | What it does                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------ |
+| `/`                        | Your workspace. A new one has journal templates and no sample records          |
+| `/demo` or `?demo=1`       | The demo: sample manuscripts, figures and references, kept in its own database |
+| `/reset`                   | Asks, offers a copy, then erases the workspace or only the demo                |
+| `/compose?manuscript=<id>` | The manuscript composer                                                        |
 
 A fresh `/` is not empty: blank mode seeds the starter journal-template
 library, so you can format a paper immediately. What it has none of is sample
-manuscripts, figures or references — for a worked example, start at `/demo`.
+manuscripts, figures or references — for a worked example, open `/demo`. The demo
+never touches your workspace: a banner says when you are in it, and `/` takes you
+back.
 
 ### Writing a manuscript
 

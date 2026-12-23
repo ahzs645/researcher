@@ -25,6 +25,17 @@ import {
 } from 'twenty-shared/data-source';
 import { FieldMetadataType } from 'twenty-shared/types';
 
+import {
+  createRecordBases,
+  type HeldBase,
+} from '@/local-db/data-source/recordBases';
+import {
+  askSaveConflict,
+  type SaveConflict,
+} from '@/local-db/data-source/saveConflicts';
+import { withPlainSaveErrors } from '@/local-db/data-source/saveErrors';
+import { announceWorkspaceChange } from '@/local-db/data-source/workspaceChanges';
+
 // One Dexie table per `nameSingular` from the bundle.
 // Indexes are derived from field metadata:
 // - `id` is always the primary key (records are `{id, ...}`)
@@ -99,7 +110,18 @@ export type DexieDataSourceOptions = {
 export type DexieDataSource = DataSource & {
   readonly db: DexieDatabaseHandle;
   reset: (seed?: Record<string, DataSourceRecord[]>) => Promise<void>;
+  // Call while a form keeps text: a save of these fields is then compared with
+  // what the form started from, not with what was read behind it since.
+  holdBase: (
+    objectName: string,
+    id: string,
+    values: Record<string, unknown>,
+  ) => HeldBase;
 };
+
+// Only these two need the other records of the table.
+const needsRecordPositions = (input: Record<string, unknown>): boolean =>
+  input.position === 'first' || input.position === 'last';
 
 export const createDexieDataSource = ({
   bundle,
@@ -124,6 +146,23 @@ export const createDexieDataSource = ({
     return db.table(objectName);
   };
 
+  const bases = createRecordBases();
+  const database: Dexie = db;
+
+  const announce = (objectName: string, recordIds: string[]) => {
+    if (recordIds.length > 0) {
+      announceWorkspaceChange({ databaseName, objectName, recordIds });
+    }
+  };
+
+  // Reading a record and writing it back happens in one transaction, so two
+  // overlapping saves cannot each work from the state before the other.
+  const inTransaction = <TResult>(
+    table: Table<DataSourceRecord, string>,
+    save: () => Promise<TResult>,
+  ): Promise<TResult> =>
+    withPlainSaveErrors(() => database.transaction('rw', table, save));
+
   const fetchRecords = async (
     objectName: string,
     args: { filter?: DataSourceFindManyArgs['filter'] },
@@ -145,6 +184,7 @@ export const createDexieDataSource = ({
     objectName: string,
     args: DataSourceFindManyArgs,
   ): Promise<DataSourceRecordPage> => {
+    const startedAt = bases.startReading();
     const matched = await fetchRecords(objectName, args);
     const sorted = [...matched].sort(orderByToComparator(args.orderBy ?? null));
 
@@ -159,6 +199,7 @@ export const createDexieDataSource = ({
           : sorted.length - baseIndex;
 
     const slice = sorted.slice(baseIndex, baseIndex + limit);
+    bases.noteRead(objectName, slice, startedAt);
     const startIndex = baseIndex;
     const endIndex = baseIndex + slice.length - 1;
 
@@ -178,7 +219,9 @@ export const createDexieDataSource = ({
     objectName: string,
     args: DataSourceFindOneArgs,
   ): Promise<DataSourceRecord | null> => {
+    const startedAt = bases.startReading();
     const matched = await fetchRecords(objectName, args);
+    bases.noteRead(objectName, matched.slice(0, 1), startedAt);
     return matched[0] ?? null;
   };
 
@@ -188,32 +231,41 @@ export const createDexieDataSource = ({
     context: DataSourceContext,
   ): Promise<DataSourceRecord> => {
     const table = tableFor(objectName);
-    const normalizedInput = applyDataSourceRecordPosition(
-      input,
-      await table.toArray(),
-    );
-    const now = new Date().toISOString();
-    const actor = buildActorFromContext(context);
-    const record: DataSourceRecord = {
-      id:
-        typeof normalizedInput.id === 'string'
-          ? normalizedInput.id
-          : crypto.randomUUID(),
-      ...normalizedInput,
-      ...(context.workspaceId ? { workspaceId: context.workspaceId } : {}),
-      ...(normalizedInput.createdBy === undefined
-        ? { createdBy: actor, updatedBy: actor }
-        : {}),
-      createdAt:
-        typeof normalizedInput.createdAt === 'string'
-          ? normalizedInput.createdAt
-          : now,
-      updatedAt: now,
-      deletedAt: null,
-    } as DataSourceRecord;
-    await table.put(record);
-    return record;
+    const created = await inTransaction(table, async () => {
+      const normalizedInput = applyDataSourceRecordPosition(
+        input,
+        needsRecordPositions(input) ? await table.toArray() : [],
+      );
+      const now = new Date().toISOString();
+      const actor = buildActorFromContext(context);
+      const record: DataSourceRecord = {
+        id:
+          typeof normalizedInput.id === 'string'
+            ? normalizedInput.id
+            : crypto.randomUUID(),
+        ...normalizedInput,
+        ...(context.workspaceId ? { workspaceId: context.workspaceId } : {}),
+        ...(normalizedInput.createdBy === undefined
+          ? { createdBy: actor, updatedBy: actor }
+          : {}),
+        createdAt:
+          typeof normalizedInput.createdAt === 'string'
+            ? normalizedInput.createdAt
+            : now,
+        updatedAt: now,
+        deletedAt: null,
+      } as DataSourceRecord;
+      await table.put(record);
+      return record;
+    });
+    bases.noteWritten(objectName, created);
+    announce(objectName, [created.id]);
+    return created;
   };
+
+  type UpdateOutcome =
+    | { saved: DataSourceRecord; writtenFields: string[] }
+    | { conflict: SaveConflict };
 
   const updateOne = async (
     objectName: string,
@@ -222,22 +274,99 @@ export const createDexieDataSource = ({
     context: DataSourceContext,
   ): Promise<DataSourceRecord> => {
     const table = tableFor(objectName);
-    const existing = await table.get(id);
-    if (!existing) throw new Error(`${objectName} not found: ${id}`);
-    const normalizedInput = applyDataSourceRecordPosition(
-      input,
-      await table.toArray(),
-    );
-    const actor = buildActorFromContext(context);
-    const next: DataSourceRecord = {
-      ...existing,
-      ...normalizedInput,
-      ...(normalizedInput.updatedBy === undefined ? { updatedBy: actor } : {}),
-      id: existing.id,
-      updatedAt: new Date().toISOString(),
-    };
-    await table.put(next);
-    return next;
+    let pendingInput = input;
+    let answered: Record<string, unknown> = {};
+    let isDeletionAnswered = false;
+
+    // Asks at most once for each version another tab saves in the meantime.
+    for (;;) {
+      const outcome = await inTransaction<UpdateOutcome>(table, async () => {
+        const existing = await table.get(id);
+        if (!existing) throw new Error(`${objectName} not found: ${id}`);
+
+        if (
+          existing.deletedAt &&
+          !isDeletionAnswered &&
+          !('deletedAt' in pendingInput) &&
+          bases.wasLive(objectName, id)
+        ) {
+          return {
+            conflict: {
+              kind: 'DELETED',
+              objectName,
+              record: existing,
+              fields: Object.entries(pendingInput)
+                .filter(([, value]) => typeof value === 'string')
+                .map(([name, mine]) => ({
+                  name,
+                  mine,
+                  theirs: existing[name],
+                })),
+            },
+          };
+        }
+
+        const compared = bases.compare(
+          objectName,
+          existing,
+          pendingInput,
+          answered,
+        );
+        if (compared.conflicts.length > 0) {
+          return {
+            conflict: {
+              kind: 'CHANGED',
+              objectName,
+              record: existing,
+              fields: compared.conflicts,
+            },
+          };
+        }
+        if (Object.keys(compared.input).length === 0) {
+          return { saved: existing, writtenFields: [] };
+        }
+
+        const normalizedInput = applyDataSourceRecordPosition(
+          compared.input,
+          needsRecordPositions(compared.input) ? await table.toArray() : [],
+        );
+        const next: DataSourceRecord = {
+          ...existing,
+          ...normalizedInput,
+          ...(normalizedInput.updatedBy === undefined
+            ? { updatedBy: buildActorFromContext(context) }
+            : {}),
+          id: existing.id,
+          updatedAt: new Date().toISOString(),
+        };
+        await table.put(next);
+        return { saved: next, writtenFields: Object.keys(compared.input) };
+      });
+
+      if ('saved' in outcome) {
+        bases.noteWritten(objectName, outcome.saved, outcome.writtenFields);
+        if (outcome.writtenFields.length > 0) announce(objectName, [id]);
+        return outcome.saved;
+      }
+
+      const { conflict } = outcome;
+      const choice = await askSaveConflict(conflict);
+      const fieldNames = conflict.fields.map(({ name }) => name);
+      if (conflict.kind === 'DELETED') {
+        isDeletionAnswered = true;
+        pendingInput =
+          choice === 'MINE' ? { ...pendingInput, deletedAt: null } : {};
+      } else if (choice === 'MINE') {
+        answered = {
+          ...answered,
+          ...Object.fromEntries(
+            conflict.fields.map(({ name, theirs }) => [name, theirs]),
+          ),
+        };
+      } else {
+        pendingInput = bases.leaveOut(pendingInput, fieldNames);
+      }
+    }
   };
 
   const deleteOne = async (
@@ -245,16 +374,21 @@ export const createDexieDataSource = ({
     id: string,
   ): Promise<DataSourceRecord> => {
     const table = tableFor(objectName);
-    const existing = await table.get(id);
-    if (!existing) throw new Error(`${objectName} not found: ${id}`);
-    const now = new Date().toISOString();
-    const next: DataSourceRecord = {
-      ...existing,
-      deletedAt: now,
-      updatedAt: now,
-    };
-    await table.put(next);
-    return next;
+    const deleted = await inTransaction(table, async () => {
+      const existing = await table.get(id);
+      if (!existing) throw new Error(`${objectName} not found: ${id}`);
+      const now = new Date().toISOString();
+      const next: DataSourceRecord = {
+        ...existing,
+        deletedAt: now,
+        updatedAt: now,
+      };
+      await table.put(next);
+      return next;
+    });
+    bases.noteWritten(objectName, deleted);
+    announce(objectName, [id]);
+    return deleted;
   };
 
   const destroyOne = async (
@@ -262,7 +396,8 @@ export const createDexieDataSource = ({
     id: string,
   ): Promise<{ id: string }> => {
     const table = tableFor(objectName);
-    await table.delete(id);
+    await withPlainSaveErrors(() => table.delete(id));
+    announce(objectName, [id]);
     return { id };
   };
 
@@ -271,20 +406,18 @@ export const createDexieDataSource = ({
     args: DataSourceFindOneArgs,
   ): Promise<Array<{ id: string }>> => {
     const table = tableFor(objectName);
-    const candidates = await fetchRecords(objectName, args);
-    const restored: Array<{ id: string }> = [];
-    const now = new Date().toISOString();
-    for (const record of candidates) {
-      if (record.deletedAt) {
-        await table.put({
-          ...record,
-          deletedAt: null,
-          updatedAt: now,
-        });
-        restored.push({ id: record.id });
-      }
-    }
-    return restored;
+    const restored = await inTransaction(table, async () => {
+      const now = new Date().toISOString();
+      const records = (await fetchRecords(objectName, args))
+        .filter((record) => Boolean(record.deletedAt))
+        .map((record) => ({ ...record, deletedAt: null, updatedAt: now }));
+      await table.bulkPut(records);
+      return records;
+    });
+    for (const record of restored) bases.noteWritten(objectName, record);
+    const ids = restored.map(({ id }) => id);
+    announce(objectName, ids);
+    return ids.map((id) => ({ id }));
   };
 
   const aggregate = async (
@@ -377,14 +510,14 @@ export const createDexieDataSource = ({
     restoreMany,
     aggregate,
     search,
+    holdBase: bases.hold,
     reset: async (seed: Record<string, DataSourceRecord[]> = {}) => {
-      for (const object of bundle.objects.filter((object) => object.isActive)) {
-        await db.table(object.nameSingular).clear();
-      }
-      for (const [objectName, records] of Object.entries(seed)) {
-        const table = tableFor(objectName);
-        await table.bulkPut(records);
-      }
+      await database.transaction('rw', database.tables, async () => {
+        for (const table of database.tables) await table.clear();
+        for (const [objectName, records] of Object.entries(seed)) {
+          await tableFor(objectName).bulkPut(records);
+        }
+      });
     },
   };
 };

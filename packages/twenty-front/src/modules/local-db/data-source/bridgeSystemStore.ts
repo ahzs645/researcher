@@ -302,16 +302,12 @@ export const updateApiKey = (input: {
   if (remote) return remote.updateApiKey(input);
   return withSeed(async () => {
     const db = getBridgeSystemDexie();
-    const existing = await db.apiKey.get(input.id);
-    if (!existing) return null;
-    const next = {
-      ...existing,
+    await db.apiKey.update(input.id, {
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.expiresAt !== undefined ? { expiresAt: input.expiresAt } : {}),
       updatedAt: new Date().toISOString(),
-    };
-    await db.apiKey.put(next);
-    return next;
+    });
+    return (await db.apiKey.get(input.id)) ?? null;
   });
 };
 
@@ -322,15 +318,9 @@ export const revokeApiKey = (
   if (remote) return remote.revokeApiKey(id);
   return withSeed(async () => {
     const db = getBridgeSystemDexie();
-    const existing = await db.apiKey.get(id);
-    if (!existing) return null;
-    const next = {
-      ...existing,
-      revokedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    await db.apiKey.put(next);
-    return next;
+    const now = new Date().toISOString();
+    await db.apiKey.update(id, { revokedAt: now, updatedAt: now });
+    return (await db.apiKey.get(id)) ?? null;
   });
 };
 
@@ -342,11 +332,9 @@ export const assignRoleToApiKey = (input: {
   if (remote) return remote.assignRoleToApiKey(input);
   return withSeed(async () => {
     const db = getBridgeSystemDexie();
-    const apiKey = await db.apiKey.get(input.apiKeyId);
     const role = await db.role.get(input.roleId);
-    if (!apiKey || !role) return false;
-    await db.apiKey.put({
-      ...apiKey,
+    if (!role) return false;
+    const updatedCount = await db.apiKey.update(input.apiKeyId, {
       role: {
         __typename: 'Role',
         id: (role as { id: string }).id,
@@ -355,7 +343,7 @@ export const assignRoleToApiKey = (input: {
       },
       updatedAt: new Date().toISOString(),
     });
-    return true;
+    return updatedCount > 0;
   });
 };
 

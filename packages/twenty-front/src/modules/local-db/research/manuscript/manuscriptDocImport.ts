@@ -65,13 +65,7 @@ export type ImportedFigureDraft = {
   tableData?: string;
   equationLatex?: string;
   diagramSource?: string;
-  imageSource:
-    | 'NONE'
-    | 'UPLOAD'
-    | 'DIAGRAM'
-    | 'URL'
-    | 'DATASET'
-    | 'GENERATED';
+  imageSource: 'NONE' | 'UPLOAD' | 'DIAGRAM' | 'URL' | 'DATASET' | 'GENERATED';
   datasetId?: string;
   notes?: string;
   imageUrl?: string;

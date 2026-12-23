@@ -7,6 +7,7 @@ import {
 } from '@/local-db/research/bridgeResearchAugmentation';
 import {
   NAV_HIDDEN_OBJECTS,
+  RESEARCH_BACKUP_PATH,
   RESEARCH_NAV_FOLDER_IDS,
   getResearchObjectId,
 } from '@/local-db/research/researchMetadataBuilder';
@@ -192,12 +193,18 @@ describe('research navigation menu items', () => {
     );
     const folderCount = Object.keys(RESEARCH_NAV_FOLDER_IDS).length;
     // all research objects (minus those edited through a dedicated surface) +
-    // the four folders + the Discovery, Obligations & Import-proposal links.
+    // the four folders + the Discovery, Obligations, Import-proposal &
+    // Workspace-backup links.
     expect(kept).toHaveLength(
-      RESEARCH_OBJECT_SPECS.length - NAV_HIDDEN_OBJECTS.size + folderCount + 3,
+      RESEARCH_OBJECT_SPECS.length - NAV_HIDDEN_OBJECTS.size + folderCount + 4,
     );
     expect(
       kept.some((item) => (item as { name?: string }).name === 'Funding'),
+    ).toBe(true);
+    expect(
+      kept.some(
+        (item) => (item as { link?: string }).link === RESEARCH_BACKUP_PATH,
+      ),
     ).toBe(true);
     const grantObjectId = getResearchObjectId('grant');
     expect(

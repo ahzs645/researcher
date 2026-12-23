@@ -98,8 +98,9 @@ samples, and its banner says how many papers the workspace holds.
 ### Erasing
 
 `/reset` by itself changes nothing. It opens a page that counts and names the
-papers that would go, says that save points go with them, and offers a ZIP with
-one portable research ZIP per paper. Erasing needs a typed word and a click, and
+papers that would go, says that save points go with them, and offers a complete
+[workspace export](#backing-up-a-workspace). If the workspace is too damaged for
+that, it offers a ZIP with one portable research ZIP per paper. Erasing needs a typed word and a click, and
 covers the workspace or the demo, not both.
 
 An automated test can confirm beforehand from a script on the page, which no link

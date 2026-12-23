@@ -60,16 +60,16 @@ const IMAGE_ENDINGS: Record<string, string> = {
 export const archiveImageEnding = (mimeType: string): string =>
   IMAGE_ENDINGS[mimeType.split(';')[0].trim().toLowerCase()] ?? '.bin';
 
-const textEncoder = new TextEncoder();
 // Keeps a leading byte order mark, which is part of the text.
-const textDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const readText = (bytes: Uint8Array): string =>
+  new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 
 export const encodeArchiveText = (text: string): Uint8Array =>
-  textEncoder.encode(text);
+  new TextEncoder().encode(text);
 
 export const decodeArchiveText = (bytes: Uint8Array, path: string): string => {
   try {
-    return textDecoder.decode(bytes);
+    return readText(bytes);
   } catch {
     throw new WorkspaceArchiveError(
       `${path} is not readable text. Nothing was imported.`,
@@ -92,7 +92,7 @@ const unescapeKey = (key: string): string =>
   key.startsWith('$$') ? key.slice(1) : key;
 
 const survivesAsUtf8 = (text: string): boolean =>
-  textDecoder.decode(textEncoder.encode(text)) === text;
+  readText(new TextEncoder().encode(text)) === text;
 
 // The indentation that turns the parsed value back into exactly this text, or
 // null when nothing does.

@@ -151,8 +151,10 @@ the same in both data modes, because papers live in this browser in both.
   different only because the paper's shared chart style changed is listed too.
 - **Restore.** The whole paper, or one section, figure or reference. The current
   version is saved first and nothing leaves the history, so a restore can be
-  undone. All of it lands or none of it. The journal template is left alone
-  when it was edited since, because other papers may use it.
+  undone. All of it lands or none of it. Other tabs show the restored text at
+  once; one that holds unsaved text asks which version to keep. The journal
+  template is left alone when it was edited since, because other papers may use
+  it.
 - **Not included.** Data sets, projects and people a paper points at. They have
   a life of their own, and the paper keeps only the link.
 

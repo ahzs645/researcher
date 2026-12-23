@@ -38,6 +38,8 @@ export type RestoreResult =
       // added to the history, for the reason in `afterError`.
       after?: SavePoint;
       afterError?: unknown;
+      // The ids written or removed, by object name.
+      changedRecordIds: Record<string, string[]>;
       // The journal template was edited since. It serves other papers too, so
       // it was left alone.
       journalTemplateDiffers: boolean;
@@ -111,6 +113,20 @@ export const planRestore = (
     }
   }
   return plan;
+};
+
+const listChangedRecordIds = (plan: RestorePlan): Record<string, string[]> => {
+  const changedRecordIds: Record<string, string[]> = {};
+  for (const { objectName, id } of [
+    ...plan.write.map(({ objectName, record }) => ({
+      objectName,
+      id: record.id,
+    })),
+    ...plan.remove,
+  ]) {
+    (changedRecordIds[objectName] ??= []).push(id);
+  }
+  return changedRecordIds;
 };
 
 // Call inside a transaction.
@@ -254,6 +270,12 @@ export const restoreSavePoint = async ({
     },
   );
 
+  const outcome = {
+    status: 'RESTORED' as const,
+    before,
+    changedRecordIds: listChangedRecordIds(plan),
+    journalTemplateDiffers,
+  };
   try {
     const { savePoint: after } = await createSavePoint({
       store,
@@ -263,8 +285,8 @@ export const restoreSavePoint = async ({
       message: afterMessage,
       now,
     });
-    return { status: 'RESTORED', before, after, journalTemplateDiffers };
+    return { ...outcome, after };
   } catch (afterError) {
-    return { status: 'RESTORED', before, afterError, journalTemplateDiffers };
+    return { ...outcome, afterError };
   }
 };

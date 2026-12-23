@@ -1,11 +1,16 @@
 import { getBridgeDataSource } from '@/local-db/data-source/buildBridgeDataSource';
+import { announceWorkspaceChange } from '@/local-db/data-source/workspaceChanges';
 import { isTwentyDataBridgeMode } from '@/local-db/twenty-local/isLocalTwentyDataMode';
 
 import {
   type PaperRecords,
   readPaperRecords,
 } from './researchHistoryPaperRecords';
-import { restoreSavePoint, type RestoreScope } from './researchHistoryRestore';
+import {
+  restoreSavePoint,
+  type RestoreResult,
+  type RestoreScope,
+} from './researchHistoryRestore';
 import {
   createSavePoint,
   type CreateSavePointResult,
@@ -44,15 +49,30 @@ export const recordSavePoint = async ({
     message,
   });
 
-export const restoreFromSavePoint = (
+export const restoreFromSavePoint = async (
   savePoint: SavePoint,
   scope: RestoreScope,
   messages: { beforeMessage: string; afterMessage: string },
-) =>
-  restoreSavePoint({
-    database: getBridgeDataSource().db,
+): Promise<RestoreResult> => {
+  const { db } = getBridgeDataSource();
+  const result = await restoreSavePoint({
+    database: db,
     store: getWorkspaceHistoryStore(),
     savePoint,
     scope,
     ...messages,
   });
+  if (result.status === 'RESTORED') {
+    // Written past the data source, so nothing else tells open editors, here
+    // and in other tabs, that the text they hold is no longer the stored one.
+    for (const [objectName, recordIds] of Object.entries(
+      result.changedRecordIds,
+    )) {
+      announceWorkspaceChange(
+        { databaseName: db.name, objectName, recordIds },
+        { isUnknownHere: true },
+      );
+    }
+  }
+  return result;
+};

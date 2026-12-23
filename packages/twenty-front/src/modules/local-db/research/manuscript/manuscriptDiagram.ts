@@ -1,6 +1,15 @@
 import { isNonEmptyString } from '@sniptt/guards';
 
 import { type ManuscriptBundle } from './manuscriptAssembly';
+import {
+  type FigureStyle,
+  millimetresToPixels,
+  parseFigureStyle,
+  printedWidthMm,
+  printedWidthPercent,
+} from './manuscriptFigureStyle';
+import { PRINTABLE_WIDTH_PX } from './manuscriptPageMetrics';
+import { type FigureLike } from './manuscriptTypes';
 
 // Mermaid diagrams as a first-class way of putting a picture in a paper.
 //
@@ -12,12 +21,20 @@ import { type ManuscriptBundle } from './manuscriptAssembly';
 // Rendering happens once per export: Mermaid needs a DOM, so every entry point
 // degrades to null off-browser (tests, workers) and callers fall back to
 // showing the source. HTML gets the SVG inline — which is what keeps the
-// exported file self-contained — while DOCX and PDF get a rasterized PNG,
-// because neither embeds SVG reliably.
+// exported file self-contained — while DOCX and PDF get a rasterized PNG. A
+// GraphKit figure also hands Word its SVG, with the PNG as the fallback;
+// Mermaid's SVG leans on CSS that Word does not apply.
 
 const MERMAID_FENCE = /```mermaid[^\S\n]*\n([\s\S]*?)```/g;
 
-export const RASTERIZED_DIAGRAM_WIDTH = 1600;
+// 320 dots per inch across the text column. Journals ask for 300.
+export const RASTERIZED_DIAGRAM_WIDTH = 2000;
+
+// Line art at its printed width. Browsers cap a canvas, so a very large figure
+// is held to a side of 8192 pixels, which is still over 300 dots per inch at
+// GraphKit's widest.
+const PRINT_DOTS_PER_INCH = 600;
+const MAX_RASTER_SIDE = 8192;
 
 export const manuscriptDiagramSourcesInMarkdown = (
   markdown: string,
@@ -61,10 +78,15 @@ export const isGraphKitSource = (source: string): boolean =>
 
 // Returns null for a spec GraphKit refuses, as a Mermaid source that does not
 // parse does, so the figure falls back to its stored image.
-const renderGraphKitToSvg = async (source: string): Promise<string | null> => {
+const renderGraphKitToSvg = async (
+  source: string,
+  figureStyle: FigureStyle | null,
+): Promise<string | null> => {
   try {
-    const { renderChartSvg } = await import('@ahzs645/graph-kit/report');
-    return renderChartSvg(JSON.parse(source));
+    const { drawGraphKitFigure, readGraphKitSource } = await import(
+      './manuscriptGraphKit'
+    );
+    return drawGraphKitFigure(readGraphKitSource(source), figureStyle);
   } catch {
     return null;
   }
@@ -78,13 +100,15 @@ let diagramCounter = 0;
 // Render one Mermaid source to an SVG string. Returns null when Mermaid is
 // unavailable or the source does not parse, so a broken diagram never takes
 // the whole export down with it.
+// `figureStyle` is the paper's shared look, which only GraphKit figures take.
 export const renderMermaidToSvg = async (
   source: string,
+  figureStyle: FigureStyle | null = null,
 ): Promise<string | null> => {
   const body = source.trim();
   if (body.length === 0) return null;
   // GraphKit draws without a DOM, so its figures also render in a worker.
-  if (isGraphKitSource(body)) return renderGraphKitToSvg(body);
+  if (isGraphKitSource(body)) return renderGraphKitToSvg(body, figureStyle);
   if (!isBrowserEnvironment()) return null;
 
   try {
@@ -120,8 +144,9 @@ export const renderManuscriptDiagrams = async (
   bundle: ManuscriptBundle,
 ): Promise<Map<string, string>> => {
   const rendered = new Map<string, string>();
+  const figureStyle = parseFigureStyle(bundle.style.figureStyle);
   for (const source of collectManuscriptDiagramSources(bundle)) {
-    const svg = await renderMermaidToSvg(source);
+    const svg = await renderMermaidToSvg(source, figureStyle);
     if (svg !== null) rendered.set(source, svg);
   }
   return rendered;
@@ -201,6 +226,39 @@ export const rasterizeSvgToPngDataUrl = async (
   }
 };
 
+// How many pixels wide to draw artwork, from the size it prints at.
+export const diagramRasterWidth = (svg: string): number => {
+  const widthMm = printedWidthMm(svg);
+  if (widthMm === null) return RASTERIZED_DIAGRAM_WIDTH;
+  const heightMm = Number(
+    /^<svg[^>]*\sdata-height-mm="([\d.]+)"/.exec(svg)?.[1] ?? widthMm,
+  );
+  const width = millimetresToPixels(widthMm, PRINT_DOTS_PER_INCH);
+  return Math.floor(
+    Math.min(width, MAX_RASTER_SIDE, (MAX_RASTER_SIDE * widthMm) / heightMm),
+  );
+};
+
+// What an export writes onto a figure once its artwork is drawn. A figure drawn
+// for a printed width is placed at that width, whatever its image percentage.
+export const diagramImageFields = (
+  svg: string,
+  png: string,
+  source: string,
+): Partial<FigureLike> => {
+  const widthMm = printedWidthMm(svg);
+  return {
+    imageUrl: png,
+    imageSource: 'DIAGRAM',
+    ...(isGraphKitSource(source) ? { imageSvg: svg } : {}),
+    ...(widthMm === null
+      ? {}
+      : {
+          widthPercent: printedWidthPercent(widthMm, PRINTABLE_WIDTH_PX),
+        }),
+  };
+};
+
 // Give every diagram figure a raster image, so the block-based DOCX and PDF
 // exporters embed it like any other figure. Figures that already carry an
 // uploaded image are left alone, and a diagram that will not render keeps its
@@ -211,24 +269,19 @@ export const prepareManuscriptDiagramImages = async (
   const diagrams = await renderManuscriptDiagrams(bundle);
   if (diagrams.size === 0) return bundle;
 
-  const pngBySource = new Map<string, string>();
+  const imageBySource = new Map<string, Partial<FigureLike>>();
   for (const [source, svg] of diagrams) {
-    const png = await rasterizeSvgToPngDataUrl(svg);
-    if (png !== null) pngBySource.set(source, png);
+    const png = await rasterizeSvgToPngDataUrl(svg, diagramRasterWidth(svg));
+    if (png !== null) {
+      imageBySource.set(source, diagramImageFields(svg, png, source));
+    }
   }
-  if (pngBySource.size === 0) return bundle;
+  if (imageBySource.size === 0) return bundle;
 
-  const withDiagramImage = <
-    T extends { diagramSource?: string | null; imageUrl?: string | null },
-  >(
-    figure: T,
-  ): T => {
+  const withDiagramImage = <T extends FigureLike>(figure: T): T => {
     if (isNonEmptyString(figure.imageUrl)) return figure;
     if (!isNonEmptyString(figure.diagramSource)) return figure;
-    const png = pngBySource.get(figure.diagramSource.trim());
-    return png === undefined
-      ? figure
-      : { ...figure, imageUrl: png, imageSource: 'DIAGRAM' };
+    return { ...figure, ...imageBySource.get(figure.diagramSource.trim()) };
   };
 
   return {

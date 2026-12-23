@@ -54,8 +54,11 @@ export type FigureLike = {
   tableData?: string | null;
   // For EQUATION assets: the body as LaTeX, without delimiters.
   equationLatex?: string | null;
-  // For diagram figures: the Mermaid source, rendered to an image at export.
+  // For diagram figures: the Mermaid source or GraphKit spec, rendered to an
+  // image at export.
   diagramSource?: string | null;
+  // The vector artwork behind `imageUrl`, set while exporting and never stored.
+  imageSvg?: string | null;
 };
 
 export type ReferenceLike = {
@@ -95,6 +98,11 @@ export type JournalStyle = {
   figureCaptionLineSpacing?: number | null;
   figureCaptionGap?: number | null;
   figureCaptionSpacingAfter?: number | null;
+  // Final artwork widths, where the template states its own.
+  figureWidthOneColumnMm?: number | null;
+  figureWidthTwoColumnsMm?: number | null;
+  // One look for every GraphKit figure, as JSON. See manuscriptFigureStyle.
+  figureStyle?: string | null;
   tableCaptionPosition?: string | null;
   figurePageLayout?: string | null;
   supplementStartLayout?: string | null;

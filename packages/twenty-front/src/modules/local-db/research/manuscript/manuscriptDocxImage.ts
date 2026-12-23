@@ -20,6 +20,9 @@ export const manuscriptDocxImageRun = async (
   blob: Blob,
   width: number | undefined,
   caption: string,
+  // Vector artwork of the same picture. Word draws it, and a reader that does
+  // not know SVG shows the bitmap.
+  svg?: string,
 ): Promise<ImageRun> => {
   const bitmap = await createImageBitmap(blob);
   try {
@@ -48,9 +51,7 @@ export const manuscriptDocxImageRun = async (
       type = 'png';
     }
     const renderedWidth = width || bitmap.width;
-    return new ImageRun({
-      type,
-      data: bytes,
+    const placement = {
       transformation: {
         width: renderedWidth,
         height: (renderedWidth / bitmap.width) * bitmap.height,
@@ -58,7 +59,15 @@ export const manuscriptDocxImageRun = async (
       ...(caption
         ? { altText: { description: caption, name: caption, title: caption } }
         : {}),
-    });
+    };
+    return svg === undefined
+      ? new ImageRun({ type, data: bytes, ...placement })
+      : new ImageRun({
+          type: 'svg',
+          data: new TextEncoder().encode(svg),
+          fallback: { type, data: bytes },
+          ...placement,
+        });
   } finally {
     bitmap.close();
   }

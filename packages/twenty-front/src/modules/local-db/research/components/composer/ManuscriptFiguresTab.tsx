@@ -3,6 +3,7 @@ import { H2Title } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptFigurePanel } from '@/local-db/research/components/ManuscriptFigurePanel';
+import { type FigureStyle } from '@/local-db/research/manuscript/manuscriptFigureStyle';
 import {
   type FigureLike,
   type JournalStyle,
@@ -16,6 +17,7 @@ type ManuscriptFiguresTabProps = {
   style: JournalStyle;
   onChanged: () => void;
   onSelectSection: (sectionId: string) => void;
+  onFigureStyleChange: (figureStyle: FigureStyle | null) => Promise<void>;
 };
 
 const StyledTab = styled.div`
@@ -35,6 +37,7 @@ export const ManuscriptFiguresTab = ({
   style,
   onChanged,
   onSelectSection,
+  onFigureStyleChange,
 }: ManuscriptFiguresTabProps) => (
   <StyledTab>
     <H2Title title="Figures, tables & equations" />
@@ -45,6 +48,7 @@ export const ManuscriptFiguresTab = ({
       style={style}
       onChanged={onChanged}
       onSelectSection={onSelectSection}
+      onFigureStyleChange={onFigureStyleChange}
     />
   </StyledTab>
 );

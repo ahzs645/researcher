@@ -71,8 +71,8 @@ const figureToBlocks = (
         name: figure.altText ?? figure.name ?? '',
         caption: captionPosition === 'ABOVE' ? '' : captionText(figure),
         // BlockNote otherwise exports at the image's raw pixel width. Keep
-        // figures within the 624 px printable column of a Letter page.
-        previewWidth: Math.round(600 * (widthPercent / 100)),
+        // figures within the printable column, which is narrower on A4.
+        previewWidth: Math.round(PRINTABLE_WIDTH_PX * (widthPercent / 100)),
       },
     };
     return captionPosition === 'ABOVE'

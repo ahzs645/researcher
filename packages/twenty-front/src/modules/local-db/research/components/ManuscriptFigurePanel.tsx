@@ -18,6 +18,7 @@ import {
   uniqueFigureKey,
 } from '@/local-db/research/components/composer/manuscriptFigurePanelUtils';
 import { type ChartKind } from '@/local-db/research/manuscript/manuscriptChart';
+import { type FigureStyle } from '@/local-db/research/manuscript/manuscriptFigureStyle';
 import { numberAssets } from '@/local-db/research/manuscript/manuscriptNumbering';
 import { type ManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptDocxTable';
 import {
@@ -46,6 +47,7 @@ type ManuscriptFigurePanelProps = {
   style: JournalStyle;
   onChanged: () => void;
   onSelectSection: (sectionId: string) => void;
+  onFigureStyleChange: (figureStyle: FigureStyle | null) => Promise<void>;
 };
 
 const StyledPanel = styled.div`
@@ -61,6 +63,7 @@ export const ManuscriptFigurePanel = ({
   style,
   onChanged,
   onSelectSection,
+  onFigureStyleChange,
 }: ManuscriptFigurePanelProps) => {
   const { createOneRecord } = useCreateOneRecord({
     objectNameSingular: 'figure',
@@ -121,6 +124,21 @@ export const ManuscriptFigurePanel = ({
       .then(onChanged)
       .catch(() =>
         enqueueErrorSnackBar({ message: 'Could not save figure changes' }),
+      );
+  };
+
+  const saveFigureStyle = (figureStyle: FigureStyle | null) => {
+    void onFigureStyleChange(figureStyle)
+      .then(() =>
+        enqueueSuccessSnackBar({
+          message:
+            figureStyle === null
+              ? 'Cleared the shared chart style'
+              : 'All charts in this paper now use this style',
+        }),
+      )
+      .catch(() =>
+        enqueueErrorSnackBar({ message: 'Could not save the chart style' }),
       );
   };
 
@@ -305,9 +323,9 @@ export const ManuscriptFigurePanel = ({
           figures.map((figure) => figure.refKey),
           `asset-${Date.now()}`,
         );
-        // A diagram is a figure whose picture is drawn from Mermaid source at
+        // A diagram or chart is a figure whose picture is drawn from its source at
         // export time, so it numbers and cross-references like any other.
-        const isDiagram = assetKind === 'DIAGRAM';
+        const isDiagram = assetKind === 'DIAGRAM' || assetKind === 'GRAPH_KIT';
         await createOneRecord({
           name:
             deriveFigureNameFromCaption(trimmedCaption) || 'Untitled figure',
@@ -331,7 +349,11 @@ export const ManuscriptFigurePanel = ({
           ...(isDiagram ? { diagramSource: diagramSource.trim() } : {}),
           orderIndex: figures.length,
         });
-        enqueueSuccessSnackBar({ message: `Added ${assetKind.toLowerCase()}` });
+        enqueueSuccessSnackBar({
+          message: isDiagram
+            ? 'Added figure'
+            : `Added ${assetKind.toLowerCase()}`,
+        });
       }
 
       setCaption('');
@@ -345,7 +367,10 @@ export const ManuscriptFigurePanel = ({
       onChanged();
     } catch {
       enqueueErrorSnackBar({
-        message: `Could not add ${assetKind.toLowerCase()}`,
+        message:
+          assetKind === 'GRAPH_KIT'
+            ? 'Could not add chart'
+            : `Could not add ${assetKind.toLowerCase()}`,
       });
     } finally {
       setIsAdding(false);
@@ -418,6 +443,7 @@ export const ManuscriptFigurePanel = ({
           equationLatex={equationLatex}
           diagramSource={diagramSource}
           tableStyle={tableStyle}
+          style={style}
           tableEditorVersion={tableEditorVersion}
           chartKind={chartKind}
           chartDatasets={plottableDatasets}
@@ -456,6 +482,7 @@ export const ManuscriptFigurePanel = ({
             isAdding={isAdding}
             isExpanded={expandedFigureId === figure.id}
             tableStyle={tableStyle}
+            style={style}
             onToggle={() =>
               setExpandedFigureId((currentId) =>
                 currentId === figure.id ? null : figure.id,
@@ -474,6 +501,7 @@ export const ManuscriptFigurePanel = ({
             onChangeReferenceKey={(refKey) =>
               changeFigureReferenceKey(figure, refKey)
             }
+            onFigureStyleChange={saveFigureStyle}
           />
         );
       })}

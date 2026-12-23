@@ -13,7 +13,10 @@ import {
   isImageDataUrl,
   resolveFigureImage,
 } from './manuscriptImages';
-import { prepareManuscriptDiagramImages } from './manuscriptDiagram';
+import {
+  isGraphKitSource,
+  prepareManuscriptDiagramImages,
+} from './manuscriptDiagram';
 import { buildJatsArticle } from './manuscriptJatsExport';
 import { type PortableManuscriptSource } from './manuscriptPortableManifest';
 import { addPortableResearchPaperFiles } from './manuscriptPortableZip';
@@ -238,7 +241,7 @@ export const manuscriptSubmissionFigures = (
       // The diagram did not render to an image, so say so here instead of
       // letting the figure disappear from the package without a trace.
       result.linked.push(
-        `${figure.label}: Mermaid diagram, not rendered — source in the portable package`,
+        `${figure.label}: ${isGraphKitSource(figure.diagramSource) ? 'GraphKit chart' : 'Mermaid diagram'}, not rendered — source in the portable package`,
       );
     }
   }

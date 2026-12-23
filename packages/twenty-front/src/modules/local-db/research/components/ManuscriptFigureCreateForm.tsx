@@ -4,6 +4,7 @@ import { Button, type SelectOption } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptDiagramEditor } from '@/local-db/research/components/ManuscriptDiagramEditor';
+import { ManuscriptGraphKitEditor } from '@/local-db/research/components/ManuscriptGraphKitEditor';
 import { ManuscriptTableEditor } from '@/local-db/research/components/ManuscriptTableEditor';
 import { type DatasetRecord } from '@/local-db/research/components/composer/manuscriptComposerData';
 import {
@@ -11,7 +12,9 @@ import {
   ManuscriptEquationEditor,
 } from '@/local-db/research/import-wizard/components/ManuscriptEquationEditor';
 import { type ChartKind } from '@/local-db/research/manuscript/manuscriptChart';
+import { isGraphKitSource } from '@/local-db/research/manuscript/manuscriptDiagram';
 import { type ManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptDocxTable';
+import { type JournalStyle } from '@/local-db/research/manuscript/manuscriptTypes';
 import { Select } from '@/ui/input/components/Select';
 
 type ManuscriptFigureCreateFormProps = {
@@ -23,6 +26,7 @@ type ManuscriptFigureCreateFormProps = {
   equationLatex: string;
   diagramSource: string;
   tableStyle: ManuscriptTableStyle;
+  style: JournalStyle;
   tableEditorVersion: number;
   chartKind: ChartKind;
   chartDatasets: DatasetRecord[];
@@ -45,6 +49,7 @@ const ASSET_KIND_OPTIONS: SelectOption<string>[] = [
   { value: 'FIGURE', label: 'Figure' },
   { value: 'TABLE', label: 'Table' },
   { value: 'CHART', label: 'Chart (from table data)' },
+  { value: 'GRAPH_KIT', label: 'Chart (GraphKit)' },
   { value: 'DIAGRAM', label: 'Diagram (Mermaid)' },
   { value: 'EQUATION', label: 'Equation' },
   { value: 'SCHEME', label: 'Scheme' },
@@ -90,6 +95,12 @@ const StyledActions = styled.div`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
+const StyledStatus = styled.p`
+  color: ${themeCssVariables.font.color.secondary};
+  font-size: ${themeCssVariables.font.size.sm};
+  margin: 0;
+`;
+
 export const ManuscriptFigureCreateForm = ({
   caption,
   assetKind,
@@ -99,6 +110,7 @@ export const ManuscriptFigureCreateForm = ({
   equationLatex,
   diagramSource,
   tableStyle,
+  style,
   tableEditorVersion,
   chartKind,
   chartDatasets,
@@ -133,7 +145,8 @@ export const ManuscriptFigureCreateForm = ({
   const canAdd =
     caption.trim().length > 0 &&
     (assetKind !== 'EQUATION' || equationError === null) &&
-    (assetKind !== 'DIAGRAM' || diagramSource.trim().length > 0);
+    (assetKind !== 'DIAGRAM' || diagramSource.trim().length > 0) &&
+    (assetKind !== 'GRAPH_KIT' || isGraphKitSource(diagramSource));
 
   return (
     <StyledForm>
@@ -188,6 +201,21 @@ export const ManuscriptFigureCreateForm = ({
             onEquationLatexChange(stripEquationDelimiters(markdown))
           }
         />
+      ) : assetKind === 'GRAPH_KIT' ? (
+        <>
+          <ManuscriptGraphKitEditor
+            source=""
+            style={style}
+            fileName="figure"
+            applyLabel="Use this chart"
+            onApply={onDiagramSourceChange}
+          />
+          {isGraphKitSource(diagramSource) ? (
+            <StyledStatus role="status">
+              Chart ready. Give it a caption, then choose Add.
+            </StyledStatus>
+          ) : null}
+        </>
       ) : assetKind === 'DIAGRAM' ? (
         <ManuscriptDiagramEditor
           source={diagramSource}
@@ -209,7 +237,9 @@ export const ManuscriptFigureCreateForm = ({
           disabled={isAdding || !canAdd}
           onClick={onAdd}
         />
-        {assetKind === 'EQUATION' || assetKind === 'DIAGRAM' ? null : (
+        {assetKind === 'EQUATION' ||
+        assetKind === 'DIAGRAM' ||
+        assetKind === 'GRAPH_KIT' ? null : (
           <Button
             title="Upload image…"
             variant="secondary"

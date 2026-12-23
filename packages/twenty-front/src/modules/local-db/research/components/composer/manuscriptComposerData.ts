@@ -190,6 +190,8 @@ export const JOURNAL_GQL = {
   figureCaptionLineSpacing: true,
   figureCaptionGap: true,
   figureCaptionSpacingAfter: true,
+  figureWidthOneColumnMm: true,
+  figureWidthTwoColumnsMm: true,
   tableCaptionPosition: true,
   figurePageLayout: true,
   supplementStartLayout: true,

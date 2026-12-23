@@ -2132,6 +2132,22 @@ export const RESEARCH_OBJECT_SPECS: ResearchObjectSpec[] = [
         icon: 'IconSpacingVertical',
       },
       {
+        name: 'figureWidthOneColumnMm',
+        label: 'Figure width, one column (mm)',
+        type: 'NUMBER',
+        icon: 'IconRuler2',
+        description:
+          'Final artwork width. Empty uses the publisher’s known width.',
+      },
+      {
+        name: 'figureWidthTwoColumnsMm',
+        label: 'Figure width, two columns (mm)',
+        type: 'NUMBER',
+        icon: 'IconRuler2',
+        description:
+          'Final artwork width. Empty uses the publisher’s known width.',
+      },
+      {
         name: 'tableCaptionPosition',
         label: 'Table caption',
         type: 'SELECT',

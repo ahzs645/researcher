@@ -462,6 +462,7 @@ const ManuscriptComposerPageContent = () => {
               style={composer.effectiveStyle}
               onChanged={() => void composer.refetchSectionsAndFigures()}
               onSelectSection={selectRelatedSection}
+              onFigureStyleChange={composer.saveFigureStyle}
             />
           ) : null}
 

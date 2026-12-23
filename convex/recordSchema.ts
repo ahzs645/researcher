@@ -1304,6 +1304,8 @@ export const recordTables = {
     figureCaptionLineSpacing: v.optional(v.number()),
     figureCaptionGap: v.optional(v.number()),
     figureCaptionSpacingAfter: v.optional(v.number()),
+    figureWidthOneColumnMm: v.optional(v.number()),
+    figureWidthTwoColumnsMm: v.optional(v.number()),
     tableCaptionPosition: v.optional(v.string()),
     figurePageLayout: v.optional(v.string()),
     supplementStartLayout: v.optional(v.string()),

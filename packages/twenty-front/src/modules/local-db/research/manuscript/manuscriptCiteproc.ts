@@ -8,6 +8,7 @@ import apaXml from './csl-styles/apa.csl?raw';
 import archivesOfEnvironmentalContaminationAndToxicologyXml from './csl-styles/archives-of-environmental-contamination-and-toxicology.csl?raw';
 import atmosphericEnvironmentXml from './csl-styles/atmospheric-environment.csl?raw';
 import chicagoAuthorDateXml from './csl-styles/chicago-author-date.csl?raw';
+import copernicusPublicationsXml from './csl-styles/copernicus-publications.csl?raw';
 import elsevierHarvardXml from './csl-styles/elsevier-harvard.csl?raw';
 import environmentalScienceAndPollutionResearchXml from './csl-styles/environmental-science-and-pollution-research.csl?raw';
 import ieeeXml from './csl-styles/ieee.csl?raw';
@@ -63,6 +64,7 @@ export const VENDORED_CSL_STYLES: VendoredCslStyle[] = [
     environmentalScienceAndPollutionResearchXml,
   ),
   vendoredStyle('atmospheric-environment', atmosphericEnvironmentXml),
+  vendoredStyle('copernicus-publications', copernicusPublicationsXml),
   vendoredStyle(
     'air-quality-atmosphere-and-health',
     airQualityAtmosphereAndHealthXml,

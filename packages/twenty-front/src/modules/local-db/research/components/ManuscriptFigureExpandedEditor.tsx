@@ -5,6 +5,7 @@ import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptDiagramEditor } from '@/local-db/research/components/ManuscriptDiagramEditor';
 import { ManuscriptFigureMetadataFields } from '@/local-db/research/components/ManuscriptFigureMetadataFields';
+import { ManuscriptGraphKitEditor } from '@/local-db/research/components/ManuscriptGraphKitEditor';
 import { ManuscriptTableEditor } from '@/local-db/research/components/ManuscriptTableEditor';
 import {
   equationValidationError,
@@ -17,8 +18,11 @@ import {
 } from '@/local-db/research/components/composer/manuscriptFigurePanelUtils';
 import { assetPlacementMarker } from '@/local-db/research/manuscript/manuscriptAssetPlacement';
 import { type ChartKind } from '@/local-db/research/manuscript/manuscriptChart';
+import { isGraphKitSource } from '@/local-db/research/manuscript/manuscriptDiagram';
 import { type ManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptDocxTable';
+import { type FigureStyle } from '@/local-db/research/manuscript/manuscriptFigureStyle';
 import {
+  type JournalStyle,
   type NumberedFigure,
   type SectionLike,
 } from '@/local-db/research/manuscript/manuscriptTypes';
@@ -32,12 +36,14 @@ type ManuscriptFigureExpandedEditorProps = {
   peerCount: number;
   isAdding: boolean;
   tableStyle: ManuscriptTableStyle;
+  style: JournalStyle;
   onDelete: () => void;
   onPersist: (values: Record<string, unknown>) => void;
   onMove: (direction: -1 | 1) => void;
   onPlotTable: () => void;
   onReplaceImage: (file: File) => void;
   onChangeReferenceKey: (refKey: string) => void;
+  onFigureStyleChange: (figureStyle: FigureStyle | null) => void;
 };
 
 const PLACEMENT_OPTIONS: SelectOption<string>[] = [
@@ -171,12 +177,14 @@ export const ManuscriptFigureExpandedEditor = ({
   peerCount,
   isAdding,
   tableStyle,
+  style,
   onDelete,
   onPersist,
   onMove,
   onPlotTable,
   onReplaceImage,
   onChangeReferenceKey,
+  onFigureStyleChange,
 }: ManuscriptFigureExpandedEditorProps) => {
   const { enqueueSuccessSnackBar, enqueueErrorSnackBar } = useSnackBar();
   const [tableDraft, setTableDraft] = useState(figure.tableData ?? '');
@@ -446,7 +454,24 @@ export const ManuscriptFigureExpandedEditor = ({
           </StyledActions>
         </>
       ) : null}
-      {isDiagramFigure(figure) ? (
+      {isGraphKitSource(figure.diagramSource ?? '') ? (
+        <ManuscriptGraphKitEditor
+          source={figure.diagramSource ?? ''}
+          style={style}
+          fileName={figure.refKey?.trim() || 'figure'}
+          applyLabel="Save figure"
+          onApply={(diagramSource) => {
+            onPersist({
+              diagramSource,
+              imageSource: 'DIAGRAM',
+              // A stale raster would win over the new source at export.
+              imageUrl: '',
+            });
+            enqueueSuccessSnackBar({ message: `Saved ${figure.label}` });
+          }}
+          onFigureStyleChange={onFigureStyleChange}
+        />
+      ) : isDiagramFigure(figure) ? (
         <>
           <ManuscriptDiagramEditor
             source={diagramDraft}

@@ -1,3 +1,4 @@
+import { isNonEmptyString } from '@sniptt/guards';
 import { manuscriptDocxImageRun } from './manuscriptDocxImage';
 import {
   DOCXExporter,
@@ -62,6 +63,8 @@ type ManuscriptDocxMappingOptions = {
   tableFontSize: number;
   tableLineSpacing: number;
   figureCaptionFontSize: number;
+  // Vector artwork for a picture, by the data URL of its bitmap.
+  svgByImageUrl: ReadonlyMap<string, string>;
   figureCaptionLineSpacing: number;
   figureCaptionGap: number;
   figureCaptionSpacingAfter: number;
@@ -154,6 +157,7 @@ const createManuscriptDocxMappings = ({
   figureCaptionLineSpacing,
   figureCaptionGap,
   figureCaptionSpacingAfter,
+  svgByImageUrl,
 }: ManuscriptDocxMappingOptions): typeof docxDefaultSchemaMappings => ({
   ...docxDefaultSchemaMappings,
   blockMapping: {
@@ -174,6 +178,7 @@ const createManuscriptDocxMappings = ({
               source,
               block.props.previewWidth,
               stripManuscriptScriptMarkers(caption ?? ''),
+              svgByImageUrl.get(block.props.url),
             ),
           ],
         }),
@@ -406,7 +411,7 @@ export const exportManuscriptToDocxBlob = async (
   bundle: ManuscriptBundle,
 ): Promise<Blob> => {
   const formattedBundle = await prepareManuscriptBundleWithCsl(bundle);
-  // Diagrams are Mermaid source until export; Word embeds the raster.
+  // Diagrams are source text until export draws them.
   bundle = await fitManuscriptFigureImages(
     await prepareManuscriptDiagramImages(formattedBundle),
   );
@@ -486,6 +491,13 @@ export const exportManuscriptToDocxBlob = async (
       figureCaptionLineSpacing,
       figureCaptionGap,
       figureCaptionSpacingAfter,
+      svgByImageUrl: new Map(
+        bundle.numberedFigures.flatMap(({ imageUrl, imageSvg }) =>
+          isNonEmptyString(imageUrl) && isNonEmptyString(imageSvg)
+            ? [[imageUrl, imageSvg] as const]
+            : [],
+        ),
+      ),
     }),
   );
   const resolveExternalFile = exporter.options.resolveFileUrl;

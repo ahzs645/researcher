@@ -1,15 +1,20 @@
 import { styled } from '@linaria/react';
-import { type KeyboardEvent } from 'react';
+import { type KeyboardEvent, useMemo } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptFigureExpandedEditor } from '@/local-db/research/components/ManuscriptFigureExpandedEditor';
 import { useManuscriptDiagramSvg } from '@/local-db/research/hooks/useManuscriptDiagramSvg';
 import { type ManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptDocxTable';
 import {
+  type FigureStyle,
+  parseFigureStyle,
+} from '@/local-db/research/manuscript/manuscriptFigureStyle';
+import {
   describeImageSource,
   resolveFigureImage,
 } from '@/local-db/research/manuscript/manuscriptImages';
 import {
+  type JournalStyle,
   type NumberedFigure,
   type SectionLike,
 } from '@/local-db/research/manuscript/manuscriptTypes';
@@ -22,6 +27,7 @@ type ManuscriptFigureListItemProps = {
   isAdding: boolean;
   isExpanded: boolean;
   tableStyle: ManuscriptTableStyle;
+  style: JournalStyle;
   onDelete: () => void;
   onToggle: () => void;
   onSelectSection: (sectionId: string) => void;
@@ -30,6 +36,7 @@ type ManuscriptFigureListItemProps = {
   onPlotTable: () => void;
   onReplaceImage: (file: File) => void;
   onChangeReferenceKey: (refKey: string) => void;
+  onFigureStyleChange: (figureStyle: FigureStyle | null) => void;
 };
 
 const StyledItem = styled.div`
@@ -107,7 +114,7 @@ const StyledThumb = styled.img`
 `;
 
 // A diagram has no stored pixels until export, so the row draws it from its
-// Mermaid source instead of showing a bare "figure" chip.
+// source instead of showing a bare "figure" chip.
 const StyledDiagramThumb = styled.span`
   align-items: center;
   border: 1px solid ${themeCssVariables.border.color.light};
@@ -154,6 +161,7 @@ export const ManuscriptFigureListItem = ({
   isAdding,
   isExpanded,
   tableStyle,
+  style,
   onDelete,
   onToggle,
   onSelectSection,
@@ -162,14 +170,20 @@ export const ManuscriptFigureListItem = ({
   onPlotTable,
   onReplaceImage,
   onChangeReferenceKey,
+  onFigureStyleChange,
 }: ManuscriptFigureListItemProps) => {
   const image = resolveFigureImage(figure);
   const isDiagramFigure =
     typeof figure.diagramSource === 'string' &&
     figure.diagramSource.trim().length > 0;
+  const figureStyle = useMemo(
+    () => parseFigureStyle(style.figureStyle),
+    [style.figureStyle],
+  );
   const { svg: diagramSvg } = useManuscriptDiagramSvg(
     image.kind === 'none' ? figure.diagramSource : null,
     0,
+    figureStyle,
   );
   const linkedSection = sections.find(({ id }) => id === figure.sectionId);
   const handleRowKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -246,12 +260,14 @@ export const ManuscriptFigureListItem = ({
           peerCount={peerCount}
           isAdding={isAdding}
           tableStyle={tableStyle}
+          style={style}
           onPersist={onPersist}
           onDelete={onDelete}
           onMove={onMove}
           onPlotTable={onPlotTable}
           onReplaceImage={onReplaceImage}
           onChangeReferenceKey={onChangeReferenceKey}
+          onFigureStyleChange={onFigureStyleChange}
         />
       ) : null}
     </StyledItem>

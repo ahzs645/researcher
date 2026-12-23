@@ -1,5 +1,6 @@
 import { isNonEmptyString } from '@sniptt/guards';
 
+import { isGraphKitSource } from './manuscriptDiagram';
 import { type FigureLike, type NumberedFigure } from './manuscriptTypes';
 
 // The modular "ways images are added" layer. A figure's pixels can come from an
@@ -70,9 +71,10 @@ export const figureToMarkdown = (figure: NumberedFigure): string => {
   if (image.kind !== 'none') {
     lines.push(`![${alt}](${image.src})`);
   } else if (isNonEmptyString(figure.diagramSource)) {
-    // No raster yet — carry the Mermaid source itself, which every Markdown
-    // renderer that understands the fence can draw.
-    lines.push(`\`\`\`mermaid\n${figure.diagramSource.trim()}\n\`\`\``);
+    // No raster yet — carry the source itself. Every Markdown renderer that
+    // understands the Mermaid fence can draw it; a GraphKit spec keeps its data.
+    const fence = isGraphKitSource(figure.diagramSource) ? 'json' : 'mermaid';
+    lines.push(`\`\`\`${fence}\n${figure.diagramSource.trim()}\n\`\`\``);
   } else if (figure.assetKind !== 'TABLE') {
     lines.push(`*[${figure.label}: image to be added]*`);
   }
@@ -107,7 +109,9 @@ export const describeImageSource = (figure: FigureLike): string => {
       case 'GENERATED':
         return 'Generated chart';
       case 'DIAGRAM':
-        return 'Mermaid diagram';
+        return isGraphKitSource(figure.diagramSource ?? '')
+          ? 'GraphKit chart'
+          : 'Mermaid diagram';
       case 'URL':
         return 'Linked image';
       default:
@@ -115,7 +119,9 @@ export const describeImageSource = (figure: FigureLike): string => {
     }
   }
   if (isNonEmptyString(figure.diagramSource)) {
-    return 'Mermaid diagram (renders at export)';
+    return isGraphKitSource(figure.diagramSource)
+      ? 'GraphKit chart (drawn from its data)'
+      : 'Mermaid diagram (renders at export)';
   }
   switch (figure.imageSource) {
     case 'DATASET':

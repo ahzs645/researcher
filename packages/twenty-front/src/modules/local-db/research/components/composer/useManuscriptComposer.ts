@@ -32,6 +32,7 @@ import {
   serializeManuscriptExportStyleOverrides,
   type ManuscriptExportStyleOverrides,
 } from '@/local-db/research/manuscript/manuscriptExportStyleOverrides';
+import { type FigureStyle } from '@/local-db/research/manuscript/manuscriptFigureStyle';
 import { type ReferenceRecordUpdate } from '@/local-db/research/manuscript/manuscriptReferenceForm';
 import { type PortableManuscriptSource } from '@/local-db/research/manuscript/manuscriptPortableManifest';
 import {
@@ -1126,6 +1127,17 @@ export const useManuscriptComposer = () => {
     await refetchManuscripts();
   };
 
+  // The look shared by the paper's charts lives with its export overrides, so it
+  // travels with them. Null goes back to each chart's own settings.
+  const saveFigureStyle = (figureStyle: FigureStyle | null) => {
+    const { figureStyle: _previous, ...overrides } = styleOverrides;
+    return saveStyleOverrides(
+      figureStyle === null
+        ? overrides
+        : { ...overrides, figureStyle: JSON.stringify(figureStyle) },
+    );
+  };
+
   const refetchImportedRecords = () =>
     Promise.all([
       refetchManuscripts(),
@@ -1179,6 +1191,7 @@ export const useManuscriptComposer = () => {
     reorderSection,
     changeSectionIncludeInExport,
     saveStyleOverrides,
+    saveFigureStyle,
     refetchImportedRecords,
     refetchSectionsAndFigures: () =>
       Promise.all([refetchSections(), refetchFigures()]),

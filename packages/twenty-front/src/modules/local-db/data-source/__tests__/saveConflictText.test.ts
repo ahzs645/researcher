@@ -18,6 +18,7 @@ const conflict: SaveConflict = {
     name: 'Methods',
     manuscriptId: 'paper',
     content: 'Theirs.',
+    orderIndex: 3,
   },
   fields: [{ name: 'content', mine: 'Mine.', theirs: 'Theirs.' }],
 };
@@ -50,6 +51,7 @@ describe('save conflicts', () => {
         manuscriptId: 'paper',
         content: 'Theirs.',
         includeInExport: false,
+        orderIndex: 3.5,
       },
       {},
     );

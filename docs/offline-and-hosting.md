@@ -109,6 +109,30 @@ window.sessionStorage.setItem('researcher-confirm-reset', 'erase');
 window.location.assign('/reset');
 ```
 
+## How text is kept safe
+
+- **Sections save while you type**: 0.8 s after a pause, at least every 3 s
+  without one, and when the tab is hidden. Closing the tab with unsaved text
+  gives the browser's warning, and saves in the background.
+- **The label in the composer's header** covers everything the paper holds. It
+  says "Saved" only when nothing is unsaved, being saved or failed. After a
+  failed save the text stays on screen and "Retry save" repeats every save that
+  failed.
+- **Two tabs**: a change shows up in the other tabs. If two tabs change the same
+  text, the later save waits while a dialog shows both versions. "Keep both" puts
+  the other tab's text in a section of its own that is left out of exports.
+- **Deleting** a section, figure, table or reference offers Undo for 15 seconds.
+- **Storage**: after the first save Researcher asks the browser not to clear its
+  data (`navigator.storage.persist`). The composer says whether the browser
+  agreed. It warns when less than 100 MB is left, and says so when a save fails
+  because storage is full.
+
+For code that saves: go through the data source, which compares each text with
+what the tab last read. A form that holds a copy of a record calls
+`useHeldRecord`, and reports its text with `useManuscriptDraft`. Code that writes
+to Dexie directly must call `announceWorkspaceChange(…, { isUnknownHere: true })`
+afterwards, so open editors and other tabs read the new text.
+
 ## Backing up a workspace
 
 There is no server to back up, so the export **is** the backup. The portable

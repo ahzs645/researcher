@@ -33,7 +33,15 @@ export const keepOtherSectionVersion = async (
   const name = `${typeof section.name === 'string' && section.name.length > 0 ? section.name : 'Section'} (other version)`;
   await dataSource.createOne(
     'manuscriptSection',
-    { ...section, name, includeInExport: false },
+    {
+      ...section,
+      name,
+      includeInExport: false,
+      // Right after the section it belongs to.
+      ...(typeof section.orderIndex === 'number'
+        ? { orderIndex: section.orderIndex + 0.5 }
+        : {}),
+    },
     {},
   );
   return name;

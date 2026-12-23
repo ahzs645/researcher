@@ -42,6 +42,12 @@ Prefer the import and portable-package pipeline over one-off record creation:
 Do not bypass these stages unless the source cannot be represented by them. If
 you extend the pipeline, preserve the review and rollback stages.
 
+To change a figure's reference key, call `renameFigureKey` (`renameFigureKey.ts`),
+which rewrites everything that cites it in one transaction. For records that are
+not stored yet, use `rewriteFigureKeysInRecord`
+(`manuscript/manuscriptFigureKeyRewrite.ts`). A new text field that can hold
+`[#key]` or `[[asset:key]]` belongs in `FIGURE_KEY_TEXT_FIELDS` there.
+
 ## Canonical record mapping
 
 ### Manuscript

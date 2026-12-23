@@ -61,8 +61,8 @@ This is the real cost, and it is not a bug to be fixed later:
   per-device. There is no sync, no cross-device access, no server-side backup.
 - **No sharing or collaboration.** No accounts, no permissions, no multi-user
   anything. Two people cannot work on one manuscript.
-- **Clearing site data destroys the workspace.** So does `/reset`, once you
-  confirm it. The portable research ZIP is the backup — export it.
+- **Clearing site data destroys the workspace and its history.** So does
+  `/reset`, once you confirm it. The portable research ZIP is the backup — export it.
 - **No server-side jobs.** Nothing scheduled, no background processing, no
   email.
 
@@ -132,6 +132,42 @@ what the tab last read. A form that holds a copy of a record calls
 `useHeldRecord`, and reports its text with `useManuscriptDraft`. Code that writes
 to Dexie directly must call `announceWorkspaceChange(…, { isUnknownHere: true })`
 afterwards, so open editors and other tabs read the new text.
+
+## Paper history
+
+The **History** tab of a paper keeps save points, much as Git keeps commits.
+One save point holds the whole paper: its details, sections, figures with their
+images and charts, references, and the journal template it was set in. It works
+the same in both data modes, because papers live in this browser in both.
+
+- **When one is made.** When the author saves a version, with a short note if
+  they like. The app adds one before and after an import, before and after a
+  restore, and at each export. A version equal to the last one is not stored
+  twice.
+- **Compare.** Any two save points, or one with the paper as it is now: words
+  added and removed, sections moved, figures side by side, and in plain words
+  which settings, table cells or chart points changed. A chart that looks
+  different only because the paper's shared chart style changed is listed too.
+- **Restore.** The whole paper, or one section, figure or reference. The current
+  version is saved first and nothing leaves the history, so a restore can be
+  undone. All of it lands or none of it. The journal template is left alone
+  when it was edited since, because other papers may use it.
+- **Not included.** Data sets, projects and people a paper points at. They have
+  a life of their own, and the paper keeps only the link.
+
+**Where it lives.** In an IndexedDB database of its own, named after the records
+database with `-history` added. Records are stored under the SHA-256 of their
+content and images under that of their bytes, so an unchanged section or image
+takes no more space however many save points hold it. An image pasted into the
+text of a section is the exception: it is stored again when that section
+changes. Every save point is checked against its fingerprint when it is read,
+and a damaged one is refused. The code is in
+`packages/twenty-front/src/modules/local-db/research/history/`, and
+`researchHistoryTypes.ts` there defines the format.
+
+**Space.** The tab shows how much space the history takes. Nothing is removed by
+itself. The author can remove older automatic save points; the ones they saved,
+the ten most recent automatic ones and the latest version always stay.
 
 ## Backing up a workspace
 

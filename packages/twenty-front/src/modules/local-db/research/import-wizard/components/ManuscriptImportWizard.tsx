@@ -2,7 +2,7 @@ import { styled } from '@linaria/react';
 import { useCallback, useState } from 'react';
 import { Button } from 'twenty-ui/input';
 import { ModalHeader } from 'twenty-ui/layout';
-import { themeCssVariables } from 'twenty-ui/theme-constants';
+import { MOBILE_VIEWPORT, themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptImportMapStep } from '@/local-db/research/import-wizard/components/ManuscriptImportMapStep';
 import { ManuscriptImportReviewStep } from '@/local-db/research/import-wizard/components/ManuscriptImportReviewStep';
@@ -47,6 +47,11 @@ const StyledModalContent = styled.div`
     min-height: 0;
     min-width: 0;
     width: calc(100vw - 24px);
+  }
+
+  /* The app's navigation bar lies over the end of the dialog on a phone. */
+  @media (max-width: ${MOBILE_VIEWPORT}px) {
+    padding-bottom: 64px;
   }
 `;
 

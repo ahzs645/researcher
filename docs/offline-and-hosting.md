@@ -185,6 +185,12 @@ it back. The page says when the last backup was made and whether anything
 changed since; so does the button above the list of papers and in the composer.
 The first-run dialog also offers to import a backup.
 
+**Before an update.** Export a backup first. A new version of the app can raise
+the workspace version (`schemaVersion` in
+`packages/twenty-front/src/modules/local-db/data-source/buildBridgeDataSource.ts`,
+14 since 23 December 2026). It upgrades the workspace in the browser when it
+opens it, and an older version of the app cannot open that workspace afterwards.
+
 **In the ZIP:** every paper with its sections, figures, tables and references,
 every project, data set, journal template, submission, grant and application,
 notes and tasks, records that were deleted (marked as such), and every save

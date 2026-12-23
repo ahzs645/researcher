@@ -29,6 +29,7 @@
     "workerDirectory": "public"
   },
   "dependencies": {
+    "@ahzs645/graph-kit": "file:./vendor/graph-kit-f29bd5ad10f1.tgz",
     "@apollo/client": "^4.0.0",
     "@blocknote/mantine": "^0.47.3",
     "@blocknote/react": "^0.47.3",

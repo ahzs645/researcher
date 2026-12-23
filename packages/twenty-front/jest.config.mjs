@@ -24,8 +24,8 @@ const jestConfig = {
   testEnvironmentOptions: {},
 
   transformIgnorePatterns: [
-    '/node_modules/(?!(twenty-ui|apollo-upload-client|extract-files|is-plain-obj)/.*)',
-    '../../node_modules/(?!(twenty-ui|apollo-upload-client|extract-files|is-plain-obj)/.*)',
+    '/node_modules/(?!(twenty-ui|apollo-upload-client|extract-files|is-plain-obj|@ahzs645/graph-kit)/.*)',
+    '../../node_modules/(?!(twenty-ui|apollo-upload-client|extract-files|is-plain-obj|@ahzs645/graph-kit)/.*)',
     '../../twenty-ui/',
   ],
   transform: {
@@ -52,6 +52,10 @@ const jestConfig = {
   },
   moduleNameMapper: {
     '^(.+\\.(?:csl|xml))\\?raw$': '$1',
+    // GraphKit is published as ES modules only, which Jest does not resolve
+    // through the package's `import` export.
+    '^@ahzs645/graph-kit/(.*)$':
+      '<rootDir>/../../node_modules/@ahzs645/graph-kit/dist/$1.js',
     '\\.(jpg|jpeg|png|gif|webp|svg|svg\\?react)$':
       '<rootDir>/__mocks__/imageMockFront.js',
     '\\.css$': '<rootDir>/__mocks__/styleMock.js',

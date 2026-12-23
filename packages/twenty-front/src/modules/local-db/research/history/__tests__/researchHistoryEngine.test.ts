@@ -28,6 +28,7 @@ import {
   loadSavePointRecords,
   verifySavePoint,
 } from '@/local-db/research/history/researchHistorySavePoints';
+import { listRemovableSavePoints } from '@/local-db/research/history/researchHistorySummary';
 import {
   closeResearchHistoryForReset,
   createResearchHistoryStore,
@@ -184,15 +185,67 @@ describe('save points', () => {
     expect(Object.keys(savePoint.records.reference)).toEqual(['reference-1']);
   });
 
-  it('makes no new save point when nothing changed', async () => {
-    const { savePoint } = await save();
+  it('makes no new save point without a new note when nothing changed', async () => {
+    const { savePoint } = await save('Draft');
     await records
       .table('manuscriptSection')
       .update('section-1', { updatedAt: '2027-01-01T00:00:00.000Z' });
-    const again = await save('Again');
-    expect(again).toEqual({ status: 'UNCHANGED', savePoint });
+    for (const note of ['', 'Draft']) {
+      expect(await save(note)).toEqual({ status: 'UNCHANGED', savePoint });
+    }
+    expect(await save('Exported', 'EXPORT')).toEqual({
+      status: 'UNCHANGED',
+      savePoint,
+    });
     expect(await store.listSavePoints(MANUSCRIPT_ID)).toHaveLength(1);
   });
+
+  it('keeps a new note although nothing changed since the last manual one', async () => {
+    const { savePoint: first } = await save('Draft');
+    const { status, savePoint } = await save('Sent to co-authors');
+    expect(status).toBe('CREATED');
+    expect(savePoint).toMatchObject({
+      message: 'Sent to co-authors',
+      parentIds: [first.id],
+      records: first.records,
+    });
+  });
+
+  it.each(['', 'Sent to co-authors'])(
+    'saves by hand on top of an automatic one, note “%s”, and thinning keeps it',
+    async (note) => {
+      const { savePoint: automatic } = await save('Exported', 'EXPORT');
+      const { size: sizeBefore } = await store.getUsage(MANUSCRIPT_ID);
+      const { status, savePoint: manual } = await save(note);
+      expect(status).toBe('CREATED');
+      expect(manual.kind).toBe('MANUAL');
+      const { size } = await store.getUsage(MANUSCRIPT_ID);
+      // Only the list of what it holds is new, no record and no image.
+      expect(size.images).toBe(sizeBefore.images);
+      expect(size.records - sizeBefore.records).toBeLessThan(2000);
+
+      for (let index = 0; index < 11; index += 1) {
+        await records
+          .table('figure')
+          .update('figure-1', { caption: `Version ${index}` });
+        await save('Exported', 'EXPORT');
+      }
+      const removable = listRemovableSavePoints(
+        await store.listSavePoints(MANUSCRIPT_ID),
+        await store.getHead(MANUSCRIPT_ID),
+      ).map(({ id }) => id);
+      expect(removable).toContain(automatic.id);
+      expect(removable).not.toContain(manual.id);
+      await store.removeAutomaticSavePoints(removable);
+      const loaded = await loadSavePointRecords(store, manual);
+      expect(loaded.figure[0].imageUrl).toBe(PNG_DATA_URL);
+      expect(
+        (await store.listSavePoints(MANUSCRIPT_ID)).find(
+          ({ id }) => id === manual.id,
+        )?.message,
+      ).toBe(note);
+    },
+  );
 
   it('stores an unchanged image once and only the changed record', async () => {
     const { savePoint: first } = await save();

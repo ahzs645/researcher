@@ -142,8 +142,9 @@ the same in both data modes, because papers live in this browser in both.
 
 - **When one is made.** When the author saves a version, with a short note if
   they like. The app adds one before and after an import, before and after a
-  restore, and at each export. A version equal to the last one is not stored
-  twice.
+  restore, and at each export. The app adds none when
+  nothing changed. A version saved by hand is always kept with its note, and one
+  without a new note is only skipped on top of another saved by hand.
 - **Compare.** Any two save points, or one with the paper as it is now: words
   added and removed, sections moved, figures side by side, and in plain words
   which settings, table cells or chart points changed. A chart that looks

@@ -97,6 +97,18 @@ export const haveSameRecords = (
   second: SavePointRecords,
 ): boolean => canonicalJson(first) === canonicalJson(second);
 
+// Whether an existing save point of this same version already does the job. A
+// version the author saves by hand gets a save point of its own when the last
+// one is automatic, since those can be removed later, or when the note is new.
+const alreadyKeeps = (
+  head: SavePoint,
+  kind: SavePointKind,
+  message: string,
+): boolean =>
+  kind !== 'MANUAL' ||
+  (head.kind === 'MANUAL' &&
+    (message.length === 0 || message === head.message));
+
 export type CreateSavePointResult = {
   status: 'CREATED' | 'UNCHANGED';
   // The new save point, or the one that already holds this exact version.
@@ -126,7 +138,11 @@ export const createSavePoint = async ({
     const headId = await store.getHead(manuscriptId);
     const head =
       headId === undefined ? undefined : await store.getSavePoint(headId);
-    if (head !== undefined && haveSameRecords(head.records, records)) {
+    if (
+      head !== undefined &&
+      haveSameRecords(head.records, records) &&
+      alreadyKeeps(head, kind, message)
+    ) {
       return { status: 'UNCHANGED', savePoint: head };
     }
     // Later than its parent even when the clock was set back, so the order by

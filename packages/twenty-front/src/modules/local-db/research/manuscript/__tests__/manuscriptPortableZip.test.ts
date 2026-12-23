@@ -287,4 +287,28 @@ describe('portable research-paper ZIP', () => {
       placement: 'SUPPLEMENT',
     });
   });
+
+  it('accepts reference types spelled the way CSL-JSON spells them', () => {
+    const manifest = buildPortableResearchPaperManifest(
+      {
+        ...source,
+        references: ['article-journal', 'THESIS', 'map'].map(
+          (cslType, index) => ({
+            id: `reference-${index}`,
+            name: `Study ${index}`,
+            citationKey: `study${index}`,
+            cslType,
+          }),
+        ),
+      },
+      {},
+      {},
+    );
+
+    expect(
+      preparePortableResearchPaperImport(manifest, []).references.map(
+        ({ cslType }) => cslType,
+      ),
+    ).toEqual(['ARTICLE_JOURNAL', 'THESIS', 'OTHER']);
+  });
 });

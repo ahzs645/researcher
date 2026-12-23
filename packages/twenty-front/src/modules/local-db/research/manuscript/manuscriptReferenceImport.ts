@@ -25,6 +25,13 @@ const CSL_TYPE_MAP: Record<string, string> = {
   software: 'SOFTWARE',
 };
 
+// A package written by hand or by a script often carries CSL's own spelling,
+// which the workspace refuses to store.
+export const referenceTypeFrom = (value: string | null | undefined): string =>
+  CSL_TYPE_MAP[value ?? ''] ??
+  Object.values(CSL_TYPE_MAP).find((type) => type === value) ??
+  'OTHER';
+
 const cslAuthors = (authors: unknown): string => {
   if (!Array.isArray(authors)) return '';
   return authors

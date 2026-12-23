@@ -7,7 +7,10 @@ import {
 import { extractCitationKeys } from './manuscriptCrossReference';
 import { serializeManuscriptExportStyleOverrides } from './manuscriptExportStyleOverrides';
 import { type PortableResearchPaperManifest } from './manuscriptPortableManifest';
-import { type ReferenceDraft } from './manuscriptReferenceImport';
+import {
+  referenceTypeFrom,
+  type ReferenceDraft,
+} from './manuscriptReferenceImport';
 import { serializeManuscriptTitlePageExtraLines } from './manuscriptTitlePage';
 
 const PORTABLE_ASSET_KINDS = [
@@ -102,9 +105,10 @@ export const preparePortableResearchPaperImport = (
 
   return {
     sections,
-    references: manifest.references.map(
-      ({ key: _key, ...reference }) => reference,
-    ),
+    references: manifest.references.map(({ key: _key, ...reference }) => ({
+      ...reference,
+      cslType: referenceTypeFrom(reference.cslType),
+    })),
     // Count in-text citations that actually resolve to a reference record —
     // reporting the reference count here read as "everything is linked" even
     // when the prose cited nothing.

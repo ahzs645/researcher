@@ -17,7 +17,10 @@ import {
   type ImportedSectionDraft,
 } from './manuscriptDocImport';
 
-const DOI_RE = /10\.\d{4,9}\/[^\s,;)"']+/i;
+// Older DOIs hold brackets and semicolons: "10.1175/1520-0469(1998)055<0100:
+// ABCDEF>2.0.CO;2". What closes the sentence around one is not part of it.
+const DOI_RE =
+  /10\.\d{4,9}\/(?:\([^\s()]*\)|<[^\s<>]*>|;(?=\S)|[^\s,;()<>"'])+/i;
 // "2025", and the year of "2025a".
 const YEAR_RE = /\b(?:19|20)\d{2}(?=[a-z]?\b)/;
 
@@ -130,7 +133,7 @@ const parseEntryToDraft = (
   referenceIndex: number,
   takenKeys: Set<string>,
 ): ReferenceDraft => {
-  const doi = DOI_RE.exec(raw)?.[0] ?? '';
+  const doi = DOI_RE.exec(raw)?.[0].replace(/\.+$/, '') ?? '';
   const year = yearOf(raw);
   const family = firstAuthorFamily(raw);
   const cslItem: Record<string, unknown> = {
@@ -283,13 +286,20 @@ const relinkAuthorDate = (
       // Split multiple citations in one paren group: "A, 2019; B et al., 2020".
       const keys: string[] = [];
       for (const part of inner.split(';')) {
-        const match = /^\s*(.*?),?\s*\b((?:19|20)\d{2}[a-z]?)\s*$/.exec(part);
-        const key =
-          match === null || match[1].length === 0
-            ? undefined
-            : findKey(match[1], match[2]);
-        if (key === undefined) return whole; // leave the whole group untouched
-        keys.push(key);
+        // One group of authors can have several years: "Lee, 2015, 2016a, b".
+        const match =
+          /^\s*(.*?),?\s*\b((?:19|20)\d{2}[a-z]?(?:\s*,\s*(?:(?:19|20)\d{2}[a-z]?|[a-z]))*)\s*$/.exec(
+            part,
+          );
+        if (match === null || match[1].length === 0) return whole;
+        let lastYear = '';
+        for (const typed of match[2].split(/\s*,\s*/)) {
+          const year = typed.length === 1 ? `${lastYear}${typed}` : typed;
+          lastYear = year.slice(0, 4);
+          const key = findKey(match[1], year);
+          if (key === undefined) return whole; // leave the whole group untouched
+          keys.push(key);
+        }
       }
       linked += keys.length;
       return `[${keys.map((key) => `@${key}`).join('; ')}]`;

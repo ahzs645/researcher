@@ -932,7 +932,7 @@ const wordTableToMarkdown = (
     .filter((rowMatch) => rowMatch[0].includes('<w:tc'))
     .map((rowMatch) =>
       /<w:trPr\b[\s\S]*?<\/w:trPr>/.test(rowMatch[0])
-        ? /<w:tblHeader\b/.test(rowMatch[0])
+        ? /<w:tblHeader\b(?![^>]*w:val="(?:0|false|off)")/.test(rowMatch[0])
         : false,
     );
   const declaredHeaderRows = headerFlags.findIndex((isHeader) => !isHeader);
@@ -1934,13 +1934,18 @@ export const linkImportedAssetReferences = (
       return linkedByIndex.has(0) ? result : keyword + result;
     });
 
-  const linkedSections = sections.map((section) => {
-    const withFigures = replace(
-      section.content,
-      'FIGURE',
-      IMPORTED_FIGURE_REFERENCE,
+  const linkAssets = (text: string): string =>
+    replace(
+      replace(text, 'FIGURE', IMPORTED_FIGURE_REFERENCE),
+      'TABLE',
+      IMPORTED_TABLE_REFERENCE,
     );
-    const withTables = replace(withFigures, 'TABLE', IMPORTED_TABLE_REFERENCE);
+  const linkedFigures = figures.map((figure) => ({
+    ...figure,
+    caption: linkAssets(figure.caption),
+  }));
+  const linkedSections = sections.map((section) => {
+    const withTables = linkAssets(section.content);
     const linkEquationNumber = (typed: string): string => {
       const target = byKind.get(
         `EQUATION:${typed.replace(/[()]/g, '').toLowerCase()}`,
@@ -1961,5 +1966,5 @@ export const linkImportedAssetReferences = (
     return { ...section, content, wordCount: countWords(content) };
   });
 
-  return { sections: linkedSections, figures, linkedCount };
+  return { sections: linkedSections, figures: linkedFigures, linkedCount };
 };

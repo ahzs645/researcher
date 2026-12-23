@@ -65,6 +65,22 @@ describe('parseReferenceList', () => {
     if (title !== undefined) expect(draft.name).toBe(title);
   });
 
+  it.each([
+    ['S0021-9999(03)00100-8, 2003.', 'S0021-9999(03)00100-8'],
+    [
+      '1520-0469(1998)055<0100:ABCDEF>2.0.CO;2, 1998.',
+      '1520-0469(1998)055<0100:ABCDEF>2.0.CO;2',
+    ],
+    ['ina.12042). Cited 2013.', 'ina.12042'],
+    ['ina.12042; 2013.', 'ina.12042'],
+  ])('reads the whole DOI of 10.1016/%s', (ending, doi) => {
+    const [{ draft }] = parseReferenceList(
+      `Lee, L.: Dust (https://doi.org/10.1016/${ending}`,
+    );
+
+    expect(draft.doi).toBe(`10.1016/${doi}`);
+  });
+
   it('preserves institutional and web references that do not state a year', () => {
     const entries = parseReferenceList(
       'U.S. Environmental Protection Agency. Positive Matrix Factorization model. https://www.epa.gov/air-research',
@@ -147,6 +163,25 @@ describe('reconcileImportedCitations', () => {
       'Known [@lopez2010; @novak2006]. Green et al. [-@green2025] and Andrés [-@andrs2020] agree. In 2010 (and later) it was not.',
     );
     expect(result.linkedCount).toBe(4);
+  });
+
+  it('links every year of one group of authors', () => {
+    const result = reconcileImportedCitations([
+      section(
+        'Introduction',
+        'INTRODUCTION',
+        'Record (Baker et al., 2015, 2016; Lee, 2020a, b). Not (Baker et al., 2015, 2019).',
+      ),
+      section(
+        'References',
+        'REFERENCES',
+        'Baker, G., Lee, B.: Network, 2015.\nBaker, G., Roe, C.: Composition, 2016.\nLee, L.: Dust, 2020a.\nLee, L.: Soot, 2020b.',
+      ),
+    ]);
+
+    expect(result.sections[0].content).toBe(
+      'Record [@baker2015; @baker2016; @lee2020; @lee2020a]. Not (Baker et al., 2015, 2019).',
+    );
   });
 
   it('leaves a citation alone when two entries fit it equally well', () => {

@@ -351,4 +351,45 @@ describe('reading our own Word export back', () => {
       }),
     ]);
   });
+
+  it('finds the header row of a table and the figures its caption names', async () => {
+    const file = await exportFile({
+      sections: [
+        {
+          id: 'results',
+          name: 'Results',
+          sectionType: 'RESULTS',
+          placement: 'MAIN',
+          content: '[[asset:tab:a]]\n\nThen.\n\n[[asset:tab:b]]',
+        },
+      ],
+      figures: ['a', 'b'].map((id, orderIndex) => ({
+        id,
+        name: id,
+        caption: id === 'a' ? 'Sites.' : 'Sites of [#tab:a] again.',
+        assetKind: 'TABLE',
+        refKey: `tab:${id}`,
+        placement: 'MAIN',
+        orderIndex,
+        tableData:
+          '| Site | Loss |\n| --- | --- |\n| Delhi | 1 |\n| Dhaka | 2 |\n| Jaipur | 3 |',
+      })),
+    });
+    const entries = unzipSync(file);
+    const partText = (name: string) => strFromU8(entries[`word/${name}.xml`]);
+    const { figures } = prepareManuscriptImport(
+      parseWordDocument(partText('document'), {
+        styles: parseWordStyleDefinitions(partText('styles')),
+      }),
+      true,
+    );
+
+    expect(
+      figures.map(({ tableData }) => tableData?.split('\n').slice(0, 2)),
+    ).toEqual([
+      ['| Site | Loss |', '| --- | --- |'],
+      ['| Site | Loss |', '| --- | --- |'],
+    ]);
+    expect(figures[1].caption).toBe(`Sites of [#${figures[0].refKey}] again.`);
+  });
 });

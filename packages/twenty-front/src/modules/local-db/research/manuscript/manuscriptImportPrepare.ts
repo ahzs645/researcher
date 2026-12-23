@@ -14,6 +14,7 @@ import {
   preparePortableResearchPaperImport,
   type PreparedPortableResearchPaperImport,
 } from './manuscriptPortableImport';
+import { rewriteFigureKeysInRecord } from './manuscriptFigureKeyRewrite';
 import { type ReferenceDraft } from './manuscriptReferenceImport';
 import {
   dedupeReferenceDrafts,
@@ -46,24 +47,48 @@ export type PrepareManuscriptImportOptions = {
   existingFigureRefKeys?: string[];
 };
 
+const rewriteCitationKeysInText = (
+  text: string,
+  rewrites: ReadonlyMap<string, string>,
+): string =>
+  text.replace(/@([A-Za-z0-9_][\w:.-]*)/g, (token, citationKey: string) =>
+    rewrites.has(citationKey) ? `@${rewrites.get(citationKey)}` : token,
+  );
+
 const rewriteCitationKeys = (
   sections: ImportedSectionDraft[],
   rewrites: ReadonlyMap<string, string>,
 ): ImportedSectionDraft[] =>
   sections.map((section) => {
-    const content = section.content.replace(
-      /@([A-Za-z0-9_][\w:.-]*)/g,
-      (token, citationKey: string) =>
-        rewrites.has(citationKey) ? `@${rewrites.get(citationKey)}` : token,
-    );
+    const content = rewriteCitationKeysInText(section.content, rewrites);
     return content === section.content ? section : { ...section, content };
   });
+
+const rewriteFigureCitationKeys = <
+  TFigure extends { caption?: string; tableData?: string },
+>(
+  figures: TFigure[],
+  rewrites: ReadonlyMap<string, string>,
+): TFigure[] =>
+  figures.map((figure) => ({
+    ...figure,
+    ...(figure.caption !== undefined
+      ? { caption: rewriteCitationKeysInText(figure.caption, rewrites) }
+      : {}),
+    ...(figure.tableData !== undefined
+      ? { tableData: rewriteCitationKeysInText(figure.tableData, rewrites) }
+      : {}),
+  }));
 
 const dedupePreparedReferences = (
   sections: ImportedSectionDraft[],
   references: ReferenceDraft[],
   existingReferences: ExistingImportReference[],
-): { sections: ImportedSectionDraft[]; references: ReferenceDraft[] } => {
+): {
+  sections: ImportedSectionDraft[];
+  references: ReferenceDraft[];
+  citationKeyRewrites: ReadonlyMap<string, string>;
+} => {
   const { added } = dedupeReferenceDrafts(existingReferences, references);
   const targetKeyByIdentity = new Map<string, string>();
   for (const reference of [...existingReferences, ...added]) {
@@ -89,6 +114,7 @@ const dedupePreparedReferences = (
   return {
     sections: rewriteCitationKeys(sections, rewrites),
     references: added,
+    citationKeyRewrites: rewrites,
   };
 };
 
@@ -110,26 +136,32 @@ const uniquePortableFigureKeys = (
     if (refKey !== refKeyBase) rewrites.set(refKeyBase, refKey);
     return refKey === refKeyBase ? figure : { ...figure, refKey };
   });
-  const sections = preparedImport.sections.map((section) => ({
-    ...section,
-    content: section.content.replace(
-      /\[\[asset:([^\]]+)\]\]|\[#([^\]]+)\]/g,
-      (
-        token,
-        placementKey: string | undefined,
-        referenceKey: string | undefined,
-      ) => {
-        const sourceKey = placementKey ?? referenceKey;
-        const targetKey =
-          sourceKey === undefined ? undefined : rewrites.get(sourceKey);
-        if (targetKey === undefined) return token;
-        return placementKey === undefined
-          ? `[#${targetKey}]`
-          : `[[asset:${targetKey}]]`;
-      },
+  if (rewrites.size === 0) return { ...preparedImport, figures };
+
+  // The incoming paper keeps pointing at its own figures wherever it cites
+  // them, captions and tables included.
+  const keptKeys = preparedImport.figures
+    .map(({ refKey }) => refKey)
+    .filter((refKey) => !rewrites.has(refKey));
+  const rewriteRecord = <TRecord extends object>(
+    objectName: string,
+    record: TRecord,
+  ): TRecord => ({
+    ...record,
+    ...rewriteFigureKeysInRecord(
+      objectName,
+      record as Record<string, unknown>,
+      rewrites,
+      keptKeys,
     ),
-  }));
-  return { ...preparedImport, sections, figures };
+  });
+  return {
+    ...preparedImport,
+    sections: preparedImport.sections.map((section) =>
+      rewriteRecord('manuscriptSection', section),
+    ),
+    figures: figures.map((figure) => rewriteRecord('figure', figure)),
+  };
 };
 
 export const prepareManuscriptImport = (
@@ -156,6 +188,10 @@ export const prepareManuscriptImport = (
       ...portableImport,
       sections: deduped.sections,
       references: deduped.references,
+      figures: rewriteFigureCitationKeys(
+        portableImport.figures,
+        deduped.citationKeyRewrites,
+      ),
     };
   }
 

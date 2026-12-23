@@ -216,4 +216,70 @@ describe('prepareManuscriptImport', () => {
       ],
     });
   });
+
+  it('keeps an incoming paper pointing at its own figures and references when keys clash', () => {
+    const portableFigure = (refKey: string, caption: string) => ({
+      key: refKey,
+      name: refKey,
+      refKey,
+      caption,
+      assetKind: 'FIGURE',
+      placement: 'MAIN',
+      imageSource: 'NONE',
+      orderIndex: 0,
+    });
+    const portablePackage: PortableResearchPaperManifest = {
+      format: PORTABLE_MANUSCRIPT_FORMAT,
+      schemaVersion: PORTABLE_MANUSCRIPT_VERSION,
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      metadata: { title: 'Portable paper' },
+      contributors: { affiliations: [], authors: [] },
+      sections: [],
+      figures: [
+        portableFigure('fig-a', 'First.'),
+        {
+          ...portableFigure('fig-b', 'As in [#fig-a], after [@old2020].'),
+          tableData: '| [#fig-a] |\n| --- |\n| [@old2020] |',
+        },
+      ],
+      references: [
+        {
+          key: 'reference-1',
+          name: 'A study',
+          citationKey: 'old2020',
+          cslType: 'ARTICLE_JOURNAL',
+          doi: '10.1/abc',
+        },
+      ],
+      exportStyle: {},
+      submissionMaterials: {},
+    };
+
+    const prepared = prepareManuscriptImport(
+      {
+        title: 'Portable paper',
+        sections: [section('RESULTS', 'Results', 'See [#fig-a].', 0)],
+        portablePackage,
+      },
+      false,
+      {
+        existingFigureRefKeys: ['fig-a'],
+        existingReferences: [
+          {
+            id: 'mine',
+            name: 'A study',
+            citationKey: 'mine2020',
+            doi: '10.1/abc',
+          },
+        ],
+      },
+    );
+
+    expect(prepared.sections[0].content).toBe('See [#fig-a-2].');
+    expect(prepared.figures[1]).toMatchObject({
+      refKey: 'fig-b',
+      caption: 'As in [#fig-a-2], after [@mine2020].',
+      tableData: '| [#fig-a-2] |\n| --- |\n| [@mine2020] |',
+    });
+  });
 });

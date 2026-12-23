@@ -1,7 +1,9 @@
 // The one parser for the `[@key]` citation token grammar of
 // `docs/manuscript-format.md` §3 — plain, cluster, locator, prefix and
 // suppressed-author forms, plus the literal contexts that must survive
-// untouched (backslash escapes, inline code spans, fenced code blocks).
+// untouched (backslash escapes, inline code spans, fenced code blocks). It also
+// reads Pandoc's narrative form, a bare `@key` that is part of the sentence and
+// prints as "Gundel et al. (1984)".
 //
 // Both sides of the app consume it: the editor turns a token into an inline
 // node, and the exporters rewrite a token into its formatted in-text citation.
@@ -14,7 +16,13 @@ export type CitationClusterItem = {
   prefix: string;
   suffix: string;
   suppressAuthor: boolean;
+  // Written as a bare `@key`: the authors are read as part of the sentence.
+  isNarrative?: boolean;
 };
+
+// An `@` outside brackets is as likely a handle or an address, so it is only a
+// citation where the paper has a reference with that key.
+export type KnownCitationKeys = { has: (citationKey: string) => boolean };
 
 // A cluster entry given as a bare string is a key with no locator/prefix.
 export type CitationClusterInput = readonly (string | CitationClusterItem)[];
@@ -70,6 +78,60 @@ export const parseCitationClusterToken = (
     : [];
 };
 
+// What a bare key can directly follow: `mail@example.org`, `\@key`, `-@key` and
+// `site.org/@key` are something else.
+const JOINED_BEFORE = /[\p{L}\p{N}_@./\\=&+-]$/u;
+// Inside `\[@key]`. The editor marks the escape with an invisible separator.
+const IN_ESCAPED_BRACKET = /[\\\u2063]\[[^\]\r\n]*$/;
+const NARRATIVE_KEY = /^@([^\s,;()[\]{}<>"“”‘’'`|*$\\–—]+)/;
+
+// The bare `@key` at this place, if the paper has a reference with that key.
+export const narrativeCitationAt = (
+  text: string,
+  start: number,
+  knownKeys: KnownCitationKeys,
+): { end: number; item: CitationClusterItem } | undefined => {
+  if (
+    text[start] !== '@' ||
+    JOINED_BEFORE.test(text.slice(Math.max(0, start - 2), start)) ||
+    IN_ESCAPED_BRACKET.test(
+      text.slice(text.lastIndexOf('\n', start) + 1, start),
+    )
+  ) {
+    return undefined;
+  }
+  let citationKey = NARRATIVE_KEY.exec(text.slice(start))?.[1] ?? '';
+  // A full stop ends the sentence, not the key, unless the key has one.
+  while (
+    citationKey.length > 0 &&
+    !knownKeys.has(citationKey) &&
+    !/[\p{L}\p{N}]$/u.test(citationKey)
+  ) {
+    citationKey = citationKey.slice(0, -1);
+  }
+  return citationKey.length === 0 || !knownKeys.has(citationKey)
+    ? undefined
+    : {
+        end: start + 1 + citationKey.length,
+        item: { ...emptyCitationItem(citationKey), isNarrative: true },
+      };
+};
+
+// Notes, links, addresses, tags and maths, none of which hold a sentence.
+const NOT_PROSE =
+  /<!--[\s\S]*?-->|\[[^\]\n]*\]\([^)\n]*\)|(?:https?:\/\/|www\.)\S+|<[^>\n]+>|\$\$[\s\S]*?\$\$|\$(?=\S)[^$\n]*[^\s$]\$(?!\d)/gi;
+
+const isMoney = (span: string): boolean =>
+  /^\$\d[\d,.]*\s/.test(span) && !/[\\^_=]/.test(span);
+
+const findNonProse = (markdown: string): { start: number; end: number }[] =>
+  [...markdown.matchAll(NOT_PROSE)]
+    .filter(([span]) => !isMoney(span))
+    .map((match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+    }));
+
 export type CitationTokenMatch = {
   start: number;
   end: number;
@@ -98,9 +160,14 @@ const inlineCodeSpanEnd = (markdown: string, start: number): number => {
 };
 
 // Walk the Markdown once, skipping every context §3 declares literal, and
-// report each real citation token with its source offsets.
-export const scanCitationTokens = (markdown: string): CitationTokenMatch[] => {
+// report each real citation token with its source offsets. Bare keys are
+// reported when the keys of the paper's references are given.
+export const scanCitationTokens = (
+  markdown: string,
+  knownKeys?: KnownCitationKeys,
+): CitationTokenMatch[] => {
   const matches: CitationTokenMatch[] = [];
+  let nonProse: { start: number; end: number }[] | undefined;
   let index = 0;
   let openFence: string | undefined;
 
@@ -154,6 +221,23 @@ export const scanCitationTokens = (markdown: string): CitationTokenMatch[] => {
         }
       }
     }
+    if (character === '@' && knownKeys !== undefined) {
+      const narrative = narrativeCitationAt(markdown, index, knownKeys);
+      if (narrative !== undefined) {
+        const start = index;
+        nonProse ??= findNonProse(markdown);
+        if (!nonProse.some((span) => span.start <= start && start < span.end)) {
+          matches.push({
+            start,
+            end: narrative.end,
+            raw: markdown.slice(start, narrative.end),
+            items: [narrative.item],
+          });
+        }
+        index = narrative.end;
+        continue;
+      }
+    }
     index += 1;
   }
 
@@ -163,8 +247,9 @@ export const scanCitationTokens = (markdown: string): CitationTokenMatch[] => {
 export const replaceCitationTokens = (
   markdown: string,
   replace: (items: CitationClusterItem[], raw: string) => string,
+  knownKeys?: KnownCitationKeys,
 ): string => {
-  const matches = scanCitationTokens(markdown);
+  const matches = scanCitationTokens(markdown, knownKeys);
   if (matches.length === 0) return markdown;
   let result = '';
   let cursor = 0;
@@ -176,9 +261,25 @@ export const replaceCitationTokens = (
   return result + markdown.slice(cursor);
 };
 
+// Only a source on its own can be part of the sentence, and the form has no
+// place for a page number or other words.
+export const isNarrativeCluster = (cluster: CitationClusterInput): boolean => {
+  const [item, ...others] = toCitationClusterItems(cluster);
+  return (
+    item?.isNarrative === true &&
+    others.length === 0 &&
+    !item.suppressAuthor &&
+    [item.locator, item.prefix, item.suffix].every((part) => part.length === 0)
+  );
+};
+
 // Render a cluster back to its canonical token form.
-export const citationClusterToToken = (cluster: CitationClusterInput): string =>
-  `[${toCitationClusterItems(cluster)
+export const citationClusterToToken = (
+  cluster: CitationClusterInput,
+): string => {
+  const items = toCitationClusterItems(cluster);
+  if (isNarrativeCluster(items)) return `@${items[0].citationKey}`;
+  return `[${items
     .map((item) => {
       const prefix = item.prefix.length > 0 ? `${item.prefix} ` : '';
       const locator = item.locator.length > 0 ? `, ${item.locator}` : '';
@@ -186,3 +287,4 @@ export const citationClusterToToken = (cluster: CitationClusterInput): string =>
       return `${prefix}${item.suppressAuthor ? '-' : ''}@${item.citationKey}${locator}${suffix}`;
     })
     .join('; ')}]`;
+};

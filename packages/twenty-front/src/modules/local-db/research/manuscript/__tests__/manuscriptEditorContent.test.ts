@@ -543,3 +543,62 @@ it('restores math-like text in link destinations without promoting linked text',
   expect(block.content[0].href).toBe('https://example.test/$x_y$');
   expect(block.content[0].content[0].text).toBe('https://example.test/$x_y$');
 });
+
+describe('a bare key in the editor', () => {
+  const knownKeys = new Set(['moss1984', 'van_der_Oak2016']);
+  const nodesIn = (markdown: string) =>
+    markdownToManuscriptBlocks(testEditor, markdown, knownKeys)[0].content;
+
+  it('is a citation where the paper has the reference, and is saved as typed', () => {
+    const markdown =
+      'As @moss1984, (@van_der_Oak2016) and [@moss1984] say; @moss and a@moss1984.org do not.';
+    const blocks = markdownToManuscriptBlocks(testEditor, markdown, knownKeys);
+    const citations = blocks[0].content.filter(
+      (node) => (node as { type: string }).type === 'citation',
+    ) as { props: { citationKey: string } }[];
+    expect(
+      citations.map(({ props }) => citationClusterFromProp(props.citationKey)),
+    ).toEqual([
+      [expect.objectContaining({ citationKey: 'moss1984', isNarrative: true })],
+      [
+        expect.objectContaining({
+          citationKey: 'van_der_Oak2016',
+          isNarrative: true,
+        }),
+      ],
+      [expect.not.objectContaining({ isNarrative: true })],
+    ]);
+    expect(manuscriptBlocksToMarkdown(testEditor, blocks)).toBe(markdown);
+  });
+
+  it('stays text behind a backslash, which is kept', () => {
+    const markdown = 'Not \\@moss1984 nor \\[@moss1984].';
+    const blocks = markdownToManuscriptBlocks(testEditor, markdown, knownKeys);
+    expect(blocks[0].content).toEqual([
+      expect.objectContaining({ type: 'text' }),
+    ]);
+    expect(manuscriptBlocksToMarkdown(testEditor, blocks)).toBe(markdown);
+  });
+
+  it('stays text where the references are not known', () => {
+    expect(nodesIn('As @unknown says.')).toEqual([
+      expect.objectContaining({ text: 'As @unknown says.' }),
+    ]);
+  });
+
+  it('becomes a bracketed citation once it carries a page', () => {
+    const [item] = citationClusterFromProp(
+      citationClusterToProp([
+        {
+          citationKey: 'moss1984',
+          locator: 'p. 4',
+          prefix: '',
+          suffix: '',
+          suppressAuthor: false,
+          isNarrative: true,
+        },
+      ]),
+    );
+    expect(item).toEqual(expect.not.objectContaining({ isNarrative: true }));
+  });
+});

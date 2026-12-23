@@ -27,7 +27,7 @@ export const countCitationKeyOccurrences = (
   text: string | null | undefined,
   key: string,
 ): number =>
-  extractCitationClusters(text ?? '').reduce(
+  extractCitationClusters(text ?? '', new Set([key])).reduce(
     (count, cluster) =>
       count + cluster.filter((clusterKey) => clusterKey === key).length,
     0,
@@ -44,7 +44,7 @@ const addTextUsage = ({
   text: string | null | undefined;
   usage: ReferenceUsageByCitationKey;
 }) => {
-  for (const cluster of extractCitationClusters(text ?? '')) {
+  for (const cluster of extractCitationClusters(text ?? '', keySet)) {
     for (const key of cluster) {
       if (!keySet.has(key)) continue;
       const current = usage.get(key);

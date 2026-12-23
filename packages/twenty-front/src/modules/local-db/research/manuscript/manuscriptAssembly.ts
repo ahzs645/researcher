@@ -15,7 +15,6 @@ import {
   type ManuscriptCitationProvenance,
 } from './manuscriptCitationProvenance';
 import {
-  extractBareCitationKeys,
   extractCitationKeys,
   resolveCrossReferences,
 } from './manuscriptCrossReference';
@@ -74,7 +73,7 @@ export const countWords = (markdown: string): number => {
   return text.length === 0 ? 0 : text.split(/\s+/).length;
 };
 
-const referenceKeyOf = (reference: ReferenceLike): string =>
+export const referenceKeyOf = (reference: ReferenceLike): string =>
   isNonEmptyString(reference.citationKey?.trim())
     ? (reference.citationKey as string).trim()
     : reference.id;
@@ -234,6 +233,7 @@ const figureNode = (figure: NumberedFigure): ManuscriptDocNode => {
 const renderSectionBody = (
   section: SectionLike,
   numbered: NumberedFigure[],
+  referencesByKey: ReadonlyMap<string, ReferenceLike>,
   warnings: string[],
   withAnchors: boolean,
 ): { heading: string; resolved: string; citationKeys: string[] } => {
@@ -248,7 +248,7 @@ const renderSectionBody = (
       `Section "${section.name ?? section.sectionType}" references unknown asset [#${key}]`,
     );
   }
-  const citationKeys = extractCitationKeys(content);
+  const citationKeys = extractCitationKeys(content, referencesByKey);
   const heading = isNonEmptyString(section.name)
     ? section.name
     : (section.sectionType ?? 'Section');
@@ -348,7 +348,13 @@ export const buildManuscriptBundle = (
 
   // First pass: resolve cross-refs and collect citation keys in document order.
   const rendered = sections.map((section) =>
-    renderSectionBody(section, numbered, warnings, withAnchors),
+    renderSectionBody(
+      section,
+      numbered,
+      referencesByKey,
+      warnings,
+      withAnchors,
+    ),
   );
   const citedKeys: string[] = [];
   const seenKeys = new Set<string>();
@@ -364,8 +370,8 @@ export const buildManuscriptBundle = (
   // otherwise they would be dropped from the bibliography entirely.
   for (const figure of numberedResolvedText) {
     for (const key of [
-      ...extractCitationKeys(figure.caption ?? ''),
-      ...extractCitationKeys(figure.tableData ?? ''),
+      ...extractCitationKeys(figure.caption ?? '', referencesByKey),
+      ...extractCitationKeys(figure.tableData ?? '', referencesByKey),
     ]) {
       if (!seenKeys.has(key)) {
         seenKeys.add(key);
@@ -393,14 +399,6 @@ export const buildManuscriptBundle = (
   );
   for (const key of missingKeys) {
     warnings.push(`Citation [@${key}] has no matching reference`);
-  }
-  for (const section of sections) {
-    for (const key of extractBareCitationKeys(section.content ?? '')) {
-      if (!referencesByKey.has(key)) continue;
-      warnings.push(
-        `Section "${section.name ?? section.sectionType}" mentions @${key} without brackets; write [@${key}] to cite it`,
-      );
-    }
   }
 
   // Second pass: render citations and assemble per-placement blocks + nodes.

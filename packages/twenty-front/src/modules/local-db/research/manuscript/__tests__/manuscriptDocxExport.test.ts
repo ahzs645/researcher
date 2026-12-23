@@ -12,6 +12,7 @@ import { parseWordNumbering } from '@/local-db/research/manuscript/manuscriptWor
 import { prepareManuscriptImport } from '@/local-db/research/manuscript/manuscriptImportPrepare';
 import {
   type FigureLike,
+  type ReferenceLike,
   type SectionLike,
 } from '@/local-db/research/manuscript/manuscriptTypes';
 
@@ -98,11 +99,13 @@ Object.assign(globalThis, { TextDecoder, TextEncoder });
 const exportFile = async ({
   sections = [],
   figures = [],
+  references = [],
   name = 'Paper',
   style = {},
 }: {
   sections?: SectionLike[];
   figures?: FigureLike[];
+  references?: ReferenceLike[];
   name?: string;
   style?: Record<string, unknown>;
 }) => {
@@ -112,7 +115,7 @@ const exportFile = async ({
       style: { profileKey: 'copernicus-publications', ...style },
       sections,
       figures,
-      references: [],
+      references,
     }),
   )) as unknown as Uint8Array;
   return new Uint8Array(file);
@@ -350,6 +353,56 @@ describe('reading our own Word export back', () => {
         equationLatex: '\\frac{a}{b}=c',
       }),
     ]);
+  });
+
+  it('keeps a citation that is part of a sentence linked', async () => {
+    const references = [
+      ['moss', 'Moss, A.; Reed, B.; Fern, C.', 1984, 'Lichens'],
+      ['birch', 'Birch, D.; Alder, E.', 1994, 'Bark'],
+    ].map(([citationKey, authors, year, name]) => ({
+      id: String(citationKey),
+      citationKey: String(citationKey),
+      authors: String(authors),
+      year: Number(year),
+      name: String(name),
+      containerTitle: 'Journal of Trees',
+      cslType: 'ARTICLE_JOURNAL',
+    }));
+    const exportText = async (
+      content: string,
+      paperReferences: ReferenceLike[],
+    ) => {
+      const file = await exportFile({
+        style: { citationStyleId: 'copernicus-publications' },
+        sections: [
+          { id: 'one', name: 'Introduction', placement: 'MAIN', content },
+        ],
+        references: paperReferences,
+      });
+      return strFromU8(unzipSync(file)['word/document.xml']);
+    };
+    const printed = 'As Moss et al. (1984) and Birch and Alder (1994) found.';
+
+    const xml = await exportText('As @moss and @birch found.', references);
+    expect(paragraphs(xml).map(({ text }) => text)).toContain(printed);
+
+    const prepared = prepareManuscriptImport(parseWordDocument(xml), true);
+    const [introduction] = prepared.sections;
+    expect(prepared.references).toHaveLength(2);
+    expect(prepared.linkedCount).toBe(2);
+    expect(introduction.content).not.toContain('(1984)');
+    // It prints the same again from the file that came back.
+    expect(
+      paragraphs(
+        await exportText(
+          introduction.content,
+          prepared.references.map((reference, index) => ({
+            ...reference,
+            id: `r${index}`,
+          })),
+        ),
+      ).map(({ text }) => text),
+    ).toContain(printed);
   });
 
   it('finds the header row of a table and the figures its caption names', async () => {

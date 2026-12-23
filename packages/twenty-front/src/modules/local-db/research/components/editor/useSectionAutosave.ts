@@ -6,6 +6,7 @@ import { type HeldBase } from '@/local-db/data-source/recordBases';
 import { subscribeToWorkspaceChanges } from '@/local-db/data-source/workspaceChanges';
 import { useManuscriptSaveStatus } from '@/local-db/research/components/composer/ManuscriptSaveStatusContext';
 import { type ManuscriptEditor } from '@/local-db/research/components/editor/ManuscriptEditorSchema';
+import { scanCitationTokens } from '@/local-db/research/manuscript/manuscriptCitationTokens';
 import {
   manuscriptBlocksToMarkdown,
   markdownToManuscriptBlocks,
@@ -17,6 +18,8 @@ const SAVE_DELAY_IN_MS = 800;
 const LONGEST_SAVE_DELAY_IN_MS = 3000;
 
 type SectionAutosaveOptions = {
+  // The keys of the paper's references, which tell a bare `@key` from a handle.
+  citationKeys: string[];
   editor: ManuscriptEditor;
   initialMarkdown: string;
   onPersist: (markdown: string) => void | Promise<void>;
@@ -33,9 +36,16 @@ const readStoredText = async (sectionId: string): Promise<string | null> => {
     : String(section.content ?? '');
 };
 
+const bareCitationsIn = (markdown: string, citationKeys: string[]): string =>
+  scanCitationTokens(markdown, new Set(citationKeys))
+    .filter(({ items }) => items[0].isNarrative === true)
+    .map(({ raw }) => raw)
+    .join(' ');
+
 // Stores a section while it is typed, and keeps the editor in step with
 // changes made to the same section elsewhere.
 export const useSectionAutosave = ({
+  citationKeys,
   editor,
   initialMarkdown,
   onPersist,
@@ -59,6 +69,7 @@ export const useSectionAutosave = ({
     settledMarkdown: '',
     // What the database holds as far as this editor knows.
     storedText: initialMarkdown,
+    bareCitations: '',
     savingCount: 0,
     saves: Promise.resolve(),
     isMounted: true,
@@ -70,12 +81,17 @@ export const useSectionAutosave = ({
   const load = (markdown: string) => {
     session.current.isLoading = true;
     // BlockNote's markdown ⇄ blocks methods are synchronous in this version.
-    const blocks = markdownToManuscriptBlocks(editor, markdown);
+    const blocks = markdownToManuscriptBlocks(
+      editor,
+      markdown,
+      new Set(citationKeys),
+    );
     if (blocks.length > 0 || editor.document.length > 0) {
       editor.replaceBlocks(editor.document, blocks);
     }
     session.current.settledMarkdown = readEditor();
     session.current.storedText = markdown;
+    session.current.bareCitations = bareCitationsIn(markdown, citationKeys);
     session.current.base?.rebase({ content: markdown });
     session.current.isLoading = false;
   };
@@ -198,6 +214,19 @@ export const useSectionAutosave = ({
     // Mount-once: the parent remounts via `key` when the section changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // References can arrive after the text, or be added while it is open.
+  const citationKeySignature = citationKeys.join('|');
+  useEffect(() => {
+    const { isLoading, savingCount, storedText, bareCitations } =
+      session.current;
+    if (isLoading || savingCount > 0 || isUnsaved(ownSource)) return;
+    if (bareCitationsIn(storedText, citationKeys) !== bareCitations) {
+      load(storedText);
+    }
+    // The signature stands for the keys, which are a new list each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [citationKeySignature]);
 
   return {
     handleChange: () => {

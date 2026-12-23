@@ -4,6 +4,7 @@ import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptReferencePicker } from '@/local-db/research/components/editor/ManuscriptEditorPickers';
+import { isNarrativeCluster } from '@/local-db/research/manuscript/manuscriptCitationTokens';
 import {
   citationClusterFromProp,
   citationClusterToProp,
@@ -126,6 +127,10 @@ export const ManuscriptCitationClusterEditor = ({
     });
   };
 
+  const canBeNarrative = isNarrativeCluster(
+    items.map((item) => ({ ...item, isNarrative: true })),
+  );
+
   return (
     <StyledEditor aria-label="Citation cluster editor">
       {items.map((item, index) => (
@@ -197,6 +202,21 @@ export const ManuscriptCitationClusterEditor = ({
           </StyledCheckbox>
         </StyledItem>
       ))}
+      {canBeNarrative ? (
+        <StyledCheckbox>
+          <input
+            type="checkbox"
+            checked={items[0].isNarrative === true}
+            onChange={(event) =>
+              updateItem(0, (current) => ({
+                ...current,
+                isNarrative: event.target.checked,
+              }))
+            }
+          />
+          Part of the sentence, as in “Smith et al. (2020) showed”
+        </StyledCheckbox>
+      ) : null}
       <StyledAdd>
         <summary>Add another source</summary>
         <ManuscriptReferencePicker

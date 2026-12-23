@@ -9,6 +9,7 @@ import { ManuscriptDuplicateSectionReview } from '@/local-db/research/components
 import { ManuscriptSectionOutline } from '@/local-db/research/components/composer/ManuscriptSectionOutline';
 import { ManuscriptWriteEditor } from '@/local-db/research/components/composer/ManuscriptWriteEditor';
 import { type ManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptDocxTable';
+import { manuscriptReferenceKey } from '@/local-db/research/components/editor/ManuscriptEditorContext';
 import { extractCitationKeys } from '@/local-db/research/manuscript/manuscriptCrossReference';
 import { type ScaffoldSectionDraft } from '@/local-db/research/manuscript/manuscriptScaffold';
 import { findDuplicateSectionGroups } from '@/local-db/research/manuscript/manuscriptSectionDedupe';
@@ -141,12 +142,14 @@ export const ManuscriptWriteTab = ({
   )?.id;
   const selectedWritingSection =
     selectedSection?.placement === 'FRONT_MATTER' ? undefined : selectedSection;
-  const citationKeys = sections.reduce<string[]>((keys, section) => {
-    for (const key of extractCitationKeys(section.content ?? '')) {
-      if (!keys.includes(key)) keys.push(key);
-    }
-    return keys;
-  }, []);
+  const knownKeys = new Set(references.map(manuscriptReferenceKey));
+  const citationKeys = [
+    ...new Set(
+      sections.flatMap(({ content }) =>
+        extractCitationKeys(content ?? '', knownKeys),
+      ),
+    ),
+  ];
 
   useEffect(() => {
     if (

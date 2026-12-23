@@ -4,6 +4,7 @@ import { H3Title, IconChevronDown, IconChevronRight } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptSectionEditor } from '@/local-db/research/components/ManuscriptSectionEditor';
+import { manuscriptReferenceKey } from '@/local-db/research/components/editor/ManuscriptEditorContext';
 import { extractCitationKeys } from '@/local-db/research/manuscript/manuscriptCrossReference';
 import {
   type FigureLike,
@@ -165,16 +166,16 @@ export const ManuscriptFrontMatterSections = ({
       ),
     [sections],
   );
-  const citationKeys = useMemo(
-    () =>
-      sections.reduce<string[]>((keys, section) => {
-        for (const key of extractCitationKeys(section.content ?? '')) {
-          if (!keys.includes(key)) keys.push(key);
-        }
-        return keys;
-      }, []),
-    [sections],
-  );
+  const citationKeys = useMemo(() => {
+    const knownKeys = new Set(references.map(manuscriptReferenceKey));
+    return [
+      ...new Set(
+        sections.flatMap(({ content }) =>
+          extractCitationKeys(content ?? '', knownKeys),
+        ),
+      ),
+    ];
+  }, [references, sections]);
   const [expandedSectionIds, setExpandedSectionIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -272,6 +273,7 @@ export const ManuscriptFrontMatterSections = ({
                     onPersistError={reportUpdateFailure}
                     references={references}
                     sectionId={section.id}
+                    sections={sections}
                     style={style}
                   />
                 </StyledExpanded>

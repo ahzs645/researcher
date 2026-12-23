@@ -99,13 +99,12 @@ describe('uncited references', () => {
     expect(xml).not.toContain('Unused');
   });
 
-  it('warns about a key typed without brackets', () => {
+  it('cites a key typed without brackets', () => {
     const bundle = buildManuscriptBundle(
-      input('Known [@cited2020], as @spare2021 showed; mail a@spare2021.org.'),
+      input('As @spare2021 showed; mail a@spare2021.org.'),
     );
 
-    expect(bundle.warnings).toEqual([
-      'Section "Introduction" mentions @spare2021 without brackets; write [@spare2021] to cite it',
-    ]);
+    expect(bundle.warnings).toEqual([]);
+    expect(bundle.printedReferenceKeys).toEqual(['spare2021']);
   });
 });

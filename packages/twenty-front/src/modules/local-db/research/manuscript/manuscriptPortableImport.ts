@@ -118,7 +118,10 @@ export const preparePortableResearchPaperImport = (
       );
       const cited = new Set<string>();
       for (const section of manifest.sections) {
-        for (const key of extractCitationKeys(section.content ?? '')) {
+        for (const key of extractCitationKeys(
+          section.content ?? '',
+          citationKeys,
+        )) {
           if (citationKeys.has(key)) cited.add(key);
         }
       }

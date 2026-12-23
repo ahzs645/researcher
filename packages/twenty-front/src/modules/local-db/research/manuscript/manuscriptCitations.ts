@@ -2,6 +2,8 @@ import { isNonEmptyString } from '@sniptt/guards';
 
 import {
   citationClusterItemKeys,
+  isNarrativeCluster,
+  type KnownCitationKeys,
   replaceCitationTokens,
   scanCitationTokens,
   toCitationClusterItems,
@@ -45,7 +47,7 @@ const SUPERSCRIPT_DIGITS: Record<string, string> = {
   '9': '⁹',
 };
 
-const toSuperscript = (value: string): string =>
+export const toSuperscript = (value: string): string =>
   value
     .split('')
     .map((character) => SUPERSCRIPT_DIGITS[character] ?? character)
@@ -62,6 +64,19 @@ export const firstAuthorSurname = (
   const parts = first.split(/\s+/);
   return parts[parts.length - 1] ?? first;
 };
+
+// "Gundel et al." as it is read in a sentence, whatever the style does with
+// more names inside parentheses.
+export const joinNarrativeAuthors = (surnames: string[]): string =>
+  surnames.length > 2 ? `${surnames[0]} et al.` : surnames.join(' and ');
+
+const narrativeAuthors = (reference: ReferenceLike): string =>
+  joinNarrativeAuthors(
+    (reference.authors ?? '')
+      .split(/;|\band\b|&/)
+      .map(firstAuthorSurname)
+      .filter((surname) => surname.length > 0),
+  );
 
 const authorYear = (reference: ReferenceLike): string => {
   const surname = firstAuthorSurname(reference.authors) || 'Anon.';
@@ -137,6 +152,10 @@ const authorDateBody = (
 ): string =>
   suppressAuthor ? String(reference.year ?? 'n.d.') : authorYear(reference);
 
+// "Gundel et al. [3]", or with a raised number, which follows without a space.
+export const joinNarrativeNumber = (authors: string, label: string): string =>
+  `${authors}${authors.length > 0 && /^[\w([]/.test(label) ? ' ' : ''}${label}`;
+
 // Render one in-text citation cluster in the active mode. Entries may be bare
 // keys or structured items carrying a locator, prefix, suffix or suppression.
 export const formatInTextCitation = (
@@ -147,6 +166,16 @@ export const formatInTextCitation = (
     context.referencesByKey.has(item.citationKey),
   );
   if (known.length === 0) return `[?]`;
+
+  if (isNarrativeCluster(known)) {
+    const reference = context.referencesByKey.get(known[0].citationKey);
+    const authors = reference === undefined ? '' : narrativeAuthors(reference);
+    if (context.mode === 'AUTHOR_DATE') {
+      return `${authors || 'Anon.'} (${reference?.year ?? 'n.d.'})`;
+    }
+    const label = formatInTextCitation([known[0].citationKey], context);
+    return joinNarrativeNumber(authors, label);
+  }
 
   switch (context.mode) {
     case 'NUMERIC':
@@ -377,6 +406,7 @@ const citationItemKeyPart = (item: CitationClusterItem): string => {
     item.locator,
     item.suffix,
     item.suppressAuthor ? '-' : '',
+    ...(item.isNarrative === true ? ['@'] : []),
   ];
   return metadata.every((part) => part.length === 0)
     ? item.citationKey
@@ -417,11 +447,15 @@ export const stripCitationAnchors = (value: string): string =>
 
 export const extractCitationClusterItems = (
   markdown: string,
+  knownKeys?: KnownCitationKeys,
 ): CitationClusterItem[][] =>
-  scanCitationTokens(markdown).map((match) => match.items);
+  scanCitationTokens(markdown, knownKeys).map((match) => match.items);
 
-export const extractCitationClusters = (markdown: string): string[][] =>
-  extractCitationClusterItems(markdown).map(citationClusterItemKeys);
+export const extractCitationClusters = (
+  markdown: string,
+  knownKeys?: KnownCitationKeys,
+): string[][] =>
+  extractCitationClusterItems(markdown, knownKeys).map(citationClusterItemKeys);
 
 const renderedCluster = (
   items: CitationClusterItem[],
@@ -437,8 +471,11 @@ export const renderCitationsInText = (
   context: CitationContext,
   withAnchors = false,
 ): string =>
-  replaceCitationTokens(markdown, (items) =>
-    renderedCluster(items, formatInTextCitation(items, context), withAnchors),
+  replaceCitationTokens(
+    markdown,
+    (items) =>
+      renderedCluster(items, formatInTextCitation(items, context), withAnchors),
+    context.referencesByKey,
   );
 
 export const renderCitationsInTextWithLabels = (
@@ -447,12 +484,16 @@ export const renderCitationsInTextWithLabels = (
   fallbackContext: CitationContext,
   withAnchors = false,
 ): string =>
-  replaceCitationTokens(markdown, (items) => {
-    const label =
-      labelsByCluster.get(citationClusterKey(items)) ??
-      formatInTextCitation(items, fallbackContext);
-    return renderedCluster(items, label, withAnchors);
-  });
+  replaceCitationTokens(
+    markdown,
+    (items) => {
+      const label =
+        labelsByCluster.get(citationClusterKey(items)) ??
+        formatInTextCitation(items, fallbackContext);
+      return renderedCluster(items, label, withAnchors);
+    },
+    fallbackContext.referencesByKey,
+  );
 
 // ── Seam for full CSL rendering (citeproc-js / @citeproc-rs) ────────────────
 // A renderer that, given CSL-JSON items + a CSL style id, returns the same

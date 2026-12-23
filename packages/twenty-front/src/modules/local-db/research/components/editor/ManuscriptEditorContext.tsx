@@ -9,13 +9,19 @@ import {
 
 import {
   buildCitationContext,
+  citationClusterKey,
   type CitationContext,
+  extractCitationClusterItems,
 } from '@/local-db/research/manuscript/manuscriptCitations';
 import {
   createCiteprocEngine,
   formatCslCitations,
   isVendoredCslStyleId,
 } from '@/local-db/research/manuscript/manuscriptCiteproc';
+import {
+  type CitationClusterItem,
+  emptyCitationItem,
+} from '@/local-db/research/manuscript/manuscriptCitationTokens';
 import {
   buildAssetLookup,
   numberAssets,
@@ -31,7 +37,8 @@ import {
 type ManuscriptEditorContextValue = {
   assetLookup: Map<string, NumberedFigure>;
   citationContext: CitationContext;
-  citationLabelsByKey: Map<string, string>;
+  // What the paper's citation style prints, by `citationClusterKey`.
+  citationLabels: ReadonlyMap<string, string>;
   figures: NumberedFigure[];
   isCitationStyleLoading: boolean;
   references: ReferenceLike[];
@@ -40,6 +47,14 @@ type ManuscriptEditorContextValue = {
 const ManuscriptEditorContext = createContext<
   ManuscriptEditorContextValue | undefined
 >(undefined);
+
+type StyledCitations = {
+  styleId: string;
+  isNumericStyle: boolean;
+  labels: ReadonlyMap<string, string>;
+};
+
+const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
 type ManuscriptEditorContextProviderProps = {
   children: ReactNode;
@@ -61,9 +76,8 @@ export const ManuscriptEditorContextProvider = ({
   sections,
   style,
 }: ManuscriptEditorContextProviderProps) => {
-  const [citationLabelsByKey, setCitationLabelsByKey] = useState(
-    new Map<string, string>(),
-  );
+  const [styledCitations, setStyledCitations] =
+    useState<StyledCitations | null>(null);
   const [isCitationStyleLoading, setIsCitationStyleLoading] = useState(false);
   const coreValue = useMemo(() => {
     const referencesByKey = new Map<string, ReferenceLike>();
@@ -93,38 +107,47 @@ export const ManuscriptEditorContextProvider = ({
     };
   }, [citationKeys, figures, references, sections, style]);
   const citationStyleId = style.citationStyleId;
-  const referenceSignature = references
-    .map((reference) => `${reference.id}:${reference.cslJson ?? ''}`)
-    .join('|');
-  const citationSignature = citationKeys.join('|');
+  // A source on its own, a group, one with a page and one in the sentence all
+  // print differently, and only the style knows how.
+  const clusters = useMemo(() => {
+    const byKey = new Map<string, CitationClusterItem[]>();
+    for (const cluster of [
+      ...citationKeys.map((key) => [emptyCitationItem(key)]),
+      ...(sections ?? []).flatMap(({ content }) =>
+        extractCitationClusterItems(
+          content ?? '',
+          coreValue.citationContext.referencesByKey,
+        ),
+      ),
+    ]) {
+      byKey.set(citationClusterKey(cluster), cluster);
+    }
+    return byKey;
+  }, [citationKeys, coreValue, sections]);
+  const clusterSignature = [...clusters.keys()].join('|');
 
   useEffect(() => {
     if (!isVendoredCslStyleId(citationStyleId)) {
-      setCitationLabelsByKey(new Map());
+      setStyledCitations(null);
       setIsCitationStyleLoading(false);
       return;
     }
     let isActive = true;
-    setCitationLabelsByKey(new Map());
     setIsCitationStyleLoading(true);
     void createCiteprocEngine({ styleId: citationStyleId, references })
       .then((engine) => {
         if (!isActive || engine === null) return;
-        const labels = formatCslCitations(
-          engine,
-          citationKeys.map((citationKey) => [citationKey]),
-        );
-        setCitationLabelsByKey(
-          new Map(
-            citationKeys.map((citationKey, index) => [
-              citationKey,
-              labels[index],
-            ]),
+        const labels = formatCslCitations(engine, [...clusters.values()]);
+        setStyledCitations({
+          styleId: citationStyleId,
+          isNumericStyle: engine.isNumericStyle,
+          labels: new Map(
+            [...clusters.keys()].map((key, index) => [key, labels[index]]),
           ),
-        );
+        });
       })
       .catch(() => {
-        if (isActive) setCitationLabelsByKey(new Map());
+        if (isActive) setStyledCitations(null);
       })
       .finally(() => {
         if (isActive) setIsCitationStyleLoading(false);
@@ -132,22 +155,24 @@ export const ManuscriptEditorContextProvider = ({
     return () => {
       isActive = false;
     };
-  }, [
-    citationSignature,
-    citationStyleId,
-    referenceSignature,
-    references,
-    citationKeys,
-  ]);
+    // The signature stands for the clusters, which are new objects each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [citationStyleId, clusterSignature, references]);
 
-  const value = useMemo<ManuscriptEditorContextValue>(
-    () => ({
+  const value = useMemo<ManuscriptEditorContextValue>(() => {
+    const current =
+      styledCitations?.styleId === citationStyleId ? styledCitations : null;
+    return {
       ...coreValue,
-      citationLabelsByKey,
+      // Until the style has printed a new citation, it is shown in its manner.
+      citationContext:
+        current?.isNumericStyle === false
+          ? { ...coreValue.citationContext, mode: 'AUTHOR_DATE' }
+          : coreValue.citationContext,
+      citationLabels: current?.labels ?? NO_LABELS,
       isCitationStyleLoading,
-    }),
-    [citationLabelsByKey, coreValue, isCitationStyleLoading],
-  );
+    };
+  }, [citationStyleId, coreValue, isCitationStyleLoading, styledCitations]);
 
   return (
     <ManuscriptEditorContext.Provider value={value}>

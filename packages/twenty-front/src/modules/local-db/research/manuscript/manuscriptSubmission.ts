@@ -242,7 +242,6 @@ const bundleWarningCheck = (
   const isDuplicatePlacement = warning.includes(
     'has more than one placement marker',
   );
-  const isBareCitation = warning.includes('without brackets; write [@');
   const isHardError =
     isCitation ||
     isUnknownCrossReference ||
@@ -251,7 +250,7 @@ const bundleWarningCheck = (
     isMissingImage;
   const target: SubmissionCheckTarget = isCitation
     ? 'references'
-    : isUnknownCrossReference || isUnknownPlacement || isBareCitation
+    : isUnknownCrossReference || isUnknownPlacement
       ? 'write'
       : isMissingEquation || isMissingImage || isDuplicatePlacement
         ? 'figures'
@@ -271,9 +270,7 @@ const bundleWarningCheck = (
               ? 'Missing figure image'
               : isDuplicatePlacement
                 ? 'Duplicate asset placement'
-                : isBareCitation
-                  ? 'Citation without brackets'
-                  : 'Formatting issue',
+                : 'Formatting issue',
     detail: warning,
     severity: isHardError ? 'ERROR' : 'WARNING',
     target,

@@ -186,6 +186,10 @@ scratch, and format it offline:
   package. The PDF embeds Liberation Sans (`fonts/liberation-sans/`, SIL OFL),
   fetched only when a PDF is made. The font files stay unchanged, because the
   licence reserves the name for the original.
+- `manuscript/manuscriptChartPreview.ts`, `hooks/useDrawnCharts.ts` — a picture
+  that another tool put beside a chart's data. Imports leave it out when the
+  chart can be drawn, and papers that already hold one are read as if it were
+  not there. Their records stay as they are, so the history shows no change.
 - `manuscript/manuscriptFigureCombine.ts`, `replaceCombinedFigures.ts` — several
   charts as the panels of one figure. The second replaces the separate figures
   and every citation of them in one transaction, and can undo it.

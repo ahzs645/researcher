@@ -18,7 +18,8 @@ declare module 'citeproc' {
   export type Citation = {
     citationID: string;
     citationItems: CitationItem[];
-    properties: { noteIndex: number };
+    // `composite` puts the authors in the sentence: "Smith (2020)".
+    properties: { noteIndex: number; mode?: 'composite' };
   };
 
   export type BibliographyMetadata = {

@@ -10,14 +10,14 @@ describe('rewriteCitationKey', () => {
     ).toBe('One [@kept]. Cluster [@other; @kept].');
   });
 
-  it('does not rewrite partial keys or prose outside citation clusters', () => {
+  it('rewrites bare keys, and leaves partial keys and addresses alone', () => {
     expect(
       rewriteCitationKey(
         '@old [@old-extra] [@old] email old@example.com',
         'old',
         'kept',
       ),
-    ).toBe('@old [@old-extra] [@kept] email old@example.com');
+    ).toBe('@kept [@old-extra] [@kept] email old@example.com');
   });
 
   it('handles punctuation in keys without regular-expression interpolation', () => {

@@ -84,7 +84,7 @@ describe('manuscript citeproc', () => {
     });
 
     expect(engine).not.toBeNull();
-    expect(formatCslCitations(engine!, [['doe'], ['roe']])).toEqual(['1', '2']);
+    expect(formatCslCitations(engine!, [['doe'], ['roe']])).toEqual(['¹', '²']);
   });
 
   it('resolves a dependent journal style through its independent parent', () => {
@@ -215,7 +215,7 @@ describe('manuscript citeproc', () => {
     });
 
     expect(engine).not.toBeNull();
-    expect(formatCslCitations(engine!, [['doe'], ['roe']])).toEqual(['1', '2']);
+    expect(formatCslCitations(engine!, [['doe'], ['roe']])).toEqual(['¹', '²']);
   });
 
   it('constructs a fallback CSL item from structured fields', () => {

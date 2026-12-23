@@ -143,6 +143,7 @@ Section content is Markdown with semantic tokens:
 | Locator          | `[@key, p. 42]`             | `The result is reported elsewhere [@li2017, p. 42].` |
 | Citation prefix  | `[see @key]`                | `[see @li2017]`                                      |
 | Suppress author  | `[-@key]`                   | `Li's model [-@li2017]`                              |
+| In the sentence  | `@key`                      | `As @li2017 showed`                                  |
 | Cross-reference  | `[#asset-key]`              | `Shown in [#exposure-map].`                          |
 | Asset placement  | `[[asset:asset-key]]`       | `[[asset:exposure-map]]`                             |
 | Inline equation  | `$latex$`                   | `$E = mc^2$`                                         |

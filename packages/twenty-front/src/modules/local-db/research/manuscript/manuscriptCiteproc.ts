@@ -19,7 +19,13 @@ import scienceXml from './csl-styles/science.csl?raw';
 import springerBasicAuthorDateXml from './csl-styles/springer-basic-author-date.csl?raw';
 import vancouverXml from './csl-styles/vancouver.csl?raw';
 import {
+  joinNarrativeAuthors,
+  joinNarrativeNumber,
+  toSuperscript,
+} from './manuscriptCitations';
+import {
   citationClusterItemKeys,
+  isNarrativeCluster,
   toCitationClusterItems,
   type CitationClusterInput,
 } from './manuscriptCitationTokens';
@@ -199,7 +205,25 @@ export const referenceToCslItem = (
   };
 };
 
+// Surnames as they are read in a sentence, from what the style is given.
+const cslSurnames = (item: Record<string, unknown>): string[] => {
+  const names = [item.author, item.editor].find(
+    (value) => Array.isArray(value) && value.length > 0,
+  );
+  return (Array.isArray(names) ? names : []).flatMap((name: unknown) => {
+    if (typeof name !== 'object' || name === null) return [];
+    const { family, literal, ...parts } = name as Record<string, unknown>;
+    if (!isNonEmptyString(family)) {
+      return isNonEmptyString(literal) ? [literal] : [];
+    }
+    const particle = parts['non-dropping-particle'];
+    return [isNonEmptyString(particle) ? `${particle} ${family}` : family];
+  });
+};
+
 export type ManuscriptCiteprocEngine = {
+  isNumericStyle: boolean;
+  surnamesByKey: Map<string, string[]>;
   itemKeys: string[];
   knownItemKeys: Set<string>;
   processor: Engine;
@@ -234,6 +258,10 @@ export const createCiteprocEngine = async ({
   );
 
   return {
+    isNumericStyle: /\bcitation-format="numeric"/.test(styleXml),
+    surnamesByKey: new Map(
+      [...itemsById].map(([key, item]) => [key, cslSurnames(item)]),
+    ),
     itemKeys,
     knownItemKeys: new Set(itemKeys),
     processor,
@@ -247,6 +275,14 @@ const plainTextFromHtml = (html: string): string =>
       .replace(/<[^>]*>/g, ' ')
       .replace(/\s+/g, ' ')
       .trim(),
+  );
+
+// A raised citation number stays raised: "Evidence²", not "Evidence2".
+const citationLabelFromHtml = (html: string): string =>
+  plainTextFromHtml(
+    html.replace(/<sup>([\d\s,–-]+)<\/sup>/g, (_match, numbers: string) =>
+      toSuperscript(numbers.replace(/[–-]/g, '⁻')),
+    ),
   );
 
 export const cslClusterKey = (citationKeys: string[]): string =>
@@ -348,23 +384,38 @@ export const formatCslCitations = (
       });
     if (citationItems.length === 0) return;
 
+    // A numbered style has no words for the authors, so they are added below.
+    const isComposite = isNarrativeCluster(cluster) && !engine.isNumericStyle;
     const citationID = `manuscript-citation-${clusterIndex}`;
     const [, updates] = engine.processor.processCitationCluster(
       {
         citationID,
         citationItems,
-        properties: { noteIndex: clusterIndex + 1 },
+        properties: {
+          noteIndex: clusterIndex + 1,
+          ...(isComposite ? { mode: 'composite' as const } : {}),
+        },
       },
       precedingCitations,
       [],
     );
     for (const [updatedIndex, html] of updates) {
-      labels[updatedIndex] = plainTextFromHtml(html);
+      labels[updatedIndex] = citationLabelFromHtml(html);
     }
     precedingCitations.push([citationID, clusterIndex + 1]);
   });
 
-  return labels;
+  return labels.map((label, index) => {
+    const cluster = clusters[index];
+    const [key] = citationClusterItemKeys(cluster);
+    const surnames = engine.surnamesByKey.get(key);
+    if (surnames === undefined || !isNarrativeCluster(cluster)) return label;
+    if (engine.isNumericStyle) {
+      return joinNarrativeNumber(joinNarrativeAuthors(surnames), label);
+    }
+    // Styles that write "&" inside parentheses write "and" in a sentence.
+    return surnames.length > 1 ? label.replace(' & ', ' and ') : label;
+  });
 };
 
 export type CslBibliographyEntry = {

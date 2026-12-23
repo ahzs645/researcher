@@ -100,6 +100,7 @@ forms the editor preserves and the exporters resolve against records.
 | Locator          | `[@key, p. 42]`                | `Reported elsewhere [@li2017, p. 42].` |
 | Citation prefix  | `[see @key]`                   | `[see @li2017]`                        |
 | Suppress author  | `[-@key]`                      | `Li's model [-@li2017]`                |
+| In the sentence  | `@key`                         | `As @li2017 showed`                    |
 | Cross-reference  | `[#asset-key]`                 | `Shown in [#exposure-map].`            |
 | Asset placement  | `[[asset:asset-key]]`          | `[[asset:exposure-map]]`               |
 | Inline math      | `$latex$`                      | `$E = mc^2$`                           |
@@ -113,6 +114,10 @@ Rules:
 - One token per source cluster — do not split one citation cluster into
   adjacent tokens. Preserve cluster order, locators, prefixes, suffixes and
   suppressed authors.
+- A bare `@key` is part of the sentence. It prints as "Li et al. (2017)", or as
+  "Li et al. [3]" in a numbered style. It is a citation only where the paper has a
+  reference with exactly that key, so handles and e-mail addresses stay as typed.
+  A page number needs the bracketed form.
 - Use `[#key]` wherever prose refers to an asset; put a standalone
   `[[asset:key]]` at the source's placement location.
 - One asset normally has one placement marker. A duplicate placement is a
@@ -197,6 +202,11 @@ readiness list under **Export**. Findings are warnings, except made-up example
 data and a chart that cannot be drawn, which block the submission package.
 
 Everything is saved in the spec, so every export is drawn from the same data.
+A paper ZIP made by another tool may hold a picture of each chart beside its
+`diagramSource`, with `imageSource` set to `DIAGRAM`. The picture is only a
+preview: the import leaves it out and draws the chart. A chart this version cannot
+draw keeps its picture, and the import says so. A picture with `imageSource`
+`UPLOAD` replaces the chart and always stays.
 The submission package holds each chart as `figures/<label>.pdf`, a vector
 drawing with its fonts inside, and as a `.png` that carries its resolution.
 

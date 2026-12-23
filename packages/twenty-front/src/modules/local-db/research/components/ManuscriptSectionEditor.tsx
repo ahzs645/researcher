@@ -21,6 +21,7 @@ import {
   getManuscriptReferenceSuggestionItems,
   getManuscriptSlashMenuItems,
 } from '@/local-db/research/components/editor/manuscriptEditorSuggestionMenus';
+import { referenceKeyOf } from '@/local-db/research/manuscript/manuscriptAssembly';
 import {
   type FigureLike,
   type JournalStyle,
@@ -99,6 +100,7 @@ export const ManuscriptSectionEditor = ({
     'citation' | 'crossReference' | 'asset' | null
   >(null);
   const { handleChange } = useSectionAutosave({
+    citationKeys: references.map(referenceKeyOf),
     editor,
     initialMarkdown,
     onPersist,

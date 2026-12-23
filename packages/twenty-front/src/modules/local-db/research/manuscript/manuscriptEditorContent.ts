@@ -14,6 +14,9 @@ import {
   CITATION_TOKEN,
   citationClusterToToken,
   emptyCitationItem,
+  isNarrativeCluster,
+  type KnownCitationKeys,
+  narrativeCitationAt,
   parseCitationClusterToken,
   type CitationClusterItem,
 } from './manuscriptCitationTokens';
@@ -77,6 +80,7 @@ export const citationKeysToProp = (keys: string[]): string =>
   keys.join(CITATION_KEY_SEPARATOR);
 
 export const citationClusterToProp = (items: CitationClusterItem[]): string => {
+  const isNarrative = isNarrativeCluster(items);
   const normalized = items
     .map((item) => ({
       citationKey: item.citationKey.trim().replace(/^@/, ''),
@@ -84,10 +88,12 @@ export const citationClusterToProp = (items: CitationClusterItem[]): string => {
       prefix: item.prefix.trim(),
       suffix: item.suffix.trim(),
       suppressAuthor: item.suppressAuthor,
+      ...(isNarrative ? { isNarrative } : {}),
     }))
     .filter((item) => item.citationKey.length > 0);
   const hasMetadata = normalized.some(
     (item) =>
+      isNarrative ||
       item.locator.length > 0 ||
       item.prefix.length > 0 ||
       item.suffix.length > 0 ||
@@ -258,6 +264,7 @@ const editorNoteAt = (
 const nextToken = (
   text: string,
   start: number,
+  knownKeys: KnownCitationKeys | undefined,
 ): { end: number; node: ManuscriptInlineNode } | undefined => {
   if (!isUnescaped(text, start) || text[start - 1] === ESCAPED_TOKEN_MARKER) {
     return undefined;
@@ -273,6 +280,19 @@ const nextToken = (
         node: {
           type: 'citation',
           props: { citationKey: citationClusterToProp(cluster) },
+        },
+      };
+    }
+  }
+
+  if (text[start] === '@' && knownKeys !== undefined) {
+    const narrative = narrativeCitationAt(text, start, knownKeys);
+    if (narrative !== undefined) {
+      return {
+        end: narrative.end,
+        node: {
+          type: 'citation',
+          props: { citationKey: citationClusterToProp([narrative.item]) },
         },
       };
     }
@@ -317,7 +337,10 @@ const nextToken = (
   return undefined;
 };
 
-const textToInlineNodes = (node: JsonRecord): unknown[] => {
+const textToInlineNodes = (
+  node: JsonRecord,
+  knownKeys: KnownCitationKeys | undefined,
+): unknown[] => {
   const text = typeof node.text === 'string' ? node.text : '';
   // A citation or equation inside bold text stays typed: it cannot keep the
   // style. A note has none to keep, and typed out it would be read as text.
@@ -340,7 +363,7 @@ const textToInlineNodes = (node: JsonRecord): unknown[] => {
   };
 
   while (cursor < text.length) {
-    const token = nextToken(text, cursor);
+    const token = nextToken(text, cursor, knownKeys);
     if (token === undefined || (isStyled && token.node.type !== 'note')) {
       cursor += 1;
       continue;
@@ -384,14 +407,21 @@ const mapTableCells = (
   };
 };
 
-const toManuscriptInlineContent = (content: unknown): unknown => {
+const toManuscriptInlineContent = (
+  content: unknown,
+  knownKeys: KnownCitationKeys | undefined,
+): unknown => {
   if (!Array.isArray(content))
-    return mapTableCells(content, toManuscriptInlineContent);
+    return mapTableCells(content, (cell) =>
+      toManuscriptInlineContent(cell, knownKeys),
+    );
   const splitScripts = createScriptSplitter();
   return content.flatMap((node: unknown) => {
     if (!isJsonRecord(node)) return [node];
     if (node.type === 'text' && typeof node.text === 'string') {
-      return splitScripts(node).flatMap(textToInlineNodes);
+      return splitScripts(node).flatMap((run) =>
+        textToInlineNodes(run, knownKeys),
+      );
     }
     // A custom inline node cannot retain the link or its nested text styles.
     if (node.type === 'link' && Array.isArray(node.content)) {
@@ -549,10 +579,16 @@ const mermaidDiagramSource = (block: JsonRecord): string | undefined => {
   return source.trim().length === 0 ? undefined : source;
 };
 
-const transformBlock = (block: unknown, toManuscript: boolean): unknown => {
+const transformBlock = (
+  block: unknown,
+  toManuscript: boolean,
+  knownKeys?: KnownCitationKeys,
+): unknown => {
   if (!isJsonRecord(block)) return block;
   const children = Array.isArray(block.children)
-    ? block.children.map((child) => transformBlock(child, toManuscript))
+    ? block.children.map((child) =>
+        transformBlock(child, toManuscript, knownKeys),
+      )
     : block.children;
 
   if (toManuscript) {
@@ -590,7 +626,7 @@ const transformBlock = (block: unknown, toManuscript: boolean): unknown => {
     }
     return {
       ...block,
-      content: toManuscriptInlineContent(block.content),
+      content: toManuscriptInlineContent(block.content, knownKeys),
       children,
     };
   }
@@ -657,8 +693,11 @@ const transformBlock = (block: unknown, toManuscript: boolean): unknown => {
   };
 };
 
-export const manuscriptTokensToNodes = <TBlock>(blocks: TBlock[]): TBlock[] =>
-  blocks.map((block) => transformBlock(block, true)) as TBlock[];
+export const manuscriptTokensToNodes = <TBlock>(
+  blocks: TBlock[],
+  knownKeys?: KnownCitationKeys,
+): TBlock[] =>
+  blocks.map((block) => transformBlock(block, true, knownKeys)) as TBlock[];
 
 export const manuscriptNodesToTokens = <TBlock>(blocks: TBlock[]): TBlock[] =>
   blocks.map((block) => transformBlock(block, false)) as TBlock[];
@@ -666,6 +705,7 @@ export const manuscriptNodesToTokens = <TBlock>(blocks: TBlock[]): TBlock[] =>
 const startsEscapableToken = (markdown: string, index: number): boolean =>
   markdown.startsWith('[@', index) ||
   markdown.startsWith('[#', index) ||
+  markdown[index] === '@' ||
   markdown[index] === '$';
 
 // --- Raw-block preservation ---------------------------------------------
@@ -814,6 +854,8 @@ const mapEditorJson = (
 export const markdownToManuscriptBlocks = <TBlock>(
   editor: MarkdownEditor<TBlock>,
   markdown: string,
+  // The paper's references, so that a bare `@key` can be told from a handle.
+  knownKeys?: KnownCitationKeys,
 ): TBlock[] => {
   const math = createMathProtection(markdown);
   // Text that already holds one of the script markers keeps its tags as typed.
@@ -849,7 +891,7 @@ export const markdownToManuscriptBlocks = <TBlock>(
       ]),
     ),
   ) as TBlock[];
-  return manuscriptTokensToNodes(restored);
+  return manuscriptTokensToNodes(restored, knownKeys);
 };
 
 export const manuscriptBlocksToMarkdown = <TBlock>(

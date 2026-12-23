@@ -19,9 +19,12 @@ import {
   equationValidationError,
   ManuscriptEquationEditor,
 } from '@/local-db/research/import-wizard/components/ManuscriptEquationEditor';
-import { formatInTextCitation } from '@/local-db/research/manuscript/manuscriptCitations';
 import {
-  citationKeysFromProp,
+  citationClusterKey,
+  formatInTextCitation,
+} from '@/local-db/research/manuscript/manuscriptCitations';
+import {
+  citationClusterFromProp,
   citationTokenFromProp,
 } from '@/local-db/research/manuscript/manuscriptEditorContent';
 import { resolveAssetKey } from '@/local-db/research/manuscript/manuscriptNumbering';
@@ -158,7 +161,7 @@ const InlineEquationNode = ({ latex, onSave }: InlineEquationNodeProps) => {
 };
 
 type ManuscriptCitationChipProps = {
-  // One key, or a whole cluster's keys joined by "; " (see manuscriptEditorContent).
+  // One source or a whole cluster, as `citationClusterToProp` writes it.
   citationKey: string;
   onRemove: (element: HTMLElement | null) => void;
   onSave: (citationKey: string) => void;
@@ -169,32 +172,28 @@ export const ManuscriptCitationChip = ({
   onRemove,
   onSave,
 }: ManuscriptCitationChipProps) => {
-  const { citationContext, citationLabelsByKey, isCitationStyleLoading } =
+  const { citationContext, citationLabels, isCitationStyleLoading } =
     useManuscriptEditorContext();
   const anchorRef = useRef<HTMLSpanElement>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const keys = citationKeysFromProp(citationKey);
+  const cluster = citationClusterFromProp(citationKey);
+  const keys = cluster.map((item) => item.citationKey);
   const rawToken = citationTokenFromProp(citationKey);
   const resolved =
     keys.length > 0 &&
     keys.every((key) => citationContext.referencesByKey.has(key));
-  // The provider precomputes CSL labels per single key, and a cluster's CSL
-  // label cannot be derived by concatenating them — so a cluster falls back to
-  // the deterministic formatter, which renders all its sources in one label.
   const label = !resolved
     ? rawToken
-    : keys.length === 1
-      ? (citationLabelsByKey.get(keys[0]) ??
-        (isCitationStyleLoading
-          ? '…'
-          : formatInTextCitation(keys, citationContext)))
-      : formatInTextCitation(keys, citationContext);
+    : (citationLabels.get(citationClusterKey(cluster)) ??
+      (isCitationStyleLoading
+        ? '…'
+        : formatInTextCitation(cluster, citationContext)));
   return (
     <StyledInlineAnchor ref={anchorRef} contentEditable={false}>
       <StyledChip
         type="button"
         warning={!resolved}
-        aria-label={`Edit citation ${citationKey}`}
+        aria-label={`Edit citation ${keys.join('; ')}`}
         onClick={() => setIsOpen(true)}
       >
         {label}
@@ -385,9 +384,7 @@ export const Citation = createReactInlineContentSpec(
           replaceInlineNodeWithText(
             editor,
             element,
-            `[${citationKeysFromProp(inlineContent.props.citationKey)
-              .map((key) => `@${key}`)
-              .join('; ')}]`,
+            citationTokenFromProp(inlineContent.props.citationKey),
           )
         }
       />

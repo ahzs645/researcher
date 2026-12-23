@@ -1,4 +1,7 @@
-import { scanCitationTokens } from './manuscriptCitationTokens';
+import {
+  type KnownCitationKeys,
+  scanCitationTokens,
+} from './manuscriptCitationTokens';
 import { buildAssetLookup, resolveAssetKey } from './manuscriptNumbering';
 import { type NumberedFigure } from './manuscriptTypes';
 
@@ -67,34 +70,16 @@ export const resolveCrossReferences = (
 // Pull every cited key from a body of Markdown, in first-appearance order
 // (numeric citation styles number references by order of first use).
 // Keys come from the shared token scanner, so the bibliography holds exactly
-// the sources that render: an `@` in prose, in code or behind a backslash is
-// not a citation and must not number a reference.
-export const extractCitationKeys = (markdown: string): string[] => {
-  const keys: string[] = [];
-  const seen = new Set<string>();
-  for (const match of scanCitationTokens(markdown)) {
-    for (const item of match.items) {
-      if (seen.has(item.citationKey)) continue;
-      seen.add(item.citationKey);
-      keys.push(item.citationKey);
-    }
+// the sources that render: an `@` in code or behind a backslash is not a
+// citation and must not number a reference. Nor is one in prose, unless it
+// names one of the paper's references.
+export const extractCitationKeys = (
+  markdown: string,
+  knownKeys?: KnownCitationKeys,
+): string[] => {
+  const keys = new Set<string>();
+  for (const match of scanCitationTokens(markdown, knownKeys)) {
+    for (const item of match.items) keys.add(item.citationKey);
   }
-  return keys;
-};
-
-// Keys written as a bare `@smith2020`, which prints as typed because only the
-// bracketed form is a citation. Callers check them against known references:
-// an `@` in prose is usually a handle or an address.
-export const extractBareCitationKeys = (markdown: string): string[] => {
-  const prose = markdown
-    .replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/\[[^\]]*\]/g, ' ');
-  return [
-    ...new Set(
-      [...prose.matchAll(/(?<![\w@./\\-])@([\w][\w:.-]*\w)/g)].map(
-        (match) => match[1],
-      ),
-    ),
-  ];
+  return [...keys];
 };

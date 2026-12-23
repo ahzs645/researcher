@@ -123,8 +123,8 @@ export const prepareManuscriptBundleWithCsl = async (
       });
     }
 
-    const clusters = exportableCitationContent(bundle).flatMap(
-      extractCitationClusterItems,
+    const clusters = exportableCitationContent(bundle).flatMap((text) =>
+      extractCitationClusterItems(text, engine.knownItemKeys),
     );
     const labels = formatCslCitations(engine, clusters);
     const labelsByCluster = new Map(

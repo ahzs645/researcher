@@ -7,6 +7,7 @@ import {
   buildManuscriptComposerPath,
   MANUSCRIPT_OBJECT_NAME_PLURAL,
 } from '@/local-db/research/manuscriptComposerRoute';
+import { WorkspaceBackupLink } from '@/local-db/research/workspace-backup/components/WorkspaceBackupLink';
 
 type ManuscriptIndexHeaderActionsProps = {
   objectNamePlural: string;
@@ -24,6 +25,7 @@ const ManuscriptIndexHeaderActionsContent = () => {
 
   return (
     <>
+      <WorkspaceBackupLink />
       <Button
         title="Import as new manuscript…"
         variant="primary"

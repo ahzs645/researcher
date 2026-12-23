@@ -59,6 +59,14 @@ const ApplicationImportPage = lazy(() =>
   ),
 );
 
+const WorkspaceBackupPage = lazy(() =>
+  import(
+    '@/local-db/research/workspace-backup/components/WorkspaceBackupPage'
+  ).then((module) => ({
+    default: module.WorkspaceBackupPage,
+  })),
+);
+
 const RecordShowPage = lazy(() =>
   import('~/pages/object-record/RecordShowPage').then((module) => ({
     default: module.RecordShowPage,
@@ -355,6 +363,14 @@ export const useCreateAppRouter = (
             element={
               <LazyRoute>
                 <ObligationsPage />
+              </LazyRoute>
+            }
+          />
+          <Route
+            path="/backup"
+            element={
+              <LazyRoute>
+                <WorkspaceBackupPage />
               </LazyRoute>
             }
           />

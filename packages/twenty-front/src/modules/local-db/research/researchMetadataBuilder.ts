@@ -13,6 +13,7 @@ export const RESEARCH_DISCOVERY_PATH = '/discovery';
 
 // Internal route the "Obligations" nav link points at (the obligations tracker).
 export const RESEARCH_OBLIGATIONS_PATH = '/obligations';
+export const RESEARCH_BACKUP_PATH = '/backup';
 
 // Internal route the "Import proposal" nav link points at (the grant/proposal
 // document importer that fills an application's sections).
@@ -592,6 +593,27 @@ const buildObligationsLinkItem = () => ({
   targetRecordIdentifier: null,
 });
 
+// An internal LINK item opening the page that exports and imports the whole
+// workspace, last under the Work folder.
+const buildBackupLinkItem = () => ({
+  id: researchDeterministicUuid('research:nav:link:backup'),
+  userWorkspaceId: null,
+  targetRecordId: null,
+  targetObjectMetadataId: null,
+  viewId: null,
+  folderId: RESEARCH_NAV_FOLDER_IDS.WORK,
+  type: 'LINK',
+  name: 'Workspace backup',
+  link: RESEARCH_BACKUP_PATH,
+  icon: 'IconArchive',
+  color: 'gray',
+  position: 102,
+  applicationId: CORE_APPLICATION_ID,
+  createdAt: SEED_TIMESTAMP,
+  updatedAt: SEED_TIMESTAMP,
+  targetRecordIdentifier: null,
+});
+
 // An internal LINK item opening the grant/proposal importer, at the bottom of
 // the Funding folder.
 const buildGrantImportLinkItem = () => ({
@@ -640,6 +662,7 @@ export const buildResearchNavigationMenuItems = (
     ...objectItems,
     buildDiscoveryLinkItem(),
     buildObligationsLinkItem(),
+    buildBackupLinkItem(),
     buildGrantImportLinkItem(),
   ];
 };

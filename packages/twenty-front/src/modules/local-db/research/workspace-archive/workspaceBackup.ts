@@ -26,7 +26,13 @@ import {
   type WorkspaceFolder,
   type WorkspaceFolderCheck,
 } from './workspaceFolder';
-import { type WorkspaceImportStores } from './workspaceImport';
+import {
+  applyWorkspaceImport,
+  type WorkspaceImportResult,
+  type WorkspaceImportReview,
+  type WorkspaceImportStores,
+} from './workspaceImport';
+import { type MergeChoice, type MergeEntry } from './workspaceMergePlan';
 
 type WorkspaceMode = 'SOLO' | 'LAB';
 
@@ -128,6 +134,66 @@ export const backUpWorkspaceToFolder = async ({
     manifestChecksum: manifest.checksum,
   });
   return { manifest, isStorageFull };
+};
+
+const isUntouchedOriginal = (
+  { local }: WorkspaceImportReview,
+  { objectName, recordId }: MergeEntry,
+): boolean => {
+  const hash = local.records.get(objectName)?.get(recordId)?.hash;
+  return (
+    hash !== undefined &&
+    hash === local.recordVersions[objectName]?.[recordId]?.builtIn
+  );
+};
+
+// Nothing here yet but what every new workspace starts with.
+export const isUnusedWorkspace = ({
+  local,
+}: Pick<WorkspaceImportReview, 'local'>): boolean =>
+  [...local.records].every(([objectName, records]) =>
+    [...records].every(
+      ([recordId, { hash }]) =>
+        hash === local.recordVersions[objectName]?.[recordId]?.builtIn,
+    ),
+  );
+
+// Imports a workspace, and remembers it as backed up when the file holds
+// everything that is here afterwards.
+export const importWorkspace = async ({
+  stores,
+  review,
+  choices,
+  sourceName,
+}: {
+  stores: WorkspaceImportStores;
+  review: WorkspaceImportReview;
+  choices: ReadonlyMap<string, MergeChoice>;
+  sourceName: string;
+}): Promise<WorkspaceImportResult> => {
+  const result = await applyWorkspaceImport({
+    stores,
+    review,
+    choices,
+    sourceName,
+  });
+  const isAllInTheFile = review.plan.entries.every(
+    (entry) =>
+      ['SAME', 'ADD', 'UPDATE', 'DELETE'].includes(entry.decision) ||
+      (entry.decision === 'ASK' && choices.get(entry.key) === 'THEIRS') ||
+      isUntouchedOriginal(review, entry),
+  );
+  if (
+    review.incoming.scope === 'WORKSPACE' &&
+    result.historyError === undefined &&
+    isAllInTheFile
+  ) {
+    await stores.backup.setLastBackup({
+      at: new Date().toISOString(),
+      fingerprint: await fingerprintWorkspace(stores.database),
+    });
+  }
+  return result;
 };
 
 // For a page that runs before the app does, such as the one that asks before a

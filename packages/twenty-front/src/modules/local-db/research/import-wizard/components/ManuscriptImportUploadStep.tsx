@@ -21,6 +21,11 @@ import {
   type ImportedDocumentSource,
 } from '@/local-db/research/manuscript/manuscriptDocxFile';
 import { type ImportedDocument } from '@/local-db/research/manuscript/manuscriptDocImport';
+import { findArchiveRoot } from '@/local-db/research/workspace-archive/workspaceArchiveRead';
+import {
+  byteSourceFromBlob,
+  openWorkspaceZip,
+} from '@/local-db/research/workspace-archive/workspaceZipReader';
 
 type BlocksDocumentSource = Extract<ImportedDocumentSource, { kind: 'blocks' }>;
 
@@ -30,6 +35,7 @@ type ManuscriptImportUploadStepProps = {
     document: ImportedDocument,
     sourceName: string,
     reconcile: boolean,
+    file: File,
   ) => void;
   registerEnterHandler: (handler: (() => void) | null) => void;
 };
@@ -141,6 +147,17 @@ const StyledError = styled.div`
   font-size: ${themeCssVariables.font.size.xs};
 `;
 
+const isWorkspaceArchive = async (file: File): Promise<boolean> => {
+  if (!file.name.toLowerCase().endsWith('.zip')) return false;
+  try {
+    const zip = await openWorkspaceZip(byteSourceFromBlob(file));
+    return findArchiveRoot(zip) !== null;
+  } catch {
+    // Not a ZIP that can be read, which the document reader explains.
+    return false;
+  }
+};
+
 const sourceInfoForPaste = (): ImportedSourceInfo => ({});
 
 export const ManuscriptImportUploadStep = ({
@@ -184,9 +201,15 @@ export const ManuscriptImportUploadStep = ({
     setIsBusy(true);
     setError(null);
     try {
+      if (await isWorkspaceArchive(file)) {
+        setError(
+          'This ZIP holds a whole workspace. Import it under Work, Workspace backup.',
+        );
+        return;
+      }
       const source = await readImportedDocumentSource(file);
       if (source.kind === 'portable') {
-        onPortableLoaded(source.document, file.name, reconcile);
+        onPortableLoaded(source.document, file.name, reconcile, file);
       } else {
         onBlocksLoaded(source, reconcile);
       }

@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { Button } from 'twenty-ui/input';
 
 import { BridgePageCard } from '@/local-db/twenty-local/BridgePageCard';
-import { downloadBridgeWorkspaceCopy } from '@/local-db/twenty-local/downloadBridgeWorkspaceCopy';
+import {
+  describeWorkspaceCopy,
+  downloadBridgeWorkspaceCopy,
+} from '@/local-db/twenty-local/downloadBridgeWorkspaceCopy';
 import { getResearchSeedMode } from '@/local-db/twenty-local/getResearchSeedMode';
 
 // Shown instead of an empty page when the workspace cannot be opened, so that
@@ -12,7 +15,7 @@ export const BridgeStartProblemPage = ({ reason }: { reason: string }) => {
 
   const downloadCopy = () =>
     downloadBridgeWorkspaceCopy(getResearchSeedMode())
-      .then((filename) => setNotice(`Downloading ${filename}.`))
+      .then((copy) => setNotice(describeWorkspaceCopy(copy)))
       .catch(() => setNotice('What is stored here could not be read either.'));
 
   return (

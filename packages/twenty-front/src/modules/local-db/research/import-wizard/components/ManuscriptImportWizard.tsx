@@ -7,6 +7,7 @@ import { themeCssVariables } from 'twenty-ui/theme-constants';
 import { ManuscriptImportMapStep } from '@/local-db/research/import-wizard/components/ManuscriptImportMapStep';
 import { ManuscriptImportReviewStep } from '@/local-db/research/import-wizard/components/ManuscriptImportReviewStep';
 import { ManuscriptImportUploadStep } from '@/local-db/research/import-wizard/components/ManuscriptImportUploadStep';
+import { PaperZipImportStep } from '@/local-db/research/import-wizard/components/PaperZipImportStep';
 import { MANUSCRIPT_IMPORT_WIZARD_MODAL_ID } from '@/local-db/research/import-wizard/constants/ManuscriptImportWizardModalId';
 import { MANUSCRIPT_IMPORT_WIZARD_STEPS } from '@/local-db/research/import-wizard/constants/ManuscriptImportWizardSteps';
 import { type ManuscriptImportWizardOptions } from '@/local-db/research/import-wizard/states/manuscriptImportWizardState';
@@ -14,6 +15,7 @@ import { type ImportedDocument } from '@/local-db/research/manuscript/manuscript
 import { type ImportedDocumentSource } from '@/local-db/research/manuscript/manuscriptDocxFile';
 import { type ImportBlockOverrides } from '@/local-db/research/manuscript/manuscriptImportBlocks';
 import { type PreparedManuscriptImport } from '@/local-db/research/manuscript/manuscriptImportPrepare';
+import { isTwentyDataBridgeMode } from '@/local-db/twenty-local/isLocalTwentyDataMode';
 import { useDialogManager } from '@/ui/feedback/dialog-manager/hooks/useDialogManager';
 import { ModalStatefulWrapper } from '@/ui/layout/modal/components/ModalStatefulWrapper';
 import { StepBar } from '@/ui/navigation/step-bar/components/StepBar';
@@ -83,6 +85,7 @@ export const ManuscriptImportWizard = ({
   const [reviewPayload, setReviewPayload] = useState<ReviewPayload | null>(
     null,
   );
+  const [paperZipFile, setPaperZipFile] = useState<File | null>(null);
   const [enterHandler, setEnterHandler] = useState<(() => void) | null>(null);
   const [closeInterception, setCloseInterception] = useState<
     (() => boolean) | null
@@ -141,12 +144,15 @@ export const ManuscriptImportWizard = ({
       document: ImportedDocument,
       sourceName: string,
       shouldReconcile: boolean,
+      file: File,
     ) => {
       setReconcile(shouldReconcile);
       setReviewPayload({
         document,
         sourceName,
       });
+      // Papers kept in this browser can be compared with the one in the ZIP.
+      setPaperZipFile(isTwentyDataBridgeMode() ? file : null);
       setActiveStep(2);
     },
     [],
@@ -159,6 +165,7 @@ export const ManuscriptImportWizard = ({
       sourceName: string,
     ) => {
       setReviewPayload({ document, sourceName });
+      setPaperZipFile(null);
       setActiveStep(2);
     },
     [],
@@ -226,6 +233,15 @@ export const ManuscriptImportWizard = ({
               onContinue={handleMapContinue}
               registerEnterHandler={registerEnterHandler}
               registerCloseInterception={registerCloseInterception}
+            />
+          ) : activeStep === 2 && paperZipFile !== null ? (
+            <PaperZipImportStep
+              file={paperZipFile}
+              openManuscriptId={options.manuscriptId}
+              isNewManuscript={options.isNewManuscript === true}
+              registerCommitState={setIsCommitting}
+              onAddParts={() => setPaperZipFile(null)}
+              onBack={() => setActiveStep(0)}
             />
           ) : activeStep === 2 && reviewPayload !== null ? (
             <ManuscriptImportReviewStep

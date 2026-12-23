@@ -25,6 +25,11 @@ type ManuscriptExportActionsCardProps = {
   warnings: string[];
   onExport: (exporterId: string) => void;
   onPortableResearchExport: () => void;
+  // Absent when this app keeps no history to include.
+  historyOption?: {
+    isIncluded: boolean;
+    onChange: (isIncluded: boolean) => void;
+  };
   onSubmissionPackageExport: () => void;
   onNavigateToFix?: (target: SubmissionCheckTarget) => void;
 };
@@ -94,6 +99,14 @@ const StyledActionDescription = styled.div`
   font-size: ${themeCssVariables.font.size.xs};
 `;
 
+const StyledOption = styled.label`
+  align-items: flex-start;
+  color: ${themeCssVariables.font.color.secondary};
+  display: flex;
+  font-size: ${themeCssVariables.font.size.xs};
+  gap: ${themeCssVariables.spacing[2]};
+`;
+
 const StyledWarnings = styled.details`
   color: ${themeCssVariables.font.color.secondary};
   font-size: ${themeCssVariables.font.size.xs};
@@ -122,6 +135,7 @@ export const ManuscriptExportActionsCard = ({
   warnings,
   onExport,
   onPortableResearchExport,
+  historyOption,
   onSubmissionPackageExport,
   onNavigateToFix,
 }: ManuscriptExportActionsCardProps) => {
@@ -198,6 +212,21 @@ export const ManuscriptExportActionsCard = ({
               <StyledActionDescription>
                 {action.description}
               </StyledActionDescription>
+              {action.id === 'portable-research' &&
+              historyOption !== undefined ? (
+                <StyledOption>
+                  <input
+                    type="checkbox"
+                    checked={historyOption.isIncluded}
+                    disabled={activeExportId !== null}
+                    onChange={(event) =>
+                      historyOption.onChange(event.target.checked)
+                    }
+                  />
+                  Include the paper’s save points. Anyone you send the ZIP to
+                  can then read earlier versions.
+                </StyledOption>
+              ) : null}
             </StyledActionCopy>
             <Button
               title={

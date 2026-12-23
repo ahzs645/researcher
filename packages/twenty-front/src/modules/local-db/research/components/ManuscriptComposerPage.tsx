@@ -40,6 +40,8 @@ import {
   useManuscriptSaveState,
   useManuscriptSaveStatus,
 } from '@/local-db/research/components/composer/ManuscriptSaveStatusContext';
+import { WorkspaceBackupLink } from '@/local-db/research/workspace-backup/components/WorkspaceBackupLink';
+import { useImportNotice } from '@/local-db/research/workspace-backup/hooks/useImportNotice';
 import { useDialogManager } from '@/ui/feedback/dialog-manager/hooks/useDialogManager';
 
 const COMPOSER_TABS: Array<{
@@ -113,6 +115,7 @@ const StyledHeader = styled.div`
 const StyledHeaderActions = styled.div`
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: ${themeCssVariables.spacing[2]};
 `;
 
@@ -149,6 +152,7 @@ const ManuscriptComposerPageContent = () => {
     manuscriptComposerTab,
   );
   const composer = useManuscriptComposer();
+  useImportNotice();
   const { enqueueSuccessSnackBar, enqueueErrorSnackBar } = useSnackBar();
   const { enqueueDialog } = useDialogManager();
   const [isRestoring, setIsRestoring] = useState(false);
@@ -245,6 +249,7 @@ const ManuscriptComposerPageContent = () => {
           <StyledHeader>
             <H1Title title="Compose" />
             <StyledHeaderActions>
+              <WorkspaceBackupLink />
               <Button
                 title="Create blank manuscript"
                 variant="secondary"
@@ -358,6 +363,7 @@ const ManuscriptComposerPageContent = () => {
         <StyledHeader>
           <H1Title title="Compose" />
           <StyledHeaderActions>
+            <WorkspaceBackupLink />
             <StyledSaveStatus role="status" aria-live="polite">
               {saveState === 'saving'
                 ? 'Saving…'

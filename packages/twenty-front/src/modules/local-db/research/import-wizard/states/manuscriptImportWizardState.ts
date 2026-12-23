@@ -7,6 +7,8 @@ import { createAtomState } from '@/ui/utilities/state/jotai/utils/createAtomStat
 export type ManuscriptImportWizardOptions = {
   manuscriptId: string;
   manuscriptName?: string | null;
+  // Made only to import into, and removed again when nothing was imported.
+  isNewManuscript?: boolean;
   existingSectionCount: number;
   existingSections: ExistingSectionShape[];
   existingReferences: ExistingImportReference[];

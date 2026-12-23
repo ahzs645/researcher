@@ -51,6 +51,7 @@ export const useImportAsNewManuscript = ({
     openManuscriptImportWizard({
       manuscriptId: newManuscriptId,
       manuscriptName: 'Untitled manuscript',
+      isNewManuscript: true,
       existingSectionCount: 0,
       existingSections: [],
       existingReferences: [],

@@ -5,7 +5,10 @@ import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { getBridgeDatabaseNames } from '@/local-db/data-source/bridgeDatabaseNames';
 import { BridgePageCard } from '@/local-db/twenty-local/BridgePageCard';
-import { downloadBridgeWorkspaceCopy } from '@/local-db/twenty-local/downloadBridgeWorkspaceCopy';
+import {
+  describeWorkspaceCopy,
+  downloadBridgeWorkspaceCopy,
+} from '@/local-db/twenty-local/downloadBridgeWorkspaceCopy';
 import { type ResearchSeedMode } from '@/local-db/twenty-local/getResearchSeedMode';
 import {
   type BridgeDatabaseSummary,
@@ -147,10 +150,7 @@ export const BridgeResetPage = ({
     setProblem(null);
     setNotice(null);
     try {
-      const filename = await downloadBridgeWorkspaceCopy(mode);
-      setNotice(
-        `Downloading ${filename}. Open it before you erase anything. It does not hold save points.`,
-      );
+      setNotice(describeWorkspaceCopy(await downloadBridgeWorkspaceCopy(mode)));
     } catch {
       setProblem('The copy could not be made. Nothing was erased.');
     } finally {

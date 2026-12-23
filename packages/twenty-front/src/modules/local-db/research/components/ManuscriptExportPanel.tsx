@@ -7,6 +7,7 @@ import { ManuscriptExportStyleCard } from '@/local-db/research/components/compos
 import { useAutomaticSavePoint } from '@/local-db/research/components/composer/history/useAutomaticSavePoint';
 import { useManuscriptCitationPreparation } from '@/local-db/research/components/composer/export/useManuscriptCitationPreparation';
 import { ManuscriptJournalFormatCard } from '@/local-db/research/components/composer/export/ManuscriptJournalFormatCard';
+import { isResearchHistoryAvailable } from '@/local-db/research/history/researchHistoryWorkspace';
 import {
   buildManuscriptBundle,
   type ManuscriptBundle,
@@ -39,6 +40,11 @@ import {
   createPortableResearchPackage,
   createSubmissionPackage,
 } from '@/local-db/research/manuscript/manuscriptSubmissionPackage';
+import {
+  portableSourceFromRecords,
+  preparePaperZipExport,
+} from '@/local-db/research/workspace-archive/paperZipExport';
+import { getWorkspaceStores } from '@/local-db/research/workspace-archive/workspaceBackup';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { useManuscriptSaveStatus } from '@/local-db/research/components/composer/ManuscriptSaveStatusContext';
 
@@ -86,6 +92,7 @@ export const ManuscriptExportPanel = ({
   const { addAutomaticSavePoint, readPaperForHistory } =
     useAutomaticSavePoint();
   const [activeExportId, setActiveExportId] = useState<string | null>(null);
+  const [includesHistory, setIncludesHistory] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [styleOverrides, setStyleOverrides] =
     useState<ManuscriptExportStyleOverrides>(initialStyleOverrides);
@@ -121,14 +128,38 @@ export const ManuscriptExportPanel = ({
     }
   };
 
+  const manuscriptId = bundle.sourceInput.manuscript.id;
+  const hasUnsavedSettings =
+    serializeManuscriptExportStyleOverrides(styleOverrides) !==
+    serializeManuscriptExportStyleOverrides(initialStyleOverrides);
+
+  // From the stored records where there are any: they have the ids that let a
+  // later import update this paper, and every field.
+  const readStoredPaperForZip = async () => {
+    if (!isResearchHistoryAvailable()) return null;
+    const stored = await preparePaperZipExport({
+      ...getWorkspaceStores(),
+      manuscriptId,
+    });
+    const { records } = stored.source;
+    if (!hasUnsavedSettings || records === undefined) return stored;
+    return {
+      ...stored,
+      source: portableSourceFromRecords({
+        ...records,
+        manuscript: {
+          ...records.manuscript,
+          exportStyleOverrides:
+            serializeManuscriptExportStyleOverrides(styleOverrides),
+        },
+      }),
+    };
+  };
+
   // Reads the paper when an export starts, and gives back what adds that exact
   // version to the history once the file is made.
   const startExportSavePoint = async () => {
-    const manuscriptId = bundle.sourceInput.manuscript.id;
     const paperRecords = await readPaperForHistory(manuscriptId);
-    const hasUnsavedSettings =
-      serializeManuscriptExportStyleOverrides(styleOverrides) !==
-      serializeManuscriptExportStyleOverrides(initialStyleOverrides);
     return async (label: string): Promise<string> => {
       const result = await addAutomaticSavePoint(
         manuscriptId,
@@ -231,10 +262,15 @@ export const ManuscriptExportPanel = ({
     setActiveExportId('portable-research');
     try {
       const addExportSavePoint = await startExportSavePoint();
+      // Before the ZIP is made, because the ZIP names it: a later import finds
+      // out from it what changed since.
+      const historyNote = await addExportSavePoint('a portable research ZIP');
+      const stored = await readStoredPaperForZip();
       const portablePackage = await createPortableResearchPackage(
         exportBundle,
         materials,
-        portableSource,
+        stored?.source ?? portableSource,
+        includesHistory ? stored?.addHistoryFiles : undefined,
       );
       downloadExportFile({
         filename: portablePackage.filename,
@@ -242,7 +278,7 @@ export const ManuscriptExportPanel = ({
         content: portablePackage.blob,
       });
       notifyExport(
-        `Portable research ZIP created with ${portablePackage.includedFiles.length} files${await addExportSavePoint('a portable research ZIP')}`,
+        `Portable research ZIP created with ${portablePackage.includedFiles.length} files${historyNote}`,
         portablePackage.citationProvenance,
       );
     } catch {
@@ -296,6 +332,11 @@ export const ManuscriptExportPanel = ({
         warnings={exportBundle.warnings}
         onExport={(exporterId) => void runExport(exporterId)}
         onPortableResearchExport={() => void runPortableResearchExport()}
+        historyOption={
+          isResearchHistoryAvailable()
+            ? { isIncluded: includesHistory, onChange: setIncludesHistory }
+            : undefined
+        }
         onSubmissionPackageExport={() => void runSubmissionPackageExport()}
         onNavigateToFix={onNavigateToFix}
       />

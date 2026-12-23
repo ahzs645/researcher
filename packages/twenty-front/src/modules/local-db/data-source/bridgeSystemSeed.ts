@@ -33,7 +33,8 @@ import { mockedViews } from '~/testing/mock-data/generated/metadata/views/mock-v
 //   7 → 8  manuscript sections dropped from the nav (edited in the Compose editor)
 //   8 → 9  "Import proposal" link added under Funding (grant/proposal importer)
 //   9 → 10 "Compose paper" link dropped — Manuscripts is the door to the composer
-const BRIDGE_NAV_LAYOUT_VERSION = 10;
+//   10 → 11 "Workspace backup" link added under Work
+const BRIDGE_NAV_LAYOUT_VERSION = 11;
 
 // Default workspace persona until the first-run setup chooses one.
 const DEFAULT_WORKSPACE_MODE: WorkspaceMode = 'LAB';

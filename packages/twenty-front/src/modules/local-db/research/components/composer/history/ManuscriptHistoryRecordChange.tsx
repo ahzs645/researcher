@@ -112,7 +112,7 @@ const describeWordCount = (before: string, after: string): string => {
   return parts.length === 0 ? 'spacing only' : `words: ${parts.join(', ')}`;
 };
 
-const FieldChangeView = ({ field }: { field: FieldChange }) => (
+export const FieldChangeView = ({ field }: { field: FieldChange }) => (
   <StyledField>
     <StyledFieldLabel>
       {field.label}

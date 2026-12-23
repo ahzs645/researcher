@@ -29,6 +29,7 @@ import {
   decodeArchiveText,
   isPlainObject,
 } from './workspaceArchiveRecordFiles';
+import { isPaperZip } from './paperZipRead';
 import { parseRecordVersions } from './workspaceRecordVersions';
 import {
   type ByteSource,
@@ -227,6 +228,11 @@ export const readWorkspaceFiles = async (
 ): Promise<IncomingWorkspace> => {
   const root = findArchiveRoot(zip);
   if (root === null) {
+    if (isPaperZip(zip)) {
+      throw new WorkspaceArchiveError(
+        `This ZIP holds one paper, not a workspace. Open it with “Import as new manuscript…” on the Manuscripts page. ${NOTHING_IMPORTED}`,
+      );
+    }
     throw new WorkspaceArchiveError(
       `This ZIP is not a Researcher workspace. ${NOTHING_IMPORTED}`,
     );

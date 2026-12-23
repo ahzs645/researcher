@@ -4,6 +4,7 @@ import Dexie from 'dexie';
 
 import { getBridgeDatabaseNames } from '@/local-db/data-source/bridgeDatabaseNames';
 import {
+  getBridgeBackupDatabaseName,
   getBridgeHistoryDatabaseName,
   isBridgeResetPath,
   RESET_CONFIRMATION_STORAGE_KEY,
@@ -63,6 +64,7 @@ describe('resetBridgeWorkspace', () => {
   const databasesOf = (mode: 'blank' | 'demo') => [
     ...Object.values(getBridgeDatabaseNames(mode)),
     getBridgeHistoryDatabaseName(mode),
+    getBridgeBackupDatabaseName(mode),
   ];
 
   beforeEach(async () => {

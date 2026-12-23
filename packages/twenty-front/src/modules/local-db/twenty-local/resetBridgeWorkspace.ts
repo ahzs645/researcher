@@ -7,6 +7,10 @@ import {
   closeResearchHistoryForReset,
   researchHistoryDatabaseName,
 } from '@/local-db/research/history/researchHistoryStore';
+import {
+  closeWorkspaceBackupForReset,
+  workspaceBackupDatabaseName,
+} from '@/local-db/research/workspace-archive/workspaceBackupStore';
 import { getBridgeRelativePathname } from '@/local-db/twenty-local/getBridgeRelativePathname';
 import {
   clearResearchSeedMode,
@@ -22,6 +26,10 @@ export const RESET_CONFIRMATION_WORD = 'erase';
 // A paper's save points are kept next to the records they describe.
 export const getBridgeHistoryDatabaseName = (mode: ResearchSeedMode): string =>
   researchHistoryDatabaseName(getBridgeDatabaseNames(mode).records);
+
+// What the app remembers about the last backup goes with the workspace.
+export const getBridgeBackupDatabaseName = (mode: ResearchSeedMode): string =>
+  workspaceBackupDatabaseName(getBridgeDatabaseNames(mode).records);
 
 // `/reset` asks before it erases anything. The address alone does nothing but
 // open the question.
@@ -50,11 +58,15 @@ export const resetBridgeWorkspace = async (
   closeBridgeDataSourceForReset();
   closeBridgeSystemDexieForReset();
   closeResearchHistoryForReset();
+  closeWorkspaceBackupForReset();
   const { records, system } = getBridgeDatabaseNames(mode);
   await Promise.all(
-    [records, system, getBridgeHistoryDatabaseName(mode)].map((databaseName) =>
-      Dexie.delete(databaseName),
-    ),
+    [
+      records,
+      system,
+      getBridgeHistoryDatabaseName(mode),
+      getBridgeBackupDatabaseName(mode),
+    ].map((databaseName) => Dexie.delete(databaseName)),
   );
   clearResearchSeedMode();
 };

@@ -10,6 +10,10 @@ import { type PersistentResearchHistoryStore } from '@/local-db/research/history
 import { type ContentHash } from '@/local-db/research/history/researchHistoryTypes';
 import { serializeManuscriptExportStyleOverrides } from '@/local-db/research/manuscript/manuscriptExportStyleOverrides';
 import { type PortableRecordIdentity } from '@/local-db/research/manuscript/manuscriptPortableIdentity';
+import {
+  dropChartPreviews,
+  isChartWithPreview,
+} from '@/local-db/research/manuscript/manuscriptChartPreview';
 import { portableImageSource } from '@/local-db/research/manuscript/manuscriptPortableImport';
 import { serializeManuscriptTitlePageExtraLines } from '@/local-db/research/manuscript/manuscriptTitlePage';
 
@@ -276,14 +280,21 @@ export const buildIncomingPaper = async ({
   for (const part of PAPER_PARTS) {
     const objectName = PAPER_PART_OBJECTS[part];
     const baseById = new Map(base?.[part].map((record) => [record.id, record]));
+    const describedEntries = (base?.[part] ?? []).map((record, index) => ({
+      ...(described?.[part][index] as PartEntry),
+      // The ZIP keeps an image as a file, but it is compared as it is stored.
+      imageUrl: record.imageUrl,
+    }));
+    // The preview of a chart was left out of the ZIP when it was read. A paper
+    // imported before that was done still has it, which is no difference.
+    const { figures: comparableEntries } =
+      part === 'figures'
+        ? await dropChartPreviews(describedEntries)
+        : { figures: describedEntries };
     const describedById = new Map<string, PartEntry>(
-      base?.[part].map((record, index) => [
+      (base?.[part] ?? []).map((record, index) => [
         record.id,
-        // The ZIP keeps an image as a file, but it is compared as it is stored.
-        {
-          ...(described?.[part][index] as PartEntry),
-          imageUrl: record.imageUrl,
-        },
+        comparableEntries[index],
       ]),
     );
     // Other tools may not say how an image came to be, so both sides are read
@@ -308,6 +319,16 @@ export const buildIncomingPaper = async ({
         withImageSource(describedById.get(identity.id)),
       );
       if (part === 'figures') {
+        // A picture of what was there before would now show something else.
+        const before = baseById.get(identity.id);
+        if (
+          isChartWithPreview(record) &&
+          !isEqualValue(entry.imageUrl, record.imageUrl) &&
+          (!isEqualValue(record.diagramSource, before?.diagramSource) ||
+            !isEqualValue(record.imageSource, before?.imageSource))
+        ) {
+          record.imageUrl = '';
+        }
         const sectionId =
           typeof entry.sectionKey === 'string'
             ? ids.partIds.sections[entry.sectionKey]?.id

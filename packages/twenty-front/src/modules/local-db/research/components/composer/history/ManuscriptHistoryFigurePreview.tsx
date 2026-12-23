@@ -5,6 +5,7 @@ import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptTableView } from '@/local-db/research/components/ManuscriptTableView';
 import { useManuscriptDiagramSvg } from '@/local-db/research/hooks/useManuscriptDiagramSvg';
+import { isChartWithPreview } from '@/local-db/research/manuscript/manuscriptChartPreview';
 import { type FigureStyle } from '@/local-db/research/manuscript/manuscriptFigureStyle';
 import { resolveFigureImage } from '@/local-db/research/manuscript/manuscriptImages';
 import { type FigureLike } from '@/local-db/research/manuscript/manuscriptTypes';
@@ -73,13 +74,14 @@ const FigureArtwork = ({
   chartStyle: FigureStyle | null;
 }) => {
   const image = resolveFigureImage(figure);
+  const isChart = isChartWithPreview(figure);
   const { svg, status } = useManuscriptDiagramSvg(
-    image.kind === 'none' ? figure.diagramSource : null,
+    image.kind === 'none' || isChart ? figure.diagramSource : null,
     0,
     chartStyle,
   );
 
-  if (image.kind !== 'none') {
+  if (image.kind !== 'none' && (!isChart || status === 'error')) {
     return (
       <StyledPaper>
         <img src={image.src} alt={label} />

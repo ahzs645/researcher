@@ -1,5 +1,6 @@
 import { type DataSourceRecord } from 'twenty-shared/data-source';
 
+import { isChartWithPreview } from '@/local-db/research/manuscript/manuscriptChartPreview';
 import { isGraphKitSource } from '@/local-db/research/manuscript/manuscriptDiagram';
 import { parseManuscriptExportStyleOverrides } from '@/local-db/research/manuscript/manuscriptExportStyleOverrides';
 import {
@@ -206,17 +207,26 @@ const compareCitationData = (
       ];
 };
 
+// A picture beside the data is only a preview, unless it was put over the chart.
+const isDrawnChart = (figure: DataSourceRecord): boolean =>
+  isGraphKitSource(textOf(figure.diagramSource)) &&
+  (isEmptyValue(figure.imageUrl) || isChartWithPreview(figure));
+
+// The preview of a chart comes and goes without the figure changing.
+const isPreviewChange = (
+  before: DataSourceRecord,
+  after: DataSourceRecord,
+): boolean =>
+  [before, after].every(isDrawnChart) &&
+  isEmptyValue(before.imageUrl) !== isEmptyValue(after.imageUrl);
+
 const compareSharedStyle = (
   before: DataSourceRecord,
   after: DataSourceRecord,
   chartStyles: PaperComparison['chartStyles'],
 ): FieldChange[] => {
   // A stored picture is shown as it is, whatever the shared style says.
-  const isDrawnFromSpec = [before, after].every(
-    (figure) =>
-      isEmptyValue(figure.imageUrl) &&
-      isGraphKitSource(textOf(figure.diagramSource)),
-  );
+  const isDrawnFromSpec = [before, after].every(isDrawnChart);
   if (!isDrawnFromSpec) return [];
   const details = describeSharedStyleChanges(
     textOf(after.diagramSource),
@@ -255,7 +265,10 @@ const compareRecords = (
     const isSame =
       canonicalJson(first ?? null) === canonicalJson(second ?? null) ||
       (isEmptyValue(first) && isEmptyValue(second));
-    return isSame || HIDDEN_FIELDS.has(field) || field === 'cslJson'
+    return isSame ||
+      HIDDEN_FIELDS.has(field) ||
+      field === 'cslJson' ||
+      (field === 'imageUrl' && isPreviewChange(before, after))
       ? []
       : [compareField(objectName, field, first, second, linkedNames)];
   });

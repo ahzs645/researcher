@@ -22,6 +22,7 @@ import {
 import { type ManuscriptSubmissionTracking } from '@/local-db/research/components/composer/ManuscriptSubmissionTrackingPanel';
 import { type ManuscriptSubmissionDetails } from '@/local-db/research/components/ManuscriptSubmissionDetailsPanel';
 import { type ManuscriptTitlePageDetails } from '@/local-db/research/components/composer/ManuscriptTitlePageTab';
+import { useDrawnCharts } from '@/local-db/research/hooks/useDrawnCharts';
 import {
   buildManuscriptBundle,
   countWords,
@@ -210,7 +211,7 @@ export const useManuscriptComposer = () => {
       ),
     [sectionRecords, manuscript],
   );
-  const figures = useMemo(
+  const storedFigures = useMemo(
     () =>
       (figureRecords as unknown as FigureRecord[])
         .filter((figure) =>
@@ -223,6 +224,7 @@ export const useManuscriptComposer = () => {
         })),
     [figureRecords, manuscript],
   );
+  const figures = useDrawnCharts(storedFigures);
   const references = useMemo(
     () =>
       (referenceRecords as unknown as ReferenceRecord[]).filter((reference) =>

@@ -4,6 +4,7 @@ import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { PaperZipMatchList } from '@/local-db/research/import-wizard/components/PaperZipMatchList';
 import { usePaperZipImport } from '@/local-db/research/import-wizard/hooks/usePaperZipImport';
+import { describeKeptChartPicture } from '@/local-db/research/manuscript/manuscriptChartPreview';
 import { getWorkspaceStores } from '@/local-db/research/workspace-archive/workspaceBackup';
 import { ImportReview } from '@/local-db/research/workspace-backup/components/ImportReview';
 
@@ -72,6 +73,14 @@ const StyledTargets = styled.fieldset`
 const StyledActions = styled.div`
   display: flex;
   gap: ${themeCssVariables.spacing[2]};
+`;
+
+const StyledNotice = styled.div`
+  background: ${themeCssVariables.background.secondary};
+  border: 1px solid ${themeCssVariables.color.orange};
+  border-radius: ${themeCssVariables.border.radius.sm};
+  overflow-wrap: anywhere;
+  padding: ${themeCssVariables.spacing[3]};
 `;
 
 const StyledError = styled.div`
@@ -175,6 +184,12 @@ export const PaperZipImportStep = ({
       ) : error === null ? (
         <div role="status">Reading the ZIP…</div>
       ) : null}
+
+      {(zip?.keptPictures ?? []).map((keptPicture) => (
+        <StyledNotice key={keptPicture.figureName} role="status">
+          {describeKeptChartPicture(keptPicture)}
+        </StyledNotice>
+      ))}
 
       {zip !== null && matching !== null ? (
         <PaperZipMatchList

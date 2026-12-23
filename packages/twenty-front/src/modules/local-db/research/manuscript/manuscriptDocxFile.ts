@@ -4,6 +4,8 @@
 // heavy lifting (WordML/Markdown → sections) lives in the pure, unit-tested
 // `manuscriptDocImport.ts`; this file only does I/O the tests can't.
 
+import { isNonEmptyString } from '@sniptt/guards';
+
 import {
   parseMarkdownDocument,
   parseWordMlToMarkdownBlocks,
@@ -20,6 +22,10 @@ import {
   type ImportBlock,
   type ImportedSourceInfo,
 } from './manuscriptImportBlocks';
+import {
+  describeKeptChartPicture,
+  dropChartPreviews,
+} from './manuscriptChartPreview';
 import { parseWordNumbering } from './manuscriptWordLists';
 import {
   collectWordFileNotices,
@@ -319,7 +325,9 @@ export const readImportedDocumentFile = async (
   const extension = fileExtension(file.name);
   if (extension === 'zip') {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const portablePackage = readPortableResearchPaperZip(bytes);
+    const manifest = readPortableResearchPaperZip(bytes);
+    const { figures, keptPictures } = await dropChartPreviews(manifest.figures);
+    const portablePackage = { ...manifest, figures };
     return {
       title: portablePackage.metadata.title,
       authorLine: portablePackage.metadata.authorLine,
@@ -346,13 +354,16 @@ export const readImportedDocumentFile = async (
             count + (section.content.match(/\$\$[\s\S]*?\$\$/g) ?? []).length,
           0,
         ),
-        embeddedImageCount: portablePackage.figures.filter(
-          (figure) => figure.imageUrl !== undefined,
+        embeddedImageCount: portablePackage.figures.filter((figure) =>
+          isNonEmptyString(figure.imageUrl),
         ).length,
         tableCount: portablePackage.figures.filter(
           (figure) => figure.assetKind === 'TABLE',
         ).length,
       },
+      ...(keptPictures.length > 0
+        ? { warnings: keptPictures.map(describeKeptChartPicture) }
+        : {}),
       portablePackage,
     };
   }

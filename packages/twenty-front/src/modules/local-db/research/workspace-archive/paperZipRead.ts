@@ -1,5 +1,9 @@
 import { hashBytes } from '@/local-db/research/history/researchHistoryHash';
 import {
+  dropChartPreviews,
+  type KeptChartPicture,
+} from '@/local-db/research/manuscript/manuscriptChartPreview';
+import {
   parsePortableResearchPaperManifest,
   PORTABLE_MANUSCRIPT_FILENAME,
   PORTABLE_MANUSCRIPT_VERSION,
@@ -26,8 +30,9 @@ import {
 } from './workspaceZipReader';
 
 export type PaperZip = {
-  // Images are data URLs again.
+  // Images are data URLs again, without the previews of charts drawn here.
   manifest: PortableResearchPaperManifest;
+  keptPictures: KeptChartPicture[];
   history: IncomingHistory;
 };
 
@@ -125,8 +130,10 @@ export const readPaperZip = async (source: ByteSource): Promise<PaperZip> => {
       ),
     });
   }
+  const checked = await dropChartPreviews(figures);
   return {
-    manifest: { ...manifest, figures },
+    manifest: { ...manifest, figures: checked.figures },
+    keptPictures: checked.keptPictures,
     history: await readHistory(zip),
   };
 };

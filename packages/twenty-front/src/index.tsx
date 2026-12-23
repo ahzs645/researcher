@@ -106,4 +106,18 @@ const renderApp = async () => {
   root.render(<App />);
 };
 
-void renderApp();
+void renderApp().catch(async (error: unknown) => {
+  if (!isTwentyDataBridgeConfigured(getTwentyDataBridgeConfig())) throw error;
+  // oxlint-disable-next-line no-console
+  console.error(error);
+  const { BridgeStartProblemPage } = await import(
+    '@/local-db/twenty-local/BridgeStartProblemPage'
+  );
+  root.render(
+    <JotaiProvider store={jotaiStore}>
+      <BridgeStartProblemPage
+        reason={error instanceof Error ? error.message : String(error)}
+      />
+    </JotaiProvider>,
+  );
+});

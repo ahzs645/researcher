@@ -6,6 +6,7 @@ import {
 } from 'twenty-shared/data-source';
 
 import { createDexieDataSource } from '@/local-db/data-source/createDexieDataSource';
+import { isStorageFullError } from '@/local-db/data-source/saveErrors';
 import {
   augmentObjectMetadataWithResearch,
   getResearchSeedRecords,
@@ -189,11 +190,17 @@ export const ensureBridgeDataSourceSeeded = async (): Promise<void> => {
   const seedMode = settleResearchSeedMode();
   const dataSource = getBridgeDataSource();
   seedPromise = (async () => {
-    await seedMissingTables(
-      dataSource,
-      seedMode === 'demo' ? buildSeed() : buildStarterSeed(),
-    );
-    await synchronizeBuiltInJournalTemplates(dataSource);
+    try {
+      await seedMissingTables(
+        dataSource,
+        seedMode === 'demo' ? buildSeed() : buildStarterSeed(),
+      );
+      await synchronizeBuiltInJournalTemplates(dataSource);
+    } catch (error) {
+      // With no space left the starter formats can wait: the papers that are
+      // here must still open, if only to be downloaded.
+      if (!isStorageFullError(error)) throw error;
+    }
   })();
   return seedPromise;
 };

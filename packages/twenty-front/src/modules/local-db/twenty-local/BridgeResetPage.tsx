@@ -4,8 +4,8 @@ import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { getBridgeDatabaseNames } from '@/local-db/data-source/bridgeDatabaseNames';
-import { downloadExportFile } from '@/local-db/research/manuscript/manuscriptExport';
-import { buildBridgeWorkspaceCopy } from '@/local-db/twenty-local/buildBridgeWorkspaceCopy';
+import { BridgePageCard } from '@/local-db/twenty-local/BridgePageCard';
+import { downloadBridgeWorkspaceCopy } from '@/local-db/twenty-local/downloadBridgeWorkspaceCopy';
 import { type ResearchSeedMode } from '@/local-db/twenty-local/getResearchSeedMode';
 import {
   type BridgeDatabaseSummary,
@@ -15,7 +15,6 @@ import {
   getBridgeHistoryDatabaseName,
   RESET_CONFIRMATION_WORD,
 } from '@/local-db/twenty-local/resetBridgeWorkspace';
-import { BaseThemeProvider } from '@/ui/theme/components/BaseThemeProvider';
 
 const LISTED_PAPERS = 8;
 
@@ -32,47 +31,6 @@ type SummaryState =
       status: 'READY';
       summaries: Record<ResearchSeedMode, BridgeDatabaseSummary | null>;
     };
-
-const StyledMain = styled.main`
-  align-items: center;
-  background: ${themeCssVariables.background.tertiary};
-  box-sizing: border-box;
-  display: flex;
-  justify-content: center;
-  min-height: 100vh;
-  padding: ${themeCssVariables.spacing[6]};
-`;
-
-const StyledCard = styled.section`
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.md};
-  color: ${themeCssVariables.font.color.primary};
-  display: flex;
-  flex-direction: column;
-  font-family: ${themeCssVariables.font.family};
-  font-size: ${themeCssVariables.font.size.md};
-  gap: ${themeCssVariables.spacing[4]};
-  line-height: 1.5;
-  max-width: 520px;
-  padding: ${themeCssVariables.spacing[8]};
-  width: 100%;
-
-  & h1 {
-    font-size: ${themeCssVariables.font.size.xl};
-    font-weight: ${themeCssVariables.font.weight.semiBold};
-    margin: 0;
-  }
-
-  & p,
-  & ul {
-    margin: 0;
-  }
-
-  & ul {
-    padding-left: ${themeCssVariables.spacing[5]};
-  }
-`;
 
 const StyledChoices = styled.fieldset`
   border: 0;
@@ -189,17 +147,7 @@ export const BridgeResetPage = ({
     setProblem(null);
     setNotice(null);
     try {
-      const copy = await buildBridgeWorkspaceCopy(
-        getBridgeDatabaseNames(mode).records,
-      );
-      const filename = `researcher-${mode === 'demo' ? 'demo' : 'workspace'}-${new Date().toISOString().slice(0, 10)}.zip`;
-      downloadExportFile({
-        filename,
-        mimeType: 'application/zip',
-        content: new Blob([new Uint8Array(copy).buffer], {
-          type: 'application/zip',
-        }),
-      });
+      const filename = await downloadBridgeWorkspaceCopy(mode);
       setNotice(
         `Downloading ${filename}. Open it before you erase anything. It does not hold save points.`,
       );
@@ -224,100 +172,92 @@ export const BridgeResetPage = ({
   };
 
   return (
-    <BaseThemeProvider>
-      <StyledMain>
-        <StyledCard>
-          <h1>Erase {targetName}?</h1>
+    <BridgePageCard>
+      <h1>Erase {targetName}?</h1>
 
-          {summaries?.demo !== null && summaries !== null ? (
-            <StyledChoices>
-              <label>
-                <input
-                  type="radio"
-                  name="erase-target"
-                  checked={mode === 'blank'}
-                  onChange={() => setMode('blank')}
-                />{' '}
-                My workspace (
-                {countOf(summaries.blank?.paperNames.length ?? 0, 'paper')})
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="erase-target"
-                  checked={mode === 'demo'}
-                  onChange={() => setMode('demo')}
-                />{' '}
-                Only the demo (
-                {countOf(summaries.demo?.paperNames.length ?? 0, 'paper')})
-              </label>
-            </StyledChoices>
-          ) : null}
-
-          {summaryState.status === 'LOADING' ? (
-            <p>Looking at what is stored…</p>
-          ) : summaryState.status === 'FAILED' ? (
-            <StyledProblem>
-              What is stored here could not be read, so this page cannot say
-              what would be lost. Your papers may still be intact.
-            </StyledProblem>
-          ) : summary === null ? (
-            <p>There is nothing stored here to erase.</p>
-          ) : (
-            <ErasedContent summary={summary} />
-          )}
-
-          <StyledActions>
-            <Button
-              title="Keep everything"
-              variant="primary"
-              accent="blue"
-              onClick={onCancel}
-              disabled={activity === 'ERASING'}
-            />
-            <Button
-              title={
-                activity === 'COPYING' ? 'Making a copy…' : 'Download a copy'
-              }
-              variant="secondary"
-              onClick={() => void downloadCopy()}
-              disabled={activity !== null || summary === null}
-            />
-          </StyledActions>
-          {notice !== null ? <p role="status">{notice}</p> : null}
-          {problem !== null ? (
-            <StyledProblem role="alert">{problem}</StyledProblem>
-          ) : null}
-
-          <StyledConfirmation>
-            <span>
-              To erase {targetName}, type{' '}
-              <strong>{RESET_CONFIRMATION_WORD}</strong>:
-            </span>
+      {summaries?.demo !== null && summaries !== null ? (
+        <StyledChoices>
+          <label>
             <input
-              value={confirmation}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setConfirmation(event.target.value)}
-            />
-          </StyledConfirmation>
-          <StyledActions>
-            <Button
-              title={
-                activity === 'ERASING' ? 'Erasing…' : `Erase ${targetName}`
-              }
-              variant="secondary"
-              accent="danger"
-              onClick={() => void erase()}
-              disabled={
-                activity !== null ||
-                summaryState.status === 'LOADING' ||
-                confirmation.trim().toLowerCase() !== RESET_CONFIRMATION_WORD
-              }
-            />
-          </StyledActions>
-        </StyledCard>
-      </StyledMain>
-    </BaseThemeProvider>
+              type="radio"
+              name="erase-target"
+              checked={mode === 'blank'}
+              onChange={() => setMode('blank')}
+            />{' '}
+            My workspace (
+            {countOf(summaries.blank?.paperNames.length ?? 0, 'paper')})
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="erase-target"
+              checked={mode === 'demo'}
+              onChange={() => setMode('demo')}
+            />{' '}
+            Only the demo (
+            {countOf(summaries.demo?.paperNames.length ?? 0, 'paper')})
+          </label>
+        </StyledChoices>
+      ) : null}
+
+      {summaryState.status === 'LOADING' ? (
+        <p>Looking at what is stored…</p>
+      ) : summaryState.status === 'FAILED' ? (
+        <StyledProblem>
+          What is stored here could not be read, so this page cannot say what
+          would be lost. Your papers may still be intact.
+        </StyledProblem>
+      ) : summary === null ? (
+        <p>There is nothing stored here to erase.</p>
+      ) : (
+        <ErasedContent summary={summary} />
+      )}
+
+      <StyledActions>
+        <Button
+          title="Keep everything"
+          variant="primary"
+          accent="blue"
+          onClick={onCancel}
+          disabled={activity === 'ERASING'}
+        />
+        <Button
+          title={activity === 'COPYING' ? 'Making a copy…' : 'Download a copy'}
+          variant="secondary"
+          onClick={() => void downloadCopy()}
+          disabled={activity !== null || summary === null}
+        />
+      </StyledActions>
+      {notice !== null ? <p role="status">{notice}</p> : null}
+      {problem !== null ? (
+        <StyledProblem role="alert">{problem}</StyledProblem>
+      ) : null}
+
+      <StyledConfirmation>
+        <span>
+          To erase {targetName}, type <strong>{RESET_CONFIRMATION_WORD}</strong>
+          :
+        </span>
+        <input
+          value={confirmation}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => setConfirmation(event.target.value)}
+        />
+      </StyledConfirmation>
+      <StyledActions>
+        <Button
+          title={activity === 'ERASING' ? 'Erasing…' : `Erase ${targetName}`}
+          variant="secondary"
+          accent="danger"
+          onClick={() => void erase()}
+          disabled={
+            activity !== null ||
+            summaryState.status === 'LOADING' ||
+            confirmation.trim().toLowerCase() !== RESET_CONFIRMATION_WORD
+          }
+        />
+      </StyledActions>
+    </BridgePageCard>
   );
 };

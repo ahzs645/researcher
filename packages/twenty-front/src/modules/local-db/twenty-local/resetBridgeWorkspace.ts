@@ -3,6 +3,10 @@ import Dexie from 'dexie';
 import { getBridgeDatabaseNames } from '@/local-db/data-source/bridgeDatabaseNames';
 import { closeBridgeSystemDexieForReset } from '@/local-db/data-source/bridgeSystemDexie';
 import { closeBridgeDataSourceForReset } from '@/local-db/data-source/buildBridgeDataSource';
+import {
+  closeResearchHistoryForReset,
+  researchHistoryDatabaseName,
+} from '@/local-db/research/history/researchHistoryStore';
 import { getBridgeRelativePathname } from '@/local-db/twenty-local/getBridgeRelativePathname';
 import {
   clearResearchSeedMode,
@@ -17,7 +21,7 @@ export const RESET_CONFIRMATION_WORD = 'erase';
 
 // A paper's save points are kept next to the records they describe.
 export const getBridgeHistoryDatabaseName = (mode: ResearchSeedMode): string =>
-  `${getBridgeDatabaseNames(mode).records}-history`;
+  researchHistoryDatabaseName(getBridgeDatabaseNames(mode).records);
 
 // `/reset` asks before it erases anything. The address alone does nothing but
 // open the question.
@@ -45,6 +49,7 @@ export const resetBridgeWorkspace = async (
 ): Promise<void> => {
   closeBridgeDataSourceForReset();
   closeBridgeSystemDexieForReset();
+  closeResearchHistoryForReset();
   const { records, system } = getBridgeDatabaseNames(mode);
   await Promise.all(
     [records, system, getBridgeHistoryDatabaseName(mode)].map((databaseName) =>

@@ -7,6 +7,7 @@ import {
   manuscriptDiagramSourcesInMarkdown,
   standaloneSvgDocument,
   prepareManuscriptDiagramImages,
+  isGraphKitSource,
   renderMermaidToSvg,
 } from '@/local-db/research/manuscript/manuscriptDiagram';
 import { figureToMarkdown } from '@/local-db/research/manuscript/manuscriptImages';
@@ -131,5 +132,36 @@ describe('rendering off-browser', () => {
     const bundle = buildManuscriptBundle(input);
 
     await expect(prepareManuscriptDiagramImages(bundle)).resolves.toBe(bundle);
+  });
+});
+
+describe('GraphKit figures', () => {
+  const spec = JSON.stringify({
+    kind: 'panels',
+    version: 1,
+    options: { title: 'Loading' },
+    xLabel: 'x',
+    panels: [
+      {
+        label: 'Depth',
+        unit: 'none',
+        series: [
+          { name: 'Filters', color: '#1f6f8b', points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+        ],
+      },
+    ],
+  });
+
+  it('draws the figure from its spec', async () => {
+    expect(isGraphKitSource(spec)).toBe(true);
+    await expect(renderMermaidToSvg(spec)).resolves.toMatch(/^<svg/);
+  });
+
+  it('returns null for a spec GraphKit refuses', async () => {
+    await expect(renderMermaidToSvg('{"kind":"pie"}')).resolves.toBeNull();
+  });
+
+  it('leaves Mermaid sources to Mermaid', () => {
+    expect(isGraphKitSource(FLOWCHART)).toBe(false);
   });
 });

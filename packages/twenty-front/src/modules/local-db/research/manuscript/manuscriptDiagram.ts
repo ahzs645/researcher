@@ -53,6 +53,23 @@ export const collectManuscriptDiagramSources = (
   return [...sources];
 };
 
+// A GraphKit figure is a diagram whose source is its JSON spec: the data stays
+// in the paper and the picture is redrawn from it at every export. Mermaid has
+// no syntax that opens with a brace followed by a quoted key.
+export const isGraphKitSource = (source: string): boolean =>
+  /^\s*\{\s*"/.test(source);
+
+// Returns null for a spec GraphKit refuses, as a Mermaid source that does not
+// parse does, so the figure falls back to its stored image.
+const renderGraphKitToSvg = async (source: string): Promise<string | null> => {
+  try {
+    const { renderChartSvg } = await import('@ahzs645/graph-kit/report');
+    return renderChartSvg(JSON.parse(source));
+  } catch {
+    return null;
+  }
+};
+
 const isBrowserEnvironment = (): boolean =>
   typeof document !== 'undefined' && typeof window !== 'undefined';
 
@@ -64,9 +81,11 @@ let diagramCounter = 0;
 export const renderMermaidToSvg = async (
   source: string,
 ): Promise<string | null> => {
-  if (!isBrowserEnvironment()) return null;
   const body = source.trim();
   if (body.length === 0) return null;
+  // GraphKit draws without a DOM, so its figures also render in a worker.
+  if (isGraphKitSource(body)) return renderGraphKitToSvg(body);
+  if (!isBrowserEnvironment()) return null;
 
   try {
     const { default: mermaid } = await import('mermaid');

@@ -62,7 +62,8 @@ This is the real cost, and it is not a bug to be fixed later:
 - **No sharing or collaboration.** No accounts, no permissions, no multi-user
   anything. Two people cannot work on one manuscript.
 - **Clearing site data destroys the workspace and its history.** So does
-  `/reset`, once you confirm it. The portable research ZIP is the backup — export it.
+  `/reset`, once you confirm it. A workspace export is the backup — see
+  [Backing up a workspace](#backing-up-a-workspace).
 - **No server-side jobs.** Nothing scheduled, no background processing, no
   email.
 
@@ -174,8 +175,86 @@ the ten most recent automatic ones and the latest version always stay.
 
 ## Backing up a workspace
 
-There is no server to back up, so the export **is** the backup. The portable
-research ZIP (`manuscriptPortableZip.ts`) is the canonical round-trip archive:
-`research-paper.json` plus structured sections, references and embedded assets.
-Re-importing it into a clean workspace should restore counts, keys, content and
-links unchanged.
+There is no server to back up, so the export **is** the backup. **Work ›
+Workspace backup** (`/backup`) exports the whole workspace as one ZIP and brings
+it back. The page says when the last backup was made and whether anything
+changed since; so does the button above the list of papers and in the composer.
+The first-run dialog also offers to import a backup.
+
+**In the ZIP:** every paper with its sections, figures, tables and references,
+every project, data set, journal template, submission, grant and application,
+notes and tasks, records that were deleted (marked as such), and every save
+point. **Left out:** sign-in details, access tokens, connected mail and calendar
+accounts, and the app's own settings. `workspaceArchiveObjects.ts` lists both,
+and a test fails when a new kind of record is in neither list.
+
+### What the folder looks like
+
+```text
+researcher-workspace.json        every file with its SHA-256, and counts
+README.md  .gitattributes
+papers/<title>-<id>/
+  paper.json                     title, authors, cover letter, export settings
+  sections.json  sections/*.md   one Markdown file per section
+  figures.json   figures/*       images, .chart.json, .mmd, .table.md, .tex
+  references.json
+  record-details.json            when and by whom, apart from the content
+workspace/                       everything that belongs to no single paper
+  projects.json  datasets.json  journal-templates.json  …
+  record-details.json
+history/
+  history.json                   the newest save point of each paper
+  record-versions.json           earlier versions of records without save points
+  save-points/<paper>/<id>.json
+  objects/<2 letters>/<hash>.*   older versions, each stored once
+```
+
+Unpacked, it works as a Git repository. Names and key order do not change
+between exports, and no file says when it was exported, so an unchanged
+workspace gives identical files and an edited section shows up as one changed
+`.md` file, its line in `record-details.json`, and the list of checksums.
+
+**Save to a folder** (Chrome and Edge) writes those files straight into a folder
+you choose, such as a Git checkout. Only files that differ are written. A file
+is removed only if the app wrote it, no longer needs it, and nobody edited it
+since. Next to other files the app uses a `researcher-workspace` folder of its
+own. It asks first when the folder holds a version from elsewhere, for example
+after `git pull`, or when files were edited outside the app.
+
+Edit in the app, not in the files: an import checks every checksum and refuses a
+folder that was changed by hand. For the same reason, do not let Git merge two
+versions of the folder. Check out the other version, import it in the app, which
+merges by record, and save again.
+
+### Importing
+
+Into an empty workspace, an import restores everything exactly, save points
+included. Into one with content it compares record by record:
+
+| Situation                                                    | What happens                                         |
+| ------------------------------------------------------------ | ---------------------------------------------------- |
+| The same on both sides                                       | Skipped                                              |
+| Only in the file                                             | Added                                                |
+| Changed only in the file since the two were last equal       | Updated, or deleted if it was deleted there          |
+| Changed only here, or only here                              | Kept                                                 |
+| Changed on both sides, or no earlier shared version is known | You choose: keep mine, take the file's, or keep both |
+
+"Last equal" comes from the newest save point both sides have. Records that
+belong to no paper have no save points; for those the app remembers the versions
+that left in an export or arrived in an import.
+
+Counts and choices are shown before anything is written. Every paper that is
+about to change gets a save point first, and all records land in one transaction
+or none do. A damaged, oversized or altered file, one with unsafe paths, or one
+from a newer version of the app is refused as a whole.
+
+### One paper
+
+The portable research ZIP (`manuscriptPortableZip.ts`) holds one paper. Exported
+from the app it also names the paper's records, so importing a newer one offers
+to **update** the paper by the same rules, or to add it as a new paper. See
+[the manuscript format](manuscript-format.md#the-portable-zip).
+
+The code is in `packages/twenty-front/src/modules/local-db/research/`:
+`workspace-archive/` for the format and the merge, `workspace-backup/` for the
+page.

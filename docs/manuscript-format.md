@@ -216,6 +216,42 @@ lossless rendering.
 The portable ZIP is the editable handoff. When fidelity matters, re-import it
 into a clean workspace and confirm counts, keys, content and links survive.
 
+JATS links to images by the names the submission package gives them
+(`figures/Figure-1.png`), so the article finds its figures in that package.
+
+### The portable ZIP
+
+`research-paper.json` is still `schemaVersion: 1`. Everything below is optional:
+a ZIP without it imports as before, and an older reader ignores it.
+
+| Field                                                                                  | Holds                                                                                                                                             |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `identity`                                                                             | The id of the paper and of every section, figure and reference, by `key`                                                                          |
+| `identity.headSavePointId`, `identity.savePoints`                                      | The save point this ZIP was made from, and the ids of the ones before it, without their content                                                   |
+| `linkedRecords`                                                                        | The journal template and the data sets of charts in full; the project and lead author by name                                                     |
+| `metadata.notes`, `.progress`, `.targetDate`                                           | Working notes and plans                                                                                                                           |
+| `metadata.exportStyleOverrides`                                                        | The paper's own export settings as stored, the shared chart style (`figureStyle`) included                                                        |
+| `sections[].notes`, `figures[].notes`, `figures[].datasetId`, `references[].zoteroKey` | As in the record model. A chart keeps the data set it is drawn from, so it can be plotted again                                                   |
+| `history/` (files)                                                                     | All save points, laid out as in a workspace export. Only when the author ticks the box, because a reader of the ZIP can then see earlier versions |
+
+**Importing a newer ZIP of a paper that is already here** offers three things:
+update the paper, add a new paper, or add the parts to the open paper.
+
+- With `identity`, records are matched by id. What changed only in the ZIP is
+  updated, what changed only here is kept, and what changed on both sides is
+  shown with the choice to keep mine, take the ZIP's, or keep both.
+- Without it, as from a build script, sections are matched by title, figures by
+  `refKey`, and references by citation key, DOI or title. The author sees the
+  matches and can change them. The app keeps each such ZIP as a save point named
+  "Received …" and compares the next one with that, so a rebuilt ZIP changes only
+  what the script changed. The first time, every difference is asked about.
+- A field the ZIP does not mention keeps its value. A record that is missing
+  from a ZIP without `identity` is kept, not deleted.
+- **Adding the parts to an open paper** leaves the title, authors, status, cover
+  letter and other details of that paper alone, and fills in only what is empty,
+  unless the author ticks the box that replaces them. A figure key that is taken
+  gets a new name, in the text, the captions and the tables alike.
+
 Display equations in PDF are typeset as vector shapes with bundled MathJax
 fonts; invalid or unsupported math raises an export error instead of silently
 dropping symbols. Word equations remain editable native OMML, with native
@@ -372,4 +408,5 @@ ready" while these stand.
 | Citation storage, CSL styles, Zotero               | `docs/paper-format-assessment/citation-formats-and-storage.md`               |
 | Platform setup and gap assessment                  | `docs/paper-format-assessment/README.md`                                     |
 | Research object model (source of truth for fields) | `packages/twenty-front/src/modules/local-db/research/researchObjectModel.ts` |
+| Workspace export, import and merging               | `packages/twenty-front/src/modules/local-db/research/workspace-archive/`     |
 | Manuscript implementation                          | `packages/twenty-front/src/modules/local-db/research/manuscript/`            |

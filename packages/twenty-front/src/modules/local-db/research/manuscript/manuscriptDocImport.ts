@@ -30,6 +30,7 @@ export type ImportedSectionDraft = {
   includeInExport: boolean;
   status?: string;
   wordLimit?: number;
+  notes?: string;
 };
 
 export type ImportedDocument = {
@@ -64,7 +65,15 @@ export type ImportedFigureDraft = {
   tableData?: string;
   equationLatex?: string;
   diagramSource?: string;
-  imageSource: 'NONE' | 'UPLOAD' | 'DIAGRAM';
+  imageSource:
+    | 'NONE'
+    | 'UPLOAD'
+    | 'DIAGRAM'
+    | 'URL'
+    | 'DATASET'
+    | 'GENERATED';
+  datasetId?: string;
+  notes?: string;
   imageUrl?: string;
   altText?: string;
   credit?: string;

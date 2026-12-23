@@ -1,3 +1,4 @@
+import { manuscriptFigureFilePath } from './manuscriptFigureFiles';
 import { isNonEmptyString } from '@sniptt/guards';
 
 import { slugifyTitle, type ManuscriptBundle } from './manuscriptAssembly';
@@ -52,8 +53,8 @@ const proseToJats = (markdown: string): string =>
 const figureHref = (figure: NumberedFigure): string | null => {
   const imageUrl = figure.imageUrl ?? '';
   if (/^data:image\//.test(imageUrl)) {
-    const extension = /^data:image\/([a-z+]+)/i.exec(imageUrl)?.[1] ?? 'png';
-    return `figures/${figure.refKey ?? figure.id}.${extension.replace('svg+xml', 'svg')}`;
+    const mimeType = /^data:([^;,]+)/.exec(imageUrl)?.[1] ?? 'image/png';
+    return manuscriptFigureFilePath(figure, mimeType);
   }
   return isNonEmptyString(imageUrl) ? imageUrl : null;
 };

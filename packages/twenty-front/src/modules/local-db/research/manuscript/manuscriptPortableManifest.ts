@@ -4,6 +4,12 @@ import {
 } from './manuscriptContributors';
 import { allocatePortableFigureAssets } from './manuscriptPortableAssetPaths';
 import { type ManuscriptCitationProvenance } from './manuscriptCitationProvenance';
+import {
+  type PortableLinkedRecords,
+  type PortablePaperIdentity,
+  type PortablePaperRecords,
+  withPortablePaperRecords,
+} from './manuscriptPortableIdentity';
 import { type SubmissionMaterials } from './manuscriptSubmission';
 import {
   type FigureLike,
@@ -29,6 +35,10 @@ export type PortableManuscriptMetadata = {
   supplementTitle?: string;
   supplementAuthorLine?: string;
   supplementAffiliations?: string;
+  notes?: string;
+  progress?: number;
+  targetDate?: string;
+  exportStyleOverrides?: string;
 };
 
 export type PortableManuscriptSource = {
@@ -36,6 +46,9 @@ export type PortableManuscriptSource = {
   sections: SectionLike[];
   figures: FigureLike[];
   references: ReferenceLike[];
+  // Known where the paper is kept in this browser. With them the ZIP also
+  // says which records it holds.
+  records?: PortablePaperRecords;
 };
 
 export type PortableResearchPaperManifest = {
@@ -65,6 +78,7 @@ export type PortableResearchPaperManifest = {
     wordLimit?: number;
     wordCount: number;
     includeInExport: boolean;
+    notes?: string;
   }>;
   figures: Array<{
     key: string;
@@ -85,6 +99,8 @@ export type PortableResearchPaperManifest = {
     tableData?: string;
     equationLatex?: string;
     diagramSource?: string;
+    notes?: string;
+    datasetId?: string;
   }>;
   references: Array<{
     key: string;
@@ -101,10 +117,13 @@ export type PortableResearchPaperManifest = {
     url?: string;
     cslJson?: string;
     notes?: string;
+    zoteroKey?: string;
   }>;
   exportStyle: JournalStyle;
   citationProvenance?: ManuscriptCitationProvenance;
   submissionMaterials: SubmissionMaterials;
+  identity?: PortablePaperIdentity;
+  linkedRecords?: PortableLinkedRecords;
 };
 
 export const buildPortableResearchPaperManifest = (
@@ -130,7 +149,7 @@ export const buildPortableResearchPaperManifest = (
     ]),
   );
 
-  return {
+  const manifest: PortableResearchPaperManifest = {
     format: PORTABLE_MANUSCRIPT_FORMAT,
     schemaVersion: PORTABLE_MANUSCRIPT_VERSION,
     exportedAt: new Date().toISOString(),
@@ -247,6 +266,9 @@ export const buildPortableResearchPaperManifest = (
     ...(citationProvenance === undefined ? {} : { citationProvenance }),
     submissionMaterials,
   };
+  return source.records === undefined
+    ? manifest
+    : withPortablePaperRecords(manifest, source.records);
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

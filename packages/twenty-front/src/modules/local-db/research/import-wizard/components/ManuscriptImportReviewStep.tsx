@@ -116,6 +116,10 @@ export const ManuscriptImportReviewStep = ({
   const {
     document,
     preparedImport,
+    isLoadingPaperDetails,
+    replacedPaperDetails,
+    replacesPaperDetails,
+    setReplacesPaperDetails,
     summary,
     existingMatches,
     importAnywaySectionIndexes,
@@ -177,6 +181,19 @@ export const ManuscriptImportReviewStep = ({
             />
             Transpose declarations into{' '}
             {options.targetJournal.name ?? 'the journal'} checklist
+          </StyledTranspose>
+        ) : null}
+        {replacedPaperDetails.length > 0 ? (
+          <StyledTranspose>
+            <input
+              type="checkbox"
+              checked={replacesPaperDetails}
+              onChange={(event) =>
+                setReplacesPaperDetails(event.target.checked)
+              }
+            />
+            Replace this paper’s {replacedPaperDetails.join(', ')} with the
+            file’s. Otherwise only what is still empty is filled in.
           </StyledTranspose>
         ) : null}
         {isPortable ? (
@@ -248,7 +265,10 @@ export const ManuscriptImportReviewStep = ({
             accent="blue"
             size="small"
             disabled={
-              isCommitting || failed || preparedImport.sections.length === 0
+              isCommitting ||
+              failed ||
+              isLoadingPaperDetails ||
+              preparedImport.sections.length === 0
             }
             onClick={() => void confirmImport()}
           />

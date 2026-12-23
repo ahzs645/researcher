@@ -203,6 +203,6 @@ describe('a drawn diagram in JATS', () => {
       }),
     );
 
-    expect(xml).toContain('<graphic xlink:href="figures/workflow.png"/>');
+    expect(xml).toContain('<graphic xlink:href="figures/Figure-1.png"/>');
   });
 });

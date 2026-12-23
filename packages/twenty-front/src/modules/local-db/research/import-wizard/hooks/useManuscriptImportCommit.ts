@@ -1,15 +1,15 @@
 import { useCallback, useRef, useState } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 
-import { type ImportedDocument } from '@/local-db/research/manuscript/manuscriptDocImport';
+import { getBridgeDataSource } from '@/local-db/data-source/buildBridgeDataSource';
+import { isLiveRecord } from '@/local-db/research/history/researchHistoryPaperRecords';
 import {
   type ExistingImportReference,
   type PreparedManuscriptImport,
 } from '@/local-db/research/manuscript/manuscriptImportPrepare';
-import { portableManuscriptRecordUpdate } from '@/local-db/research/manuscript/manuscriptPortableImport';
-import { type SubmissionTransposeUpdate } from '@/local-db/research/manuscript/manuscriptSubmissionTranspose';
-import { serializeManuscriptTitlePageExtraLines } from '@/local-db/research/manuscript/manuscriptTitlePage';
+import { type PaperDetails } from '@/local-db/research/manuscript/manuscriptPaperDetails';
 import { dedupeReferenceDrafts } from '@/local-db/research/manuscript/manuscriptReferenceStore';
+import { isTwentyDataBridgeMode } from '@/local-db/twenty-local/isLocalTwentyDataMode';
 import { useCreateOneRecord } from '@/object-record/hooks/useCreateOneRecord';
 import { useDeleteOneRecord } from '@/object-record/hooks/useDeleteOneRecord';
 import { useUpdateOneRecord } from '@/object-record/hooks/useUpdateOneRecord';
@@ -17,7 +17,6 @@ import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 
 type UseManuscriptImportCommitOptions = {
   manuscriptId: string;
-  manuscriptName?: string | null;
   existingSectionCount: number;
   existingReferences: ExistingImportReference[];
 };
@@ -46,32 +45,8 @@ const emptyCreatedCounts = (): ManuscriptImportCreatedCounts => ({
   figures: 0,
 });
 
-type ManuscriptMetadataUpdate = {
-  name?: string;
-  authorLine?: string;
-  affiliations?: string;
-  titlePageExtraLines?: string;
-  correspondingAuthor?: string;
-  manuscriptType?: string;
-  status?: string;
-  targetVenue?: string;
-  doi?: string;
-  supplementTitle?: string;
-  supplementAuthorLine?: string;
-  supplementAffiliations?: string;
-  exportStyleOverrides?: string;
-  coverLetter?: string;
-  highlights?: string;
-  competingInterests?: string;
-  suggestedReviewers?: string;
-  submissionExtras?: string;
-};
-
-const UNTITLED = /^untitled/i;
-
 export const useManuscriptImportCommit = ({
   manuscriptId,
-  manuscriptName,
   existingSectionCount,
   existingReferences,
 }: UseManuscriptImportCommitOptions) => {
@@ -107,9 +82,8 @@ export const useManuscriptImportCommit = ({
 
   const commitImport = useCallback(
     async (
-      document: ImportedDocument,
       preparedImport: PreparedManuscriptImport,
-      submissionTransposeUpdate?: SubmissionTransposeUpdate,
+      manuscriptUpdate: PaperDetails,
     ): Promise<boolean> => {
       if (commitMutexRef.current || failed) return false;
       const totalSectionCount = preparedImport.sections.length;
@@ -168,6 +142,7 @@ export const useManuscriptImportCommit = ({
             ...(section.wordLimit !== undefined
               ? { wordLimit: section.wordLimit }
               : {}),
+            ...(section.notes !== undefined ? { notes: section.notes } : {}),
           });
           currentCreatedCounts = {
             ...currentCreatedCounts,
@@ -186,10 +161,18 @@ export const useManuscriptImportCommit = ({
         }
 
         for (const figure of preparedImport.figures) {
-          const { sectionOrderIndex, ...record } = figure;
+          const { sectionOrderIndex, datasetId, ...record } = figure;
+          const hasDataset =
+            datasetId !== undefined &&
+            isTwentyDataBridgeMode() &&
+            isLiveRecord(
+              await getBridgeDataSource().db.table('dataset').get(datasetId),
+            );
           const created = await createFigure({
             ...record,
             manuscriptId,
+            // A chart can only be plotted again where its data is.
+            ...(hasDataset ? { datasetId } : {}),
             ...(sectionOrderIndex !== undefined &&
             sectionIdsByOrder.has(sectionOrderIndex)
               ? { sectionId: sectionIdsByOrder.get(sectionOrderIndex) }
@@ -209,37 +192,6 @@ export const useManuscriptImportCommit = ({
           });
         }
 
-        const manuscriptUpdate: ManuscriptMetadataUpdate = {};
-        if (
-          isDefined(document.title) &&
-          (!isDefined(manuscriptName) || UNTITLED.test(manuscriptName ?? ''))
-        ) {
-          manuscriptUpdate.name = document.title;
-        }
-        if (isDefined(document.authorLine)) {
-          manuscriptUpdate.authorLine = document.authorLine;
-        }
-        if (isDefined(document.affiliations)) {
-          manuscriptUpdate.affiliations = document.affiliations;
-        }
-        if (isDefined(document.correspondingAuthor)) {
-          manuscriptUpdate.correspondingAuthor = document.correspondingAuthor;
-        }
-        if (isDefined(document.titlePageExtraLines)) {
-          manuscriptUpdate.titlePageExtraLines =
-            serializeManuscriptTitlePageExtraLines(
-              document.titlePageExtraLines,
-            );
-        }
-        if (submissionTransposeUpdate !== undefined) {
-          Object.assign(manuscriptUpdate, submissionTransposeUpdate);
-        }
-        if (document.portablePackage !== undefined) {
-          Object.assign(
-            manuscriptUpdate,
-            portableManuscriptRecordUpdate(document.portablePackage),
-          );
-        }
         if (Object.keys(manuscriptUpdate).length > 0) {
           await updateOneRecord({
             objectNameSingular: 'manuscript',
@@ -277,7 +229,6 @@ export const useManuscriptImportCommit = ({
       existingReferences,
       failed,
       manuscriptId,
-      manuscriptName,
       updateOneRecord,
     ],
   );

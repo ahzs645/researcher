@@ -23,6 +23,28 @@ const portableAssetKind = (
 ): (typeof PORTABLE_ASSET_KINDS)[number] =>
   PORTABLE_ASSET_KINDS.find((candidate) => candidate === value) ?? 'FIGURE';
 
+const IMAGE_SOURCES = [
+  'UPLOAD',
+  'URL',
+  'DATASET',
+  'GENERATED',
+  'DIAGRAM',
+  'NONE',
+] as const;
+
+// How the image came to be. Only where the ZIP does not say, or says there is
+// none next to an image, is it worked out from what is there.
+export const portableImageSource = (figure: {
+  imageSource?: unknown;
+  imageUrl?: unknown;
+  diagramSource?: unknown;
+}): (typeof IMAGE_SOURCES)[number] => {
+  const stated = IMAGE_SOURCES.find((source) => source === figure.imageSource);
+  if (stated !== undefined && stated !== 'NONE') return stated;
+  if (isDefined(figure.diagramSource)) return 'DIAGRAM';
+  return isDefined(figure.imageUrl) ? 'UPLOAD' : 'NONE';
+};
+
 export type PreparedPortableResearchPaperImport = {
   sections: ImportedSectionDraft[];
   references: ReferenceDraft[];
@@ -63,12 +85,11 @@ export const preparePortableResearchPaperImport = (
       ...(figure.diagramSource !== undefined
         ? { diagramSource: figure.diagramSource }
         : {}),
-      imageSource:
-        figure.diagramSource !== undefined
-          ? 'DIAGRAM'
-          : figure.imageUrl === undefined
-            ? 'NONE'
-            : 'UPLOAD',
+      imageSource: portableImageSource(figure),
+      ...(figure.notes !== undefined ? { notes: figure.notes } : {}),
+      ...(figure.datasetId !== undefined
+        ? { datasetId: figure.datasetId }
+        : {}),
       ...(figure.imageUrl !== undefined ? { imageUrl: figure.imageUrl } : {}),
       ...(figure.altText !== undefined ? { altText: figure.altText } : {}),
       ...(figure.credit !== undefined ? { credit: figure.credit } : {}),
@@ -131,6 +152,10 @@ export type PortableManuscriptRecordUpdate = {
   highlights?: string;
   competingInterests?: string;
   suggestedReviewers?: string;
+  submissionExtras?: string;
+  notes?: string;
+  progress?: number;
+  targetDate?: string;
 };
 
 export const portableManuscriptRecordUpdate = (
@@ -192,6 +217,14 @@ export const portableManuscriptRecordUpdate = (
       : {}),
     ...(isDefined(submissionMaterials.suggestedReviewers)
       ? { suggestedReviewers: submissionMaterials.suggestedReviewers }
+      : {}),
+    ...(isDefined(submissionMaterials.submissionExtras)
+      ? { submissionExtras: submissionMaterials.submissionExtras }
+      : {}),
+    ...(isDefined(metadata.notes) ? { notes: metadata.notes } : {}),
+    ...(isDefined(metadata.progress) ? { progress: metadata.progress } : {}),
+    ...(isDefined(metadata.targetDate)
+      ? { targetDate: metadata.targetDate }
       : {}),
   };
 };

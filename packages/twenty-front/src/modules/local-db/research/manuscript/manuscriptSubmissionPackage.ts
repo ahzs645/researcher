@@ -19,6 +19,7 @@ import {
 } from './manuscriptDiagram';
 import { buildJatsArticle } from './manuscriptJatsExport';
 import { type PortableManuscriptSource } from './manuscriptPortableManifest';
+import { manuscriptFigureFilePath } from './manuscriptFigureFiles';
 import { addPortableResearchPaperFiles } from './manuscriptPortableZip';
 import {
   buildSubmissionManifest,
@@ -63,21 +64,12 @@ const blobToBytes = async (blob: Blob): Promise<Uint8Array> => {
 
 const dataUrlToBytes = (
   dataUrl: string,
-): { bytes: Uint8Array; extension: string } | null => {
+): { bytes: Uint8Array; mimeType: string } | null => {
   const match = /^data:([^;,]+);base64,(.*)$/s.exec(dataUrl);
   if (match === null) return null;
   const binary = atob(match[2]);
   const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  const extensionByMime: Record<string, string> = {
-    'image/bmp': 'bmp',
-    'image/gif': 'gif',
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/svg+xml': 'svg',
-    'image/tiff': 'tif',
-    'image/webp': 'webp',
-  };
-  return { bytes, extension: extensionByMime[match[1]] ?? 'bin' };
+  return { bytes, mimeType: match[1] };
 };
 
 const addText = (files: Zippable, filename: string, content: string) => {
@@ -185,8 +177,10 @@ export const createPortableResearchPackage = async (
   bundle: ManuscriptBundle,
   materials: SubmissionMaterials,
   portableSource: PortableManuscriptSource,
+  // Adds what belongs next to the paper, such as its history.
+  addFiles?: (files: Record<string, Uint8Array>) => Promise<void>,
 ): Promise<PortableResearchPackage> => {
-  const files: Zippable = {};
+  const files: Record<string, Uint8Array> = {};
   bundle = await prepareManuscriptBundleWithCsl(bundle);
   addPortableResearchPaperFiles(
     files,
@@ -195,6 +189,7 @@ export const createPortableResearchPackage = async (
     materials,
     bundle.citationProvenance,
   );
+  await addFiles?.(files);
   const zipped = await zipFiles(files);
   return {
     citationProvenance: bundle.citationProvenance,
@@ -224,9 +219,8 @@ export const manuscriptSubmissionFigures = (
     if (isImageDataUrl(figure.imageUrl)) {
       const decoded = dataUrlToBytes(figure.imageUrl as string);
       if (decoded !== null) {
-        result.files[
-          `figures/${figure.label.replace(/[^a-z0-9]+/gi, '-')}.${decoded.extension}`
-        ] = decoded.bytes;
+        result.files[manuscriptFigureFilePath(figure, decoded.mimeType)] =
+          decoded.bytes;
       }
       continue;
     }

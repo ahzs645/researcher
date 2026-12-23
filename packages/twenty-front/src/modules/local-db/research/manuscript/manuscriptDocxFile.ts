@@ -296,6 +296,7 @@ export const readImportedDocumentFile = async (
         ...(section.wordLimit !== undefined
           ? { wordLimit: section.wordLimit }
           : {}),
+        ...(section.notes !== undefined ? { notes: section.notes } : {}),
       })),
       stats: {
         equationCount: portablePackage.sections.reduce(

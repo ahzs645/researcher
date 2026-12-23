@@ -3,14 +3,22 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAutomaticSavePoint } from '@/local-db/research/components/composer/history/useAutomaticSavePoint';
 import { useManuscriptImportCommit } from '@/local-db/research/import-wizard/hooks/useManuscriptImportCommit';
 import { type ManuscriptImportWizardOptions } from '@/local-db/research/import-wizard/states/manuscriptImportWizardState';
+import { paperDetailsFromDocument } from '@/local-db/research/import-wizard/utils/paperDetailsFromDocument';
 import { buildManuscriptImportSummary } from '@/local-db/research/import-wizard/utils/buildManuscriptImportSummary';
 import {
   type ImportedDocument,
   type ImportedSectionDraft,
 } from '@/local-db/research/manuscript/manuscriptDocImport';
 import { prepareManuscriptImport } from '@/local-db/research/manuscript/manuscriptImportPrepare';
+import {
+  listReplacedPaperDetails,
+  PAPER_DETAIL_FIELDS,
+  type PaperDetails,
+  withoutReplacedPaperDetails,
+} from '@/local-db/research/manuscript/manuscriptPaperDetails';
 import { findExistingSectionMatch } from '@/local-db/research/manuscript/manuscriptSectionDedupe';
 import { buildSubmissionTransposeUpdate } from '@/local-db/research/manuscript/manuscriptSubmissionTranspose';
+import { useFindOneRecord } from '@/object-record/hooks/useFindOneRecord';
 
 type UseManuscriptImportReviewStateProps = {
   initialDocument: ImportedDocument;
@@ -20,6 +28,13 @@ type UseManuscriptImportReviewStateProps = {
   onClose: () => void;
   registerCommitState: (isCommitting: boolean) => void;
 };
+
+const PAPER_DETAIL_GQL_FIELDS = Object.fromEntries(
+  ['id', ...PAPER_DETAIL_FIELDS].map((fieldName) => [fieldName, true]),
+);
+
+const textOrNull = (value: unknown): string | null =>
+  typeof value === 'string' ? value : null;
 
 export const useManuscriptImportReviewState = ({
   initialDocument,
@@ -31,6 +46,7 @@ export const useManuscriptImportReviewState = ({
 }: UseManuscriptImportReviewStateProps) => {
   const [document, setDocument] = useState(initialDocument);
   const [transposeDeclarations, setTransposeDeclarations] = useState(true);
+  const [replacesPaperDetails, setReplacesPaperDetails] = useState(false);
   const [importAnywaySectionIndexes, setImportAnywaySectionIndexes] = useState(
     () => new Set<number>(),
   );
@@ -82,7 +98,6 @@ export const useManuscriptImportReviewState = ({
   const { commitImport, rollbackImport, isCommitting, failed, createdCounts } =
     useManuscriptImportCommit({
       manuscriptId: options.manuscriptId,
-      manuscriptName: options.manuscriptName,
       existingSectionCount: options.existingSectionCount,
       existingReferences: options.existingReferences,
     });
@@ -116,15 +131,32 @@ export const useManuscriptImportReviewState = ({
     });
   };
 
+  const { record: manuscript, loading: isLoadingPaperDetails } =
+    useFindOneRecord({
+      objectNameSingular: 'manuscript',
+      objectRecordId: options.manuscriptId,
+      recordGqlFields: PAPER_DETAIL_GQL_FIELDS,
+    });
+  const paperDetails: PaperDetails = manuscript ?? {};
+  const documentDetails = paperDetailsFromDocument(document);
+  const replacedPaperDetails = listReplacedPaperDetails(
+    paperDetails,
+    documentDetails,
+  );
+
   const confirmImport = async () => {
+    const detailsUpdate = replacesPaperDetails
+      ? documentDetails
+      : withoutReplacedPaperDetails(paperDetails, documentDetails);
+    const updatedDetails: PaperDetails = { ...paperDetails, ...detailsUpdate };
     const submissionTransposeUpdate =
       transposeDeclarations && options.targetJournal !== undefined
         ? buildSubmissionTransposeUpdate({
             sections: preparedImport.sections,
             template: options.targetJournal,
             manuscript: {
-              competingInterests: options.competingInterests,
-              submissionExtras: options.submissionExtras,
+              competingInterests: textOrNull(updatedDetails.competingInterests),
+              submissionExtras: textOrNull(updatedDetails.submissionExtras),
             },
           })
         : undefined;
@@ -135,11 +167,10 @@ export const useManuscriptImportReviewState = ({
       'BEFORE_IMPORT',
       `Before importing “${sourceName}”`,
     );
-    const succeeded = await commitImport(
-      document,
-      preparedImport,
-      submissionTransposeUpdate,
-    );
+    const succeeded = await commitImport(preparedImport, {
+      ...detailsUpdate,
+      ...submissionTransposeUpdate,
+    });
     if (succeeded) {
       await addAutomaticSavePoint(
         manuscriptId,
@@ -155,6 +186,10 @@ export const useManuscriptImportReviewState = ({
   return {
     document,
     preparedImport,
+    isLoadingPaperDetails,
+    replacedPaperDetails,
+    replacesPaperDetails,
+    setReplacesPaperDetails,
     summary,
     existingMatches,
     importAnywaySectionIndexes,

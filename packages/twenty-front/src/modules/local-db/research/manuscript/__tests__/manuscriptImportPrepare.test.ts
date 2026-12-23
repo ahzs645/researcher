@@ -56,6 +56,48 @@ describe('prepareManuscriptImport', () => {
     });
   });
 
+  it('links the citations of tables and captions', () => {
+    const prepared = prepareManuscriptImport(
+      {
+        sections: [
+          section(
+            'RESULTS',
+            'Results',
+            [
+              'As before (Lee and Roe, 2015).',
+              '',
+              'Table 1. Models, after Poe (2003).',
+              '',
+              '| Model | Source |',
+              '| --- | --- |',
+              '| Clumps | (Kim et al., 1984; Lee and Roe, 2015) |',
+            ].join('\n'),
+            0,
+          ),
+          section(
+            'REFERENCES',
+            'References',
+            [
+              'Kim, K.: Clouds, J. Atmos. Sci., 3, 1–9, 1984.',
+              'Lee, L. and Roe, B.: Dust, J. Aerosol Sci., 8, 1–9, 2015.',
+              'Poe, P.: Soot, J. Aerosol Sci., 2, 1–9, 2003.',
+            ].join('\n'),
+            1,
+          ),
+        ],
+      },
+      true,
+    );
+
+    expect(prepared.figures).toEqual([
+      expect.objectContaining({
+        caption: 'Models, after Poe [-@poe2003].',
+        tableData: expect.stringContaining('[@kim1984; @lee2015]'),
+      }),
+    ]);
+    expect(prepared.linkedCount).toBe(4);
+  });
+
   it('demotes an imported title page when author metadata was extracted', () => {
     const document: ImportedDocument = {
       authorLine: 'Alice Example; Bob Example',

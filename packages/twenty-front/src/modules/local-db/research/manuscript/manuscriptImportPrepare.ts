@@ -232,9 +232,10 @@ export const prepareManuscriptImport = (
     ...equations.figures,
   ]);
   const reconciled = reconcile
-    ? reconcileImportedCitations(linkedAssets.sections)
+    ? reconcileImportedCitations(linkedAssets.sections, linkedAssets.figures)
     : {
         sections: linkedAssets.sections,
+        figures: linkedAssets.figures,
         references: [],
         linkedCount: 0,
         style: 'none' as const,
@@ -257,7 +258,10 @@ export const prepareManuscriptImport = (
     sections,
     references: deduped.references,
     linkedCount: reconciled.linkedCount,
-    figures: linkedAssets.figures,
+    figures: rewriteFigureCitationKeys(
+      reconciled.figures,
+      deduped.citationKeyRewrites,
+    ),
     linkedAssetCount: linkedAssets.linkedCount,
     tableCount: tables.figures.length,
     imageCount: images.figures.length + captionFigures.figures.length,

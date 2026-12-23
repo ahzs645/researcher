@@ -44,6 +44,27 @@ describe('parseReferenceList', () => {
     expect(entries[0].draft.notes).toContain('Indoor Air');
   });
 
+  it.each([
+    [
+      'Lee, L. and Roe, B.: Dust, a review, Atmospheric Measurement Techniques, 8, 1950–1962, https://doi.org/10.5194/amt-8-1950-2015, 2015.',
+      2015,
+      'Dust, a review',
+    ],
+    ['Lee L, Roe B. Dust. J Aerosol Sci. 2015;8:1950-62.', 2015, undefined],
+    [
+      'Lee, L., & Roe, B. (2015). Dust since 1998. Aerosol Science, 8, 1950–1962.',
+      2015,
+      'Dust since 1998.',
+    ],
+    ['Lee, L.: Dust, J. Aerosol Sci., 12, 1950, 2015b.', 2015, 'Dust'],
+  ])('finds the year and not a page in %s', (raw, year, title) => {
+    const [{ draft }] = parseReferenceList(raw);
+
+    expect(draft.year).toBe(year);
+    expect(draft.citationKey).toBe('lee2015');
+    if (title !== undefined) expect(draft.name).toBe(title);
+  });
+
   it('preserves institutional and web references that do not state a year', () => {
     const entries = parseReferenceList(
       'U.S. Environmental Protection Agency. Positive Matrix Factorization model. https://www.epa.gov/air-research',

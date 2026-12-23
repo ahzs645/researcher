@@ -12,7 +12,10 @@ import {
   type ReferenceDraft,
 } from './manuscriptReferenceImport';
 import { generateCitationKey } from './manuscriptReferenceStore';
-import { type ImportedSectionDraft } from './manuscriptDocImport';
+import {
+  type ImportedFigureDraft,
+  type ImportedSectionDraft,
+} from './manuscriptDocImport';
 
 const DOI_RE = /10\.\d{4,9}\/[^\s,;)"']+/i;
 // "2025", and the year of "2025a".
@@ -87,10 +90,34 @@ const firstAuthorFamily = (raw: string): string => {
     .trim();
 };
 
-// Best-effort title: the text between the author/year head and the next strong
-// delimiter. Falls back to the whole entry so nothing is lost.
+const PAGE_RANGE = /\d+\s*[-–—]\s*\d+/g;
+const WEB_ADDRESS = /https?:\/\/\S+|\b10\.\d{4,9}\/\S+/gi;
+// "…, 1–9, 2015b.": the styles of Copernicus end with the year.
+const FINAL_YEAR_RE = /\b((?:19|20)\d{2})[a-z]?\s*\.?\s*$/;
+
+// "1950–1962" are pages, and an address can hold any number.
+const yearOf = (raw: string): number | undefined => {
+  const text = raw.replace(WEB_ADDRESS, ' ');
+  const yearText =
+    /\(((?:19|20)\d{2})[a-z]?\b/.exec(text)?.[1] ??
+    FINAL_YEAR_RE.exec(text)?.[1] ??
+    YEAR_RE.exec(text.replace(PAGE_RANGE, ' '))?.[0];
+  return yearText === undefined ? undefined : Number(yearText);
+};
+
+// Best-effort title: what stands between the authors and the journal where the
+// year comes last, otherwise the first sentence after the year. Falls back to
+// the whole entry so nothing is lost.
 const guessTitle = (raw: string): string => {
-  const afterYear = raw.split(YEAR_RE).slice(1).join(' ').trim();
+  const beforeJournal = FINAL_YEAR_RE.test(raw)
+    ? /^[^:]+:\s+(.+?),\s[^,]+,\s\d/.exec(raw)?.[1]
+    : undefined;
+  if (beforeJournal !== undefined) return beforeJournal.trim();
+  const year = YEAR_RE.exec(raw);
+  const afterYear =
+    year === null
+      ? ''
+      : raw.slice(year.index + year[0].length).replace(/^[a-z]?[\s).,:;]+/, '');
   const candidate = afterYear.length > 0 ? afterYear : raw;
   const firstSentence = candidate.split(/(?<=[.?])\s/)[0]?.trim() ?? candidate;
   return (firstSentence.length >= 8 ? firstSentence : raw)
@@ -104,17 +131,14 @@ const parseEntryToDraft = (
   takenKeys: Set<string>,
 ): ReferenceDraft => {
   const doi = DOI_RE.exec(raw)?.[0] ?? '';
-  const yearText = YEAR_RE.exec(raw)?.[0];
-  const year = yearText === undefined ? undefined : Number(yearText);
+  const year = yearOf(raw);
   const family = firstAuthorFamily(raw);
   const cslItem: Record<string, unknown> = {
     id: 'tmp',
     type: 'article-journal',
     title: guessTitle(raw),
     ...(family.length > 0 ? { author: [{ family }] } : {}),
-    ...(year !== undefined && Number.isFinite(year)
-      ? { issued: { 'date-parts': [[year]] } }
-      : {}),
+    ...(year !== undefined ? { issued: { 'date-parts': [[year]] } } : {}),
     ...(doi.length > 0 ? { DOI: doi } : {}),
     // Keep the exact source entry inside the portable CSL record. The fallback
     // bibliography formatter can then reproduce imported references verbatim
@@ -215,7 +239,8 @@ const createCitationLookup = (
       key: draft.citationKey as string,
       family: normalizeName(firstAuthorFamily(raw)),
       authors: normalizeName(raw.split(YEAR_RE)[0] ?? raw),
-      years: [...raw.matchAll(/\b((?:19|20)\d{2}[a-z]?)\b/g)].map(
+      // "2025a" where the entry says so.
+      years: [...raw.matchAll(/\b((?:19|20)\d{2}[a-z])\b/g)].map(
         (match) => match[1],
       ),
       year: String(draft.year ?? ''),
@@ -295,26 +320,29 @@ const relinkAuthorDate = (
 
 export type ReconcileResult = {
   sections: ImportedSectionDraft[];
+  figures: ImportedFigureDraft[];
   references: ReferenceDraft[];
   linkedCount: number;
   style: CitationStyleGuess;
 };
 
 // Reconcile an imported document: parse its References section into reference
-// drafts and rewrite in-text markers in the other sections to `[@key]`.
+// drafts and rewrite in-text markers in the other sections, and in the captions
+// and tables lifted out of them, to `[@key]`.
 export const reconcileImportedCitations = (
   sections: ImportedSectionDraft[],
+  figures: ImportedFigureDraft[] = [],
 ): ReconcileResult => {
   const referencesSection = sections.find(
     (section) => section.sectionType === 'REFERENCES',
   );
   if (referencesSection === undefined) {
-    return { sections, references: [], linkedCount: 0, style: 'none' };
+    return { sections, figures, references: [], linkedCount: 0, style: 'none' };
   }
 
   const entries = parseReferenceList(referencesSection.content);
   if (entries.length === 0) {
-    return { sections, references: [], linkedCount: 0, style: 'none' };
+    return { sections, figures, references: [], linkedCount: 0, style: 'none' };
   }
 
   const byIndex = new Map(
@@ -329,18 +357,31 @@ export const reconcileImportedCitations = (
   const style = detectCitationStyle(body);
 
   let linkedCount = 0;
-  const relinked = sections.map((section) => {
-    if (section.sectionType === 'REFERENCES') return section;
+  const relink = (content: string): string => {
     const result =
       style === 'author-date'
-        ? relinkAuthorDate(section.content, findKey)
-        : relinkNumeric(section.content, byIndex);
+        ? relinkAuthorDate(content, findKey)
+        : relinkNumeric(content, byIndex);
     linkedCount += result.linked;
-    return { ...section, content: result.content };
-  });
+    return result.content;
+  };
+  const relinked = sections.map((section) =>
+    section.sectionType === 'REFERENCES'
+      ? section
+      : { ...section, content: relink(section.content) },
+  );
+  const relinkedFigures = figures.map((figure) => ({
+    ...figure,
+    caption: relink(figure.caption),
+    // In a numeric style, "[14, 30]" in a table is as likely an interval.
+    ...(figure.tableData !== undefined && style === 'author-date'
+      ? { tableData: relink(figure.tableData) }
+      : {}),
+  }));
 
   return {
     sections: relinked,
+    figures: relinkedFigures,
     references: entries.map((entry) => entry.draft),
     linkedCount,
     style,

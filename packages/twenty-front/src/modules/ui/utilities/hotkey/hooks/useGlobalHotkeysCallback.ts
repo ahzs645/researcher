@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 
 import { DEBUG_FOCUS_STACK } from '@/ui/utilities/focus/constants/DebugFocusStack';
 import { currentGlobalHotkeysConfigSelector } from '@/ui/utilities/focus/states/currentGlobalHotkeysConfigSelector';
+import { isTypingText } from '@/ui/utilities/hotkey/utils/isTypingText';
 import { useStore } from 'jotai';
 import {
   type Hotkey,
@@ -30,6 +31,10 @@ export const useGlobalHotkeysCallback = (
       callback: (keyboardEvent: KeyboardEvent, hotkeysEvent: Hotkey) => void;
       preventDefault?: boolean;
     }) => {
+      // A field can hold text without saying so in the focus stack. "g", "/" and
+      // "@" belong to that text, not to the shortcuts of the page around it.
+      if (isTypingText(keyboardEvent)) return;
+
       const currentGlobalHotkeysConfig = store.get(
         currentGlobalHotkeysConfigSelector.atom,
       );

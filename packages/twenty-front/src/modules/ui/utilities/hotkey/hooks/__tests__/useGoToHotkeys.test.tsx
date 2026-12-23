@@ -39,4 +39,25 @@ describe('useGoToHotkeys', () => {
 
     expect(result.current.pathname).toBe('/three');
   });
+
+  it('should leave the keys to a text field that has the focus', () => {
+    const { result } = renderHook(() => {
+      useGoToHotkeys({ key: 'a', location: '/three' });
+
+      return { pathname: useLocation().pathname };
+    }, renderHookConfig);
+    const input = document.createElement('input');
+    document.body.append(input);
+
+    act(() => {
+      // False when something prevented the letter from being typed.
+      expect(fireEvent.keyDown(input, { key: 'g', code: 'KeyG' })).toBe(true);
+    });
+    act(() => {
+      fireEvent.keyDown(input, { key: 'a', code: 'KeyA' });
+    });
+
+    expect(result.current.pathname).toBe('/two');
+    input.remove();
+  });
 });

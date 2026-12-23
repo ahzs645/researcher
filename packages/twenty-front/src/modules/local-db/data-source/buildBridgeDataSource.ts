@@ -1,3 +1,4 @@
+import { type Dexie } from 'dexie';
 import {
   buildDataSourceBundle,
   type DataSourceBundle,
@@ -10,7 +11,11 @@ import {
   getResearchSeedRecords,
   getResearchStarterRecords,
 } from '@/local-db/research/bridgeResearchAugmentation';
-import { getResearchSeedMode } from '@/local-db/twenty-local/getResearchSeedMode';
+import { getBridgeDatabaseNames } from '@/local-db/data-source/bridgeDatabaseNames';
+import {
+  getResearchSeedMode,
+  settleResearchSeedMode,
+} from '@/local-db/twenty-local/getResearchSeedMode';
 
 import { mockedCompanyRecords } from '~/testing/mock-data/generated/data/companies/mock-companies-data';
 import { mockedNoteRecords } from '~/testing/mock-data/generated/data/notes/mock-notes-data';
@@ -87,19 +92,20 @@ const buildSeed = (): Record<string, DataSourceRecord[]> => ({
 const buildStarterSeed = (): Record<string, DataSourceRecord[]> =>
   getResearchStarterRecords() as Record<string, DataSourceRecord[]>;
 
-// Insert a seed map only into tables that are currently empty — idempotent, so
-// re-running never clobbers records the user created.
+// Insert a seed map only into tables that hold nothing at all, deleted records
+// included, so re-running never clobbers what the user wrote or deleted.
 const seedMissingTables = async (
   dataSource: ReturnType<typeof getBridgeDataSource>,
   seed: Record<string, DataSourceRecord[]>,
 ): Promise<void> => {
+  const database: Dexie = dataSource.db;
   await Promise.all(
     Object.entries(seed).map(async ([objectName, records]) => {
       if (records.length === 0) return;
-      const existing = await dataSource.findMany(objectName, { first: 1 }, {});
-      if (existing.totalCount === 0) {
-        await dataSource.db.table(objectName).bulkPut(records);
-      }
+      const table = database.table(objectName);
+      await database.transaction('rw', table, async () => {
+        if ((await table.count()) === 0) await table.bulkPut(records);
+      });
     }),
   );
 };
@@ -119,35 +125,39 @@ const synchronizeBuiltInJournalTemplates = async (
 ): Promise<void> => {
   const journalTemplates = buildStarterSeed().journalTemplate ?? [];
   if (journalTemplates.length === 0) return;
-  const table = dataSource.db.table('journalTemplate');
-  for (const seed of journalTemplates) {
-    const existing = await table.get(seed.id);
-    if (existing === undefined) {
-      await table.put(seed);
-      continue;
-    }
-    const backfill: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(seed)) {
-      if (key === 'id' || key === 'createdAt' || key === 'updatedAt') continue;
-      if (isMissingValue(existing[key]) && !isMissingValue(value)) {
-        backfill[key] = value;
+  const database: Dexie = dataSource.db;
+  const table = database.table('journalTemplate');
+  await database.transaction('rw', table, async () => {
+    for (const seed of journalTemplates) {
+      const existing = await table.get(seed.id);
+      if (existing === undefined) {
+        await table.put(seed);
+        continue;
+      }
+      const backfill: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(seed)) {
+        if (key === 'id' || key === 'createdAt' || key === 'updatedAt')
+          continue;
+        if (isMissingValue(existing[key]) && !isMissingValue(value)) {
+          backfill[key] = value;
+        }
+      }
+      if (Object.keys(backfill).length > 0) {
+        await table.put({
+          ...existing,
+          ...backfill,
+          updatedAt: new Date().toISOString(),
+        });
       }
     }
-    if (Object.keys(backfill).length > 0) {
-      await table.put({
-        ...existing,
-        ...backfill,
-        updatedAt: new Date().toISOString(),
-      });
-    }
-  }
+  });
 };
 
 export const getBridgeDataSource = () => {
   if (cachedDataSource === undefined) {
     cachedDataSource = createDexieDataSource({
       bundle: getBridgeDataSourceBundle(),
-      databaseName: 'twenty-bridge-data-source',
+      databaseName: getBridgeDatabaseNames(getResearchSeedMode()).records,
       // Bumped as the research schema evolves so existing visitors get an
       // additive Dexie upgrade instead of a same-version schema-diff error:
       //   1 → 2  research objects added
@@ -170,35 +180,26 @@ export const getBridgeDataSource = () => {
   return cachedDataSource;
 };
 
-// One-shot seed. A fresh install starts as a blank workspace, but still gets the
-// starter format library (journal templates) so a paper can be formatted from
-// day one. The full sample dataset is only loaded in demo mode (`/demo`). An
-// already-populated database keeps the user's mutations; we only fill tables
-// that are still empty.
+// One-shot seed. A workspace starts blank but for the starter format library
+// (journal templates), so a paper can be formatted from day one. The sample
+// dataset only ever goes into the demo's own database. Both keep the user's
+// changes: only tables that hold nothing are filled, and nothing is cleared.
 export const ensureBridgeDataSourceSeeded = async (): Promise<void> => {
   if (seedPromise !== undefined) return seedPromise;
+  const seedMode = settleResearchSeedMode();
   const dataSource = getBridgeDataSource();
   seedPromise = (async () => {
-    const probe = await dataSource.findMany('company', { first: 1 }, {});
-    const seedMode = getResearchSeedMode();
-
-    if (seedMode === 'demo') {
-      if (probe.totalCount > 0) {
-        await seedMissingTables(dataSource, buildSeed());
-      } else {
-        await dataSource.reset(buildSeed());
-      }
-      await synchronizeBuiltInJournalTemplates(dataSource);
-      return;
-    }
-
-    // Blank mode: seed only the starter format library, idempotently, so the
-    // workspace is never empty of templates but carries no demo content.
-    await seedMissingTables(dataSource, buildStarterSeed());
+    await seedMissingTables(
+      dataSource,
+      seedMode === 'demo' ? buildSeed() : buildStarterSeed(),
+    );
     await synchronizeBuiltInJournalTemplates(dataSource);
   })();
   return seedPromise;
 };
+
+export const isBridgeDemoOpen = (): boolean =>
+  getBridgeDataSource().db.name === getBridgeDatabaseNames('demo').records;
 
 export const closeBridgeDataSourceForReset = (): void => {
   cachedDataSource?.db.close();

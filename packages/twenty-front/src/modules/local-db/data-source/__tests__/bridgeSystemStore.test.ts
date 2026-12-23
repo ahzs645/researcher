@@ -5,10 +5,10 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 
 import {
-  BRIDGE_SYSTEM_DEXIE_NAME,
   closeBridgeSystemDexieForReset,
   getBridgeSystemDexie,
 } from '@/local-db/data-source/bridgeSystemDexie';
+import { getBridgeDatabaseNames } from '@/local-db/data-source/bridgeDatabaseNames';
 import { __resetBridgeSystemSeedForTests } from '@/local-db/data-source/bridgeSystemSeed';
 import {
   createApiKey,
@@ -147,9 +147,9 @@ describe('bridgeSystemStore', () => {
 
   it('upgrades older v1 system databases with later object stores', async () => {
     closeBridgeSystemDexieForReset();
-    await Dexie.delete(BRIDGE_SYSTEM_DEXIE_NAME);
+    await Dexie.delete(getBridgeDatabaseNames('blank').system);
 
-    const oldDb = new Dexie(BRIDGE_SYSTEM_DEXIE_NAME);
+    const oldDb = new Dexie(getBridgeDatabaseNames('blank').system);
     oldDb.version(1).stores({
       user: 'id',
       workspace: 'id',

@@ -1,56 +1,63 @@
-import { getTwentyRawPathPrefix } from '@/local-db/twenty-local/getTwentyPublicBasePath';
+import { getBridgeRelativePathname } from '@/local-db/twenty-local/getBridgeRelativePathname';
 
 export type ResearchSeedMode = 'demo' | 'blank';
 
-const RESEARCH_SEED_MODE_STORAGE_KEY = 'research-seed-mode';
+const RESEARCH_SEED_MODE_STORAGE_KEY = 'researcher-workspace-choice';
 
-const persistResearchSeedMode = (mode: ResearchSeedMode): ResearchSeedMode => {
-  window.sessionStorage.setItem(RESEARCH_SEED_MODE_STORAGE_KEY, mode);
+// Until the demo had a database of its own, this key said to load the samples
+// into the workspace. Someone who comes back with it set has their records in
+// the workspace, so it is dropped rather than followed into the new demo.
+const FORMER_STORAGE_KEY = 'research-seed-mode';
 
-  return mode;
-};
+const WORKSPACE_ENTRY_PATHS = ['/', '/welcome', '/localdb'];
 
-// Drop the persisted demo opt-in so the next boot resolves back to `blank`.
-// Used by the workspace reset so a wiped workspace doesn't immediately re-seed.
+// Drop the persisted demo choice, so the next boot opens the workspace.
 export const clearResearchSeedMode = (): void => {
   if (typeof window === 'undefined') return;
   window.sessionStorage.removeItem(RESEARCH_SEED_MODE_STORAGE_KEY);
+  window.sessionStorage.removeItem(FORMER_STORAGE_KEY);
 };
 
-// Decides whether a fresh local bridge starts pre-loaded with the sample
-// dataset or as an empty workspace. Default is `blank`; visiting `/demo` (or
-// `?demo=1`) opts into the seeded demo data. Resolved at boot — while the URL
-// still reads `/demo`, before React Router rewrites it off the address bar —
-// and persisted to sessionStorage so the later lazy seed read stays stable.
+const isDemoAddress = (): boolean => {
+  const pathname = getBridgeRelativePathname();
+
+  return (
+    pathname === '/demo' ||
+    pathname.startsWith('/demo/') ||
+    new URLSearchParams(window.location.search).get('demo') === '1'
+  );
+};
+
+// Decides which of the two local workspaces this tab works in: the person's
+// own (`blank`, the default) or the demo with its sample records. Visiting
+// `/demo` (or `?demo=1`) chooses the demo, and the choice is kept for the tab
+// because React Router rewrites the address soon after.
 export const getResearchSeedMode = (): ResearchSeedMode => {
   if (typeof window === 'undefined') {
     return 'blank';
   }
 
-  const searchParams = new URLSearchParams(window.location.search);
-  // Strip the deploy sub-path (e.g. `/researcher`) the same way `index.tsx`
-  // does so `/demo` is matched under project-site deployments too.
-  const rawPathPrefix = getTwentyRawPathPrefix();
-  const pathname =
-    rawPathPrefix.length > 0 &&
-    window.location.pathname.startsWith(rawPathPrefix)
-      ? window.location.pathname.slice(rawPathPrefix.length) || '/'
-      : window.location.pathname;
-  const storedMode = window.sessionStorage.getItem(
-    RESEARCH_SEED_MODE_STORAGE_KEY,
-  );
+  if (isDemoAddress()) {
+    window.sessionStorage.setItem(RESEARCH_SEED_MODE_STORAGE_KEY, 'demo');
+    return 'demo';
+  }
 
+  return window.sessionStorage.getItem(RESEARCH_SEED_MODE_STORAGE_KEY) ===
+    'demo'
+    ? 'demo'
+    : 'blank';
+};
+
+// Call once per page load, before the databases open. Opening the bare address
+// leaves the demo, so a person who types it always gets their own workspace.
+export const settleResearchSeedMode = (): ResearchSeedMode => {
   if (
-    pathname === '/demo' ||
-    pathname.startsWith('/demo/') ||
-    searchParams.get('demo') === '1'
+    typeof window !== 'undefined' &&
+    !isDemoAddress() &&
+    WORKSPACE_ENTRY_PATHS.includes(getBridgeRelativePathname())
   ) {
-    return persistResearchSeedMode('demo');
+    clearResearchSeedMode();
   }
 
-  if (storedMode === 'demo' || storedMode === 'blank') {
-    return storedMode;
-  }
-
-  return 'blank';
+  return getResearchSeedMode();
 };

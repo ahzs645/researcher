@@ -1,5 +1,8 @@
 import Dexie, { type Table } from 'dexie';
 
+import { getBridgeDatabaseNames } from '@/local-db/data-source/bridgeDatabaseNames';
+import { getResearchSeedMode } from '@/local-db/twenty-local/getResearchSeedMode';
+
 // Persistent Dexie database for the bridge's "system" entities — everything
 // Apollo's metadata client asks about (the User, Workspace, Views, API Keys,
 // Webhooks, …) that isn't a user-facing record. Tables hold flat JSON copies
@@ -11,8 +14,6 @@ import Dexie, { type Table } from 'dexie';
 // source`) so the two concerns can evolve independently — adding a new
 // system entity here doesn't trigger Dexie schema versioning on the records
 // side, and vice versa.
-
-export const BRIDGE_SYSTEM_DEXIE_NAME = 'twenty-bridge-system-data-source';
 
 const SINGLETON_USER_ID = '__bridge_user__';
 const SINGLETON_WORKSPACE_ID = '__bridge_workspace__';
@@ -95,7 +96,7 @@ class BridgeSystemDexie extends Dexie {
   logicFunction!: Table<LogicFunctionRecord, string>;
 
   constructor() {
-    super(BRIDGE_SYSTEM_DEXIE_NAME);
+    super(getBridgeDatabaseNames(getResearchSeedMode()).system);
     // `id` is always the primary key; secondary indexes mirror the lookups the
     // mock link does (view by type, viewField by viewId, etc.).
     const stores = {

@@ -400,7 +400,7 @@ export const buildIncomingPaper = async ({
             }
           : {}),
       },
-      message: sourceName,
+      sourceName,
       history,
       now,
     }),

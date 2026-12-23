@@ -173,6 +173,19 @@ const asForeignZip = (
   return zipSync(files);
 };
 
+const changeZip = (
+  bytes: Uint8Array,
+  change: (manifest: { metadata: Record<string, unknown> }) => void,
+) => {
+  const files = unzipSync(bytes);
+  const manifest = JSON.parse(strFromU8(files['research-paper.json']));
+  change(manifest);
+  files['research-paper.json'] = Uint8Array.from(
+    strToU8(JSON.stringify(manifest)),
+  );
+  return zipSync(files);
+};
+
 const paperOf = async ({ database }: TestWorkspace, id = 'manuscript-1') =>
   database.table('manuscript').get(id);
 const partsOf = async (
@@ -410,6 +423,40 @@ describe('the ZIP of one paper', () => {
       ).toEqual(['Background', 'Methods', 'Results']);
       expect(await paperOf(home, manuscriptId)).toMatchObject({
         notes: 'Private',
+      });
+    });
+
+    it('does not take edits made here for changes, also after a ZIP that held them', async () => {
+      const source = openWorkspace();
+      const home = openWorkspace();
+      await writePaper(source.database, buildPaper());
+      const built = asForeignZip(await exportPaper(source));
+      const added = await importPaper(home, built, 'NEW');
+      const manuscriptId = added.result.manuscriptId as string;
+      const [section] = await partsOf(home, 'manuscriptSection', manuscriptId);
+      await editRecord(home, 'manuscriptSection', section.id, {
+        content: 'My own words.',
+      });
+      // Its own ZIP comes back, changed elsewhere.
+      const own = changeZip(
+        await exportPaper(home, manuscriptId),
+        (manifest) => {
+          manifest.metadata.targetVenue = 'Another journal';
+        },
+      );
+      await importPaper(home, own, 'UPDATE', { manuscriptId });
+      expect(await paperOf(home, manuscriptId)).toMatchObject({
+        targetVenue: 'Another journal',
+      });
+
+      const reviewed = await review(home, built, 'UPDATE', manuscriptId);
+      expect(changesIn(reviewed)).toMatchObject({
+        [`manuscriptSection:${section.id}`]: 'KEEP',
+        [`manuscript:${manuscriptId}`]: 'KEEP',
+      });
+      expect(countDecisions(reviewed.plan.entries)).toMatchObject({
+        UPDATE: 0,
+        ASK: 0,
       });
     });
 

@@ -49,9 +49,19 @@ import {
 } from './sharedSavePoint';
 import { WorkspaceArchiveError } from './workspaceArchiveFormat';
 
-// Marks the save point that holds a ZIP as it arrived. The next ZIP of the
-// same paper is compared with it, so only what changed in between is a change.
-const RECEIVED_PREFIX = 'Received ';
+// Marks the save point that holds a ZIP as it arrived. The next ZIP from the
+// same place is compared with it, so only what changed in between is a change.
+// Where it came from matters: a ZIP made here holds the edits made here, and a
+// build script that never saw them did not take them out.
+const receivedPrefix = (
+  { manifest: { identity } }: PaperZip,
+  manuscriptId: string,
+): string => {
+  if (identity === undefined) return 'Received “';
+  return identity.manuscript.id === manuscriptId
+    ? 'Received back “'
+    : `Received from paper ${identity.manuscript.id.slice(0, 8)} “`;
+};
 
 const MAXIMUM_SAVE_POINTS = 20_000;
 const CONTENT_HASH = /^[0-9a-f]{64}$/;
@@ -138,10 +148,8 @@ const knownHead = (
     : undefined;
 };
 
-const isReceived = ({ kind, message }: SavePoint): boolean =>
-  kind === 'AFTER_IMPORT' && message.startsWith(RECEIVED_PREFIX);
-
 const findLastReceived = async (
+  zip: PaperZip,
   manuscriptId: string,
   history: PersistentResearchHistoryStore,
 ): Promise<SavePoint | undefined> =>
@@ -151,7 +159,9 @@ const findLastReceived = async (
       await history.listRemovedSavePoints(manuscriptId),
     ),
     await history.getHead(manuscriptId),
-    isReceived,
+    ({ kind, message }) =>
+      kind === 'AFTER_IMPORT' &&
+      message.startsWith(receivedPrefix(zip, manuscriptId)),
   );
 
 // Matches a ZIP without ids to the last one first: its titles and keys are the
@@ -169,7 +179,7 @@ export const matchPaperZip = async ({
   history: PersistentResearchHistoryStore;
 }): Promise<{ matches: PaperZipMatches; local: LocalPaperParts }> => {
   const local = await readLocalPaperParts(database, manuscriptId);
-  const received = await findLastReceived(manuscriptId, history);
+  const received = await findLastReceived(zip, manuscriptId, history);
   const earlier: LocalPaperParts = {
     sections: [],
     figures: [],
@@ -205,8 +215,8 @@ export const matchPaperZip = async ({
   return { matches, local };
 };
 
-// The version a ZIP was made from: named by the ZIP, or else what this paper's
-// last ZIP held.
+// The version a ZIP was made from: named by the ZIP, or else what the last ZIP
+// from the same place held.
 const findBaseSavePoint = async (
   zip: PaperZip,
   isSamePaper: boolean,
@@ -218,7 +228,7 @@ const findBaseSavePoint = async (
         await readGraph(zip, manuscriptId, history),
         zip.manifest.identity?.headSavePointId,
       )
-    : findLastReceived(manuscriptId, history);
+    : findLastReceived(zip, manuscriptId, history);
 
 export const readBasePaper = async ({
   zip,
@@ -301,7 +311,7 @@ export const buildPaperZipHistory = async ({
   isSamePaper,
   manuscriptId,
   paperRecords,
-  message,
+  sourceName,
   history,
   now,
 }: {
@@ -309,7 +319,7 @@ export const buildPaperZipHistory = async ({
   isSamePaper: boolean;
   manuscriptId: string;
   paperRecords: PaperRecords;
-  message: string;
+  sourceName: string;
   history: PersistentResearchHistoryStore;
   now: () => Date;
 }): Promise<IncomingHistory> => {
@@ -351,7 +361,7 @@ export const buildPaperZipHistory = async ({
     manuscriptId,
     parentIds: headId === undefined ? [] : [headId],
     kind: 'AFTER_IMPORT',
-    message: `${RECEIVED_PREFIX}${message}`,
+    message: `${receivedPrefix(zip, manuscriptId)}${sourceName}”`,
     createdAt: new Date(
       parentTimes.reduce(
         (latest, time) => Math.max(latest, time),

@@ -158,11 +158,22 @@ artwork widths. Left empty, the widths its publisher states are used: Copernicus
 88.9 and 181.9, Springer 84 and 174. Other journals offer none until the
 template states them.
 
+`figureMinimumFontPt`, `figureMinimumLinePt` and `figureDotsPerInch` are its
+limits for the figure check and for PNG files. Left empty, the publisher's own
+are used where known: Elsevier 7 pt text, 0.25 pt lines and 1000 dpi, Springer
+8 pt, 0.3 pt and 1200 dpi, Nature 5 pt text, ACS 4.5 pt and 0.5 pt. Copernicus
+asks for 300 dpi and names no text size. Everything else is checked against
+6 pt and 0.5 pt, and no PNG is made below 600 dpi unless it would be larger than
+a browser can draw.
+
 ### Charts drawn for print
 
 A figure whose `diagramSource` is a [GraphKit](https://github.com/ahzs645/graph-kit)
 spec opens in a chart editor under **Assets**. To add one, choose **Add figure or
-table**, then **Chart (GraphKit)**, and open a chart file or paste measurements.
+table**, then **Chart (GraphKit)**. **What kind of chart?** offers one of each
+kind with made-up data to replace: scatter, points with a curve, dates, right
+axis, stacked areas, bars, box plots, agreement, log axes, density, colour bar,
+inset and grid. You can also open a chart file.
 
 - **1:1 cross plot** gives X and Y the same limits in a square panel, with a 1:1
   line. **Shape** under _Publication figure_ takes any width to height ratio.
@@ -173,7 +184,21 @@ table**, then **Chart (GraphKit)**, and open a chart file or paste measurements.
   and legend with every chart in the paper. A chart keeps what is set on it.
   _Reset_ on the Export tab clears the shared style with the other overrides.
 
+**Combine charts into (a), (b)** makes one figure of several charts in the
+paper. Tick them in the order of their panels, check the preview and the caption,
+and press **Combine**. The new figure takes the place of the separate ones, and
+the text that cited them cites the panel, so `[#first]` becomes `[#key]a` and
+prints as "Fig. 2a". _Undo_ takes it apart again until the paper is edited.
+Uploaded pictures and charts made from a table have no data to redraw, so they
+cannot be combined.
+
+The chart editor checks each figure for print. What it finds is also in the
+readiness list under **Export**. Findings are warnings, except made-up example
+data and a chart that cannot be drawn, which block the submission package.
+
 Everything is saved in the spec, so every export is drawn from the same data.
+The submission package holds each chart as `figures/<label>.pdf`, a vector
+drawing with its fonts inside, and as a `.png` that carries its resolution.
 
 The 16 bundled CSL styles are compiled into the JavaScript bundle as raw XML
 (`research/manuscript/csl-styles/`, imported with Vite's `?raw`), together with

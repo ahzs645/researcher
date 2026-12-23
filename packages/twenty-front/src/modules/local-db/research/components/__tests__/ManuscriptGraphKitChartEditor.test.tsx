@@ -85,4 +85,26 @@ describe('ManuscriptGraphKitChartEditor', () => {
     await screen.findByRole('button', { name: 'Save figure' });
     expect(saved().publication).toEqual({ widthMm: 120 });
   });
+
+  it('asks what kind of chart a new one is, and marks its example data', async () => {
+    const onApply = jest.fn();
+    render(
+      <ManuscriptGraphKitChartEditor
+        source=""
+        style={{ citationStyleId: 'elsevier-harvard' }}
+        fileName="figure"
+        applyLabel="Add chart"
+        onApply={onApply}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Box plots/ }));
+    expect(screen.getByText(/shows made-up data/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add chart' }));
+    await screen.findByRole('button', { name: 'Add chart' });
+    expect(JSON.parse(onApply.mock.calls[0][0])).toMatchObject({
+      kind: 'box',
+      // One column of the journal.
+      publication: { widthMm: 90 },
+    });
+  });
 });

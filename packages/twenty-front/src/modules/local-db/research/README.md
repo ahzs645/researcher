@@ -180,6 +180,15 @@ scratch, and format it offline:
   width is placed at that width in every format: inline SVG in HTML, SVG with a
   600 dpi PNG fallback in Word, 600 dpi PNG in PDF. `node
   scripts/update-graph-kit.mjs <commit>` moves the pinned GraphKit version.
+- `manuscript/manuscriptFigureCheck.ts`, `manuscriptFigureFiles.ts` — the
+  journal's rules (`journalFigureRules`) applied to every chart for the
+  readiness list, and the vector PDF and PNG of each chart for the submission
+  package. The PDF embeds Liberation Sans (`fonts/liberation-sans/`, SIL OFL),
+  fetched only when a PDF is made. The font files stay unchanged, because the
+  licence reserves the name for the original.
+- `manuscript/manuscriptFigureCombine.ts`, `replaceCombinedFigures.ts` — several
+  charts as the panels of one figure. The second replaces the separate figures
+  and every citation of them in one transaction, and can undo it.
 - `manuscript/manuscriptDocxTemplate.ts` — lifts `word/styles.xml` out of a
   user's own `.docx` so the Word export can use their template's fonts and
   heading styles as its style base (~50 KB stored, not the whole file).

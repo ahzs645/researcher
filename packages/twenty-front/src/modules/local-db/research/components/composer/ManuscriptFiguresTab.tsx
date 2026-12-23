@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { H2Title } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ManuscriptChartTools } from '@/local-db/research/components/ManuscriptChartTools';
 import { ManuscriptFigurePanel } from '@/local-db/research/components/ManuscriptFigurePanel';
 import { type FigureStyle } from '@/local-db/research/manuscript/manuscriptFigureStyle';
 import {
@@ -41,14 +42,22 @@ export const ManuscriptFiguresTab = ({
 }: ManuscriptFiguresTabProps) => (
   <StyledTab>
     <H2Title title="Figures, tables & equations" />
-    <ManuscriptFigurePanel
+    <ManuscriptChartTools
       manuscriptId={manuscriptId}
       figures={figures}
       sections={sections}
       style={style}
       onChanged={onChanged}
-      onSelectSection={onSelectSection}
-      onFigureStyleChange={onFigureStyleChange}
-    />
+    >
+      <ManuscriptFigurePanel
+        manuscriptId={manuscriptId}
+        figures={figures}
+        sections={sections}
+        style={style}
+        onChanged={onChanged}
+        onSelectSection={onSelectSection}
+        onFigureStyleChange={onFigureStyleChange}
+      />
+    </ManuscriptChartTools>
   </StyledTab>
 );

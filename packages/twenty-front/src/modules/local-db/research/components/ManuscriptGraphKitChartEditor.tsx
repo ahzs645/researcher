@@ -5,9 +5,15 @@ import { type ReactNode, useCallback, useEffect, useMemo } from 'react';
 
 import { type ManuscriptGraphKitEditorProps } from '@/local-db/research/components/ManuscriptGraphKitEditor';
 import { ManuscriptGraphKitToolbar } from '@/local-db/research/components/ManuscriptGraphKitToolbar';
-import { parseFigureStyle } from '@/local-db/research/manuscript/manuscriptFigureStyle';
+import { useManuscriptChartLibrary } from '@/local-db/research/components/ManuscriptChartLibraryContext';
+import { loadFigureFonts } from '@/local-db/research/manuscript/manuscriptFigureFonts';
+import {
+  figureDotsPerInch,
+  parseFigureStyle,
+} from '@/local-db/research/manuscript/manuscriptFigureStyle';
 import {
   drawGraphKitFigure,
+  figureCheckOptions,
   readGraphKitSource,
   withFigureStyle,
   withoutFigureStyle,
@@ -62,6 +68,21 @@ export const ManuscriptGraphKitChartEditor = ({
       return { error: String(error) };
     }
   }, [source, figureStyle]);
+  const library = useManuscriptChartLibrary();
+  const charts = useMemo(
+    () =>
+      library
+        .filter((entry) => entry.source !== source)
+        .flatMap(({ name, source: chartSource }) => {
+          try {
+            return [{ name, figure: readGraphKitSource(chartSource) }];
+          } catch {
+            return [];
+          }
+        }),
+    [library, source],
+  );
+  const checkOptions = useMemo(() => figureCheckOptions(style), [style]);
   const render = useCallback(
     (figure: Figure) =>
       // Without settings of its own the figure takes the shared style.
@@ -82,6 +103,10 @@ export const ManuscriptGraphKitChartEditor = ({
       render={render}
       fileName={fileName}
       applyLabel={applyLabel}
+      charts={charts}
+      checkOptions={checkOptions}
+      pngDpi={figureDotsPerInch(style)}
+      pdfFonts={loadFigureFonts}
       onApply={(figure) =>
         onApply(writeGraphKitSource(withoutFigureStyle(figure, figureStyle)))
       }

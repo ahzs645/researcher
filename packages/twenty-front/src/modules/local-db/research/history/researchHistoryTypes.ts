@@ -49,14 +49,25 @@ export type StoredObject =
   | { kind: 'RECORD'; hash: ContentHash; json: string }
   | { kind: 'ASSET'; hash: ContentHash; mimeType: string; bytes: Uint8Array };
 
+// What stays of an automatic save point the author removed to free space. The
+// save points made from it still name it as a parent, so its place in the
+// history has to stay known. An archive that carries a history carries these.
+export type RemovedSavePoint = Pick<
+  SavePoint,
+  'id' | 'manuscriptId' | 'parentIds' | 'kind' | 'createdAt'
+> & { removedAt: string };
+
 export type ResearchHistoryStore = {
   putObjects: (objects: StoredObject[]) => Promise<void>;
   getObject: (hash: ContentHash) => Promise<StoredObject | undefined>;
-  // Rejects a save point whose id, parents or objects do not check out.
+  // Rejects a save point whose id, parents or objects do not check out. A
+  // parent may be stored or known as removed; put removed ones first.
   putSavePoint: (savePoint: SavePoint) => Promise<void>;
   getSavePoint: (id: ContentHash) => Promise<SavePoint | undefined>;
   // Newest first.
   listSavePoints: (manuscriptId: string) => Promise<SavePoint[]>;
+  putRemovedSavePoints: (removed: RemovedSavePoint[]) => Promise<void>;
+  listRemovedSavePoints: (manuscriptId: string) => Promise<RemovedSavePoint[]>;
   listManuscriptIds: () => Promise<string[]>;
   getHead: (manuscriptId: string) => Promise<ContentHash | undefined>;
   setHead: (manuscriptId: string, id: ContentHash) => Promise<void>;

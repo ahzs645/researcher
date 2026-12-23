@@ -37,7 +37,7 @@ const mimeTypeFromPath = (path: string): string => {
   return types[extension] ?? 'application/octet-stream';
 };
 
-const bytesToDataUrl = (bytes: Uint8Array, path: string): string => {
+export const bytesToDataUrl = (bytes: Uint8Array, path: string): string => {
   const chunkSize = 0x8000;
   let binary = '';
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {

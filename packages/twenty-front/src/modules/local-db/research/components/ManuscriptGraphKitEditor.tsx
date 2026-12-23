@@ -34,12 +34,24 @@ const StyledPanel = styled.div`
   padding: ${themeCssVariables.spacing[3]};
 `;
 
-export const ManuscriptGraphKitEditor = (
-  props: ManuscriptGraphKitEditorProps,
-) => (
+export const ManuscriptGraphKitEditor = ({
+  source,
+  style,
+  fileName,
+  applyLabel,
+  onApply,
+  onFigureStyleChange,
+}: ManuscriptGraphKitEditorProps) => (
   <StyledPanel>
     <Suspense fallback="Opening the chart…">
-      <ManuscriptGraphKitChartEditor {...props} />
+      <ManuscriptGraphKitChartEditor
+        source={source}
+        style={style}
+        fileName={fileName}
+        applyLabel={applyLabel}
+        onApply={onApply}
+        onFigureStyleChange={onFigureStyleChange}
+      />
     </Suspense>
   </StyledPanel>
 );

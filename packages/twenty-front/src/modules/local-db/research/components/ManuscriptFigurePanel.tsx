@@ -301,7 +301,7 @@ export const ManuscriptFigurePanel = ({
     return true;
   };
 
-  const addFigure = async (dataUrl?: string) => {
+  const addFigure = async (dataUrl?: string, chartSource?: string) => {
     if (isAdding) return;
     setIsAdding(true);
     try {
@@ -346,7 +346,9 @@ export const ManuscriptFigurePanel = ({
           ...(assetKind === 'EQUATION'
             ? { equationLatex: equationLatex.trim() }
             : {}),
-          ...(isDiagram ? { diagramSource: diagramSource.trim() } : {}),
+          ...(isDiagram
+            ? { diagramSource: chartSource ?? diagramSource.trim() }
+            : {}),
           orderIndex: figures.length,
         });
         enqueueSuccessSnackBar({
@@ -461,8 +463,11 @@ export const ManuscriptFigurePanel = ({
           onAdd={() => {
             void addFigure();
           }}
+          onAddChart={(source) => {
+            void addFigure(undefined, source);
+          }}
           onUpload={(file) => {
-            void fileToDataUrl(file).then(addFigure);
+            void fileToDataUrl(file).then((dataUrl) => addFigure(dataUrl));
           }}
         />
       ) : null}

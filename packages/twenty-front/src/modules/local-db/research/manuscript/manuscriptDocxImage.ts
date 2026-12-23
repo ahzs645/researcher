@@ -1,5 +1,7 @@
 import { ImageRun } from 'docx';
 
+import { withSeparateLabelParts } from './manuscriptSvgLabels';
+
 export const manuscriptDocxImageType = (
   bytes: Uint8Array,
 ): 'png' | 'jpg' | 'gif' | 'bmp' | undefined => {
@@ -64,7 +66,7 @@ export const manuscriptDocxImageRun = async (
       ? new ImageRun({ type, data: bytes, ...placement })
       : new ImageRun({
           type: 'svg',
-          data: new TextEncoder().encode(svg),
+          data: new TextEncoder().encode(withSeparateLabelParts(svg)),
           fallback: { type, data: bytes },
           ...placement,
         });

@@ -178,9 +178,14 @@ export const standaloneSvgDocument = (svg: string): string => {
   const height = Number(viewBox?.[3]);
   const sized =
     Number.isFinite(width) && Number.isFinite(height) && width > 0
-      ? svg
-          .replace(/^<svg\b/, `<svg width="${width}" height="${height}"`)
-          .replace(/\swidth="100%"/, '')
+      ? svg.replace(
+          /^<svg\b[^>]*>/,
+          // GraphKit states its own size, and XML refuses an attribute twice.
+          (root) =>
+            root
+              .replace(/\s(?:width|height)="[^"]*"/g, '')
+              .replace(/^<svg\b/, `<svg width="${width}" height="${height}"`),
+        )
       : svg;
   return sized.replace(
     XML_UNSAFE_ENTITY,

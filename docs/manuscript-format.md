@@ -141,13 +141,36 @@ A `journalTemplate` record holds the target venue's format: `citationMode` and
 (`S` → Figure S1), `numberingScope`, `crossRefFormat`, caption position and
 size, two-column layout, abstract word limit, and the allowed output formats.
 
-The 15 bundled CSL styles are compiled into the JavaScript bundle as raw XML
+`figureWidthOneColumnMm` and `figureWidthTwoColumnsMm` are the journal's final
+artwork widths. Left empty, the widths its publisher states are used: Copernicus
+83 and 120 mm, Elsevier 90 and 190, ACS 84.6 and 178, Nature 89 and 183, IEEE
+88.9 and 181.9, Springer 84 and 174. Other journals offer none until the
+template states them.
+
+### Charts drawn for print
+
+A figure whose `diagramSource` is a [GraphKit](https://github.com/ahzs645/graph-kit)
+spec opens in a chart editor under **Assets**. To add one, choose **Add figure or
+table**, then **Chart (GraphKit)**, and open a chart file or paste measurements.
+
+- **1:1 cross plot** gives X and Y the same limits in a square panel, with a 1:1
+  line. **Shape** under _Publication figure_ takes any width to height ratio.
+- **One column** and **Two columns** set the printed width from the paper's
+  journal template. Text and line sizes are true at that width. A chart wider
+  than the page's text column is scaled down to fit it, in proportion.
+- **Use this style for all charts** shares the width, type, frame, ticks, grid
+  and legend with every chart in the paper. A chart keeps what is set on it.
+  _Reset_ on the Export tab clears the shared style with the other overrides.
+
+Everything is saved in the spec, so every export is drawn from the same data.
+
+The 16 bundled CSL styles are compiled into the JavaScript bundle as raw XML
 (`research/manuscript/csl-styles/`, imported with Vite's `?raw`), together with
 the `en-US` locale. Citation formatting therefore needs **no network at all** —
 there is no CDN fallback to fail. Nature, Science, IEEE, MDPI/IJERPH, ACS,
 APA 7th and Chicago author-date have been checked against real house style;
-Vancouver, AMA, Elsevier-Harvard, Springer and four air-quality/environmental
-journal styles are also bundled. See
+Vancouver, AMA, Elsevier-Harvard, Springer, Copernicus and four
+air-quality/environmental journal styles are also bundled. See
 [`paper-format-assessment/citation-formats-and-storage.md`](paper-format-assessment/citation-formats-and-storage.md).
 
 **Requested style is not proof of application.** Every assembled

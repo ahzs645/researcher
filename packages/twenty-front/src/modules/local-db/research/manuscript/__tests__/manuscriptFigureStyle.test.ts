@@ -9,6 +9,7 @@ import {
   diagramRasterWidth,
   RASTERIZED_DIAGRAM_WIDTH,
   renderManuscriptDiagrams,
+  standaloneSvgDocument,
 } from '@/local-db/research/manuscript/manuscriptDiagram';
 import {
   parseManuscriptExportStyleOverrides,
@@ -178,6 +179,15 @@ describe('exporting a printed figure', () => {
     // 83 mm of the 600 px (158.75 mm) text column.
     expect(fields.widthPercent).toBeCloseTo((83 / 158.75) * 100, 6);
     expect(fields.imageSvg).toBe(svg);
+  });
+
+  it('hands the rasterizer well-formed XML', () => {
+    const svg = standaloneSvgDocument(
+      drawGraphKitFigure(readGraphKitSource(source), null),
+    );
+    const root = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    expect(root.querySelector('parsererror')).toBeNull();
+    expect(root.documentElement.getAttribute('data-width-mm')).toBe('83');
   });
 
   it('leaves the width of other artwork alone', () => {

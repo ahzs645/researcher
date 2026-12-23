@@ -146,7 +146,16 @@ describe('GraphKit figures', () => {
         label: 'Depth',
         unit: 'none',
         series: [
-          { name: 'Filters', color: '#1f6f8b', points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+          {
+            // A colour in the figure's data, not in the app.
+            // oxlint-disable-next-line twenty/no-hardcoded-colors
+            color: '#1f6f8b',
+            name: 'Filters',
+            points: [
+              { x: 0, y: 0 },
+              { x: 1, y: 1 },
+            ],
+          },
         ],
       },
     ],

@@ -33,7 +33,11 @@ const revision = process.argv[2] ?? 'main';
 const work = mkdtempSync(join(tmpdir(), 'graph-kit-'));
 
 const run = (command, args, cwd) =>
-  execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+  execFileSync(command, args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
 
 try {
   const source = join(work, 'source');

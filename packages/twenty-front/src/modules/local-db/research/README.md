@@ -171,6 +171,15 @@ scratch, and format it offline:
   the export. In the composer a fence is drawn rather than shown as code: the
   editor transform swaps `codeBlock[language=mermaid]` for a `mermaidDiagram`
   block on load and back on save, so the stored Markdown is byte-identical.
+- `manuscript/manuscriptGraphKit.ts`, `manuscriptFigureStyle.ts` — **GraphKit
+  charts**. `diagramSource` can also hold a GraphKit spec (JSON). The figure
+  then opens in GraphKit's own `ChartEditor`, so options GraphKit gains appear
+  without work here. `journalFigureWidths` gives the column widths of the
+  paper's journal template, and `figureStyle` in the export overrides is one
+  look for all charts, under each chart's own settings. A chart with a printed
+  width is placed at that width in every format: inline SVG in HTML, SVG with a
+  600 dpi PNG fallback in Word, 600 dpi PNG in PDF. `node
+  scripts/update-graph-kit.mjs <commit>` moves the pinned GraphKit version.
 - `manuscript/manuscriptDocxTemplate.ts` — lifts `word/styles.xml` out of a
   user's own `.docx` so the Word export can use their template's fonts and
   heading styles as its style base (~50 KB stored, not the whole file).

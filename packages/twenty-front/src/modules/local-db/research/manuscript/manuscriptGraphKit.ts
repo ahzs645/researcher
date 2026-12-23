@@ -5,7 +5,6 @@ import {
   publicationFor,
   publicationTarget,
   publicationValue,
-  readPublication,
   renderChartSvg,
 } from '@ahzs645/graph-kit/report';
 
@@ -76,15 +75,5 @@ export const drawGraphKitFigure = (
     // its own settings then, so the paper never loses a picture over it.
     if (figureStyle === null) throw error;
     return renderChartSvg(figure);
-  }
-};
-
-// Whether GraphKit accepts every setting of a shared style.
-export const isValidFigureStyle = (figureStyle: FigureStyle): boolean => {
-  try {
-    readPublication(figureStyle);
-    return true;
-  } catch {
-    return false;
   }
 };

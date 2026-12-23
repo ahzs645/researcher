@@ -12,7 +12,6 @@ import {
   ManuscriptEquationEditor,
 } from '@/local-db/research/import-wizard/components/ManuscriptEquationEditor';
 import { type ChartKind } from '@/local-db/research/manuscript/manuscriptChart';
-import { isGraphKitSource } from '@/local-db/research/manuscript/manuscriptDiagram';
 import { type ManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptDocxTable';
 import { type JournalStyle } from '@/local-db/research/manuscript/manuscriptTypes';
 import { Select } from '@/ui/input/components/Select';
@@ -42,6 +41,7 @@ type ManuscriptFigureCreateFormProps = {
   onChartKindChange: (value: ChartKind) => void;
   onChartDatasetChange: (value: string | null) => void;
   onAdd: () => void;
+  onAddChart: (source: string) => void;
   onUpload: (file: File) => void;
 };
 
@@ -95,12 +95,6 @@ const StyledActions = styled.div`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledStatus = styled.p`
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.sm};
-  margin: 0;
-`;
-
 export const ManuscriptFigureCreateForm = ({
   caption,
   assetKind,
@@ -126,6 +120,7 @@ export const ManuscriptFigureCreateForm = ({
   onChartKindChange,
   onChartDatasetChange,
   onAdd,
+  onAddChart,
   onUpload,
 }: ManuscriptFigureCreateFormProps) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -145,8 +140,7 @@ export const ManuscriptFigureCreateForm = ({
   const canAdd =
     caption.trim().length > 0 &&
     (assetKind !== 'EQUATION' || equationError === null) &&
-    (assetKind !== 'DIAGRAM' || diagramSource.trim().length > 0) &&
-    (assetKind !== 'GRAPH_KIT' || isGraphKitSource(diagramSource));
+    (assetKind !== 'DIAGRAM' || diagramSource.trim().length > 0);
 
   return (
     <StyledForm>
@@ -202,20 +196,19 @@ export const ManuscriptFigureCreateForm = ({
           }
         />
       ) : assetKind === 'GRAPH_KIT' ? (
-        <>
-          <ManuscriptGraphKitEditor
-            source=""
-            style={style}
-            fileName="figure"
-            applyLabel="Use this chart"
-            onApply={onDiagramSourceChange}
-          />
-          {isGraphKitSource(diagramSource) ? (
-            <StyledStatus role="status">
-              Chart ready. Give it a caption, then choose Add.
-            </StyledStatus>
-          ) : null}
-        </>
+        <ManuscriptGraphKitEditor
+          source=""
+          style={style}
+          fileName="figure"
+          applyLabel="Add chart"
+          onApply={(source) => {
+            // The chart editor shows this next to its button.
+            if (caption.trim().length === 0) {
+              throw new Error('Write a caption above, then add the chart.');
+            }
+            onAddChart(source);
+          }}
+        />
       ) : assetKind === 'DIAGRAM' ? (
         <ManuscriptDiagramEditor
           source={diagramSource}
@@ -229,14 +222,16 @@ export const ManuscriptFigureCreateForm = ({
         />
       )}
       <StyledActions>
-        <Button
-          title="Add"
-          variant="primary"
-          accent="blue"
-          size="small"
-          disabled={isAdding || !canAdd}
-          onClick={onAdd}
-        />
+        {assetKind === 'GRAPH_KIT' ? null : (
+          <Button
+            title="Add"
+            variant="primary"
+            accent="blue"
+            size="small"
+            disabled={isAdding || !canAdd}
+            onClick={onAdd}
+          />
+        )}
         {assetKind === 'EQUATION' ||
         assetKind === 'DIAGRAM' ||
         assetKind === 'GRAPH_KIT' ? null : (

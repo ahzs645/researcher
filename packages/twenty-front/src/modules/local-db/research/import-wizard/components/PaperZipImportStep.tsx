@@ -104,6 +104,7 @@ export const PaperZipImportStep = ({
     isNewManuscript,
     registerCommitState,
   });
+  const hasOneAnswer = isNewManuscript && papers.length === 0;
   const updatedPaperId =
     target?.kind === 'UPDATE'
       ? target.manuscriptId
@@ -113,7 +114,7 @@ export const PaperZipImportStep = ({
 
   return (
     <StyledContainer>
-      {zip !== null && target !== null ? (
+      {zip !== null && target !== null && !hasOneAnswer ? (
         <StyledTargets disabled={isImporting}>
           <legend>What is “{zip.manifest.metadata.title}”?</legend>
           {updatedPaperId !== undefined ? (
@@ -169,6 +170,8 @@ export const PaperZipImportStep = ({
             </label>
           ) : null}
         </StyledTargets>
+      ) : zip !== null ? (
+        <div>“{zip.manifest.metadata.title}”</div>
       ) : error === null ? (
         <div role="status">Reading the ZIP…</div>
       ) : null}
@@ -189,6 +192,7 @@ export const PaperZipImportStep = ({
           review={review}
           isImporting={isImporting}
           error={error}
+          savePointCount={zip?.history.savePoints.length ?? 0}
           importLabel={
             target?.kind === 'UPDATE'
               ? 'Update this paper'

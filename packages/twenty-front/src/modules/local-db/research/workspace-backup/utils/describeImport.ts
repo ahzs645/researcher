@@ -1,7 +1,10 @@
 import { objectSpecFor } from '@/local-db/research/history/researchHistoryCompareFields';
 import { humanizeKey } from '@/local-db/research/history/researchHistoryValueDiff';
 import { WorkspaceArchiveError } from '@/local-db/research/workspace-archive/workspaceArchiveFormat';
-import { type WorkspaceImportResult } from '@/local-db/research/workspace-archive/workspaceImport';
+import {
+  type WorkspaceImportResult,
+  type WorkspaceImportReview,
+} from '@/local-db/research/workspace-archive/workspaceImport';
 import {
   type MergeEntry,
   type WorkspaceMergePlan,
@@ -31,8 +34,19 @@ export const kindLabel = (objectName: string): string =>
 export type ImportSummaryRow = { label: string; count: number };
 
 export const summarizePlan = ({
-  entries,
-}: WorkspaceMergePlan): ImportSummaryRow[] => {
+  plan,
+  incoming,
+}: Pick<WorkspaceImportReview, 'plan' | 'incoming'>): ImportSummaryRow[] => {
+  // The ZIP of one paper says nothing about the rest of the workspace.
+  const paperIds = new Set(incoming.records.get('manuscript')?.keys() ?? []);
+  const entries =
+    incoming.scope === 'WORKSPACE'
+      ? plan.entries
+      : plan.entries.filter(
+          ({ theirs, manuscriptId }) =>
+            theirs !== 'ABSENT' ||
+            (manuscriptId !== undefined && paperIds.has(manuscriptId)),
+        );
   const count = (isCounted: (entry: MergeEntry) => boolean) =>
     entries.filter(isCounted).length;
   return [
@@ -55,7 +69,7 @@ export const summarizePlan = ({
       count: count(({ decision }) => decision === 'ASK'),
     },
     {
-      label: 'Only changed here, kept',
+      label: 'Only here, or changed only here: kept',
       count: count(({ decision }) => decision === 'KEEP'),
     },
     { label: 'The same', count: count(({ decision }) => decision === 'SAME') },

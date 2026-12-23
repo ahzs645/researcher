@@ -88,6 +88,7 @@ export const WorkspaceImportCard = ({
             review={state.review}
             isImporting={state.status === 'IMPORTING'}
             error={state.error}
+            savePointCount={state.review.incoming.history.savePoints.length}
             importLabel="Import"
             cancelLabel="Cancel"
             onCancel={cancel}

@@ -26,6 +26,8 @@ type ImportReviewProps = {
   review: WorkspaceImportReview;
   isImporting: boolean;
   error: string | null;
+  // The ones in the file, not counting any the import itself makes.
+  savePointCount: number;
   importLabel: string;
   cancelLabel: string;
   onCancel: () => void;
@@ -115,6 +117,7 @@ export const ImportReview = ({
   review,
   isImporting,
   error,
+  savePointCount,
   importLabel,
   cancelLabel,
   onCancel,
@@ -123,11 +126,10 @@ export const ImportReview = ({
   const [choices, setChoices] = useState<ReadonlyMap<string, MergeChoice>>(
     new Map(),
   );
-  const { plan, incoming } = review;
+  const { plan } = review;
   const conflicts = plan.entries.filter(({ decision }) => decision === 'ASK');
   const openCount = conflicts.filter(({ key }) => !choices.has(key)).length;
   const groups = groupPlannedChanges(plan);
-  const savePointCount = incoming.history.savePoints.length;
 
   const choose = (key: string, choice: MergeChoice) =>
     setChoices((current) => new Map(current).set(key, choice));
@@ -146,7 +148,7 @@ export const ImportReview = ({
       <StyledStack>
         <h3>What the import will do</h3>
         <StyledCounts>
-          {summarizePlan(plan).map(({ label, count }) => (
+          {summarizePlan(review).map(({ label, count }) => (
             <div key={label} style={{ display: 'contents' }}>
               <dt>{count}</dt>
               <dd>{label}</dd>

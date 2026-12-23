@@ -10,8 +10,10 @@ import {
   getBridgeWorkspaceSetup,
   setBridgeWorkspaceSetup,
 } from '@/local-db/data-source/bridgeSystemStore';
+import { RESEARCH_BACKUP_PATH } from '@/local-db/research/researchMetadataBuilder';
 import { type WorkspaceMode } from '@/local-db/research/researchObjectModel';
 import { getTwentyDataBridgeConfig } from '@/local-db/twenty-local/getTwentyDataBridgeConfig';
+import { getTwentyRawPathPrefix } from '@/local-db/twenty-local/getTwentyPublicBasePath';
 import { RootStackingContextZIndices } from '@/ui/layout/constants/RootStackingContextZIndices';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
@@ -51,6 +53,12 @@ const StyledSubtitle = styled.p`
   font-size: ${themeCssVariables.font.size.md};
   line-height: 1.5;
   margin: 0;
+`;
+
+const StyledActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: ${themeCssVariables.spacing[2]};
 `;
 
 const StyledChoices = styled.div`
@@ -139,6 +147,16 @@ export const ResearchWorkspaceSetupModal = () => {
     window.location.reload();
   };
 
+  // The backup says which of the two it was, and the import sets that.
+  const handleImportBackup = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    await setBridgeWorkspaceSetup('SOLO');
+    window.location.assign(
+      `${getTwentyRawPathPrefix()}${RESEARCH_BACKUP_PATH}`,
+    );
+  };
+
   return (
     <>
       <ModalBackdrop
@@ -176,12 +194,20 @@ export const ResearchWorkspaceSetupModal = () => {
               </StyledChoiceDescription>
             </StyledChoice>
           </StyledChoices>
-          <Button
-            title="Set up solo workspace"
-            variant="secondary"
-            disabled={isSubmitting}
-            onClick={() => handleChoose('SOLO')}
-          />
+          <StyledActions>
+            <Button
+              title="Set up solo workspace"
+              variant="secondary"
+              disabled={isSubmitting}
+              onClick={() => handleChoose('SOLO')}
+            />
+            <Button
+              title="Import a backup…"
+              variant="tertiary"
+              disabled={isSubmitting}
+              onClick={() => void handleImportBackup()}
+            />
+          </StyledActions>
         </StyledCard>
       </StyledOverlay>
     </>

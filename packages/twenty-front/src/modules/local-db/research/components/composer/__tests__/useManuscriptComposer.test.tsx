@@ -157,6 +157,31 @@ describe('useManuscriptComposer submission persistence', () => {
     });
   });
 
+  it("should use the paper's journal when the journals load before the paper", () => {
+    const papers = [
+      { ...manuscript, targetJournal: { id: 'own-journal-id', name: 'Own' } },
+    ];
+    const journals = [journal, { ...journal, id: 'own-journal-id' }];
+    let isPaperLoaded = false;
+    jest
+      .mocked(useFindManyRecords)
+      .mockImplementation(({ objectNameSingular }) =>
+        findManyResult(
+          objectNameSingular === 'journalTemplate'
+            ? journals
+            : objectNameSingular === 'manuscript' && isPaperLoaded
+              ? papers
+              : [],
+          manuscriptRefetch,
+        ),
+      );
+    const { result, rerender } = renderHook(() => useManuscriptComposer());
+    isPaperLoaded = true;
+    rerender();
+
+    expect(result.current.journalId).toBe('own-journal-id');
+  });
+
   it('rejects a save when no explicit or fallback journal is available', async () => {
     const { result } = renderHook(() => useManuscriptComposer());
 

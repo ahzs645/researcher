@@ -120,6 +120,8 @@ export const createRecordBases = () => {
 
       for (const [field, mine] of Object.entries(input)) {
         if (UNCOMPARED_FIELDS.has(field) || field in DERIVED_FIELDS) continue;
+        // Numbers and switches are quick to set again, so the last one wins.
+        if (typeof mine === 'number' || typeof mine === 'boolean') continue;
         const base =
           field in answered
             ? { value: answered[field] }

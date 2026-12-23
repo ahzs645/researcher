@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { useMemo, useState } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useDeletedSnackBar } from '@/local-db/research/components/composer/hooks/useDeletedSnackBar';
 import { ManuscriptReferenceEditor } from '@/local-db/research/components/composer/references/ManuscriptReferenceEditor';
 import {
   ManuscriptReferenceRow,
@@ -125,6 +126,7 @@ export const ManuscriptReferencePanel = ({
   usage,
 }: ManuscriptReferencePanelProps) => {
   const { enqueueDialog } = useDialogManager();
+  const showDeleted = useDeletedSnackBar();
   const { enqueueSuccessSnackBar, enqueueErrorSnackBar } = useSnackBar();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ReferenceFilter>('all');
@@ -134,6 +136,8 @@ export const ManuscriptReferencePanel = ({
   const filteredReferences = useMemo(() => {
     const query = search.trim().toLowerCase();
     return references.filter((reference) => {
+      // A search must not close a reference that is being edited.
+      if (reference.id === editingReferenceId) return true;
       const key = reference.citationKey?.trim() ?? '';
       const count = usage.get(key)?.count ?? 0;
       const matchesFilter =
@@ -147,7 +151,7 @@ export const ManuscriptReferencePanel = ({
         (query.length === 0 || referenceSearchText(reference).includes(query))
       );
     });
-  }, [filter, references, search, usage]);
+  }, [editingReferenceId, filter, references, search, usage]);
 
   const persistEdit = async (
     reference: ReferenceLike,
@@ -224,7 +228,7 @@ export const ManuscriptReferencePanel = ({
           onClick: () =>
             void onDeleteReference(reference)
               .then(() =>
-                enqueueSuccessSnackBar({ message: `Deleted [@${key}]` }),
+                showDeleted('reference', [reference.id], `Deleted [@${key}]`),
               )
               .catch(() =>
                 enqueueErrorSnackBar({ message: 'Could not delete reference' }),

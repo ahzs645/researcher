@@ -269,7 +269,9 @@ export const ManuscriptFrontMatterSections = ({
                     onPersist={(markdown) =>
                       onPersistSection(section.id, markdown)
                     }
+                    onPersistError={reportUpdateFailure}
                     references={references}
+                    sectionId={section.id}
                     style={style}
                   />
                 </StyledExpanded>

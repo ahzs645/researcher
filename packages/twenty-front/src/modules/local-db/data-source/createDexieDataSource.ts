@@ -33,6 +33,11 @@ import {
   askSaveConflict,
   type SaveConflict,
 } from '@/local-db/data-source/saveConflicts';
+import {
+  RecordNotFoundError,
+  trackDataSourceSave,
+  trackDataSourceUpdate,
+} from '@/local-db/data-source/saveActivity';
 import { withPlainSaveErrors } from '@/local-db/data-source/saveErrors';
 import { announceWorkspaceChange } from '@/local-db/data-source/workspaceChanges';
 
@@ -163,6 +168,11 @@ export const createDexieDataSource = ({
   ): Promise<TResult> =>
     withPlainSaveErrors(() => database.transaction('rw', table, save));
 
+  const inTrackedTransaction = <TResult>(
+    table: Table<DataSourceRecord, string>,
+    save: () => Promise<TResult>,
+  ): Promise<TResult> => trackDataSourceSave(() => inTransaction(table, save));
+
   const fetchRecords = async (
     objectName: string,
     args: { filter?: DataSourceFindManyArgs['filter'] },
@@ -231,7 +241,7 @@ export const createDexieDataSource = ({
     context: DataSourceContext,
   ): Promise<DataSourceRecord> => {
     const table = tableFor(objectName);
-    const created = await inTransaction(table, async () => {
+    const created = await inTrackedTransaction(table, async () => {
       const normalizedInput = applyDataSourceRecordPosition(
         input,
         needsRecordPositions(input) ? await table.toArray() : [],
@@ -267,13 +277,24 @@ export const createDexieDataSource = ({
     | { saved: DataSourceRecord; writtenFields: string[] }
     | { conflict: SaveConflict };
 
-  const updateOne = async (
+  const updateOne = (
+    objectName: string,
+    id: string,
+    input: Record<string, unknown>,
+    context: DataSourceContext,
+  ): Promise<DataSourceRecord> =>
+    trackDataSourceUpdate(`${objectName}/${id}`, input, (inputToSave) =>
+      saveUpdate(objectName, id, inputToSave, context),
+    );
+
+  const saveUpdate = async (
     objectName: string,
     id: string,
     input: Record<string, unknown>,
     context: DataSourceContext,
   ): Promise<DataSourceRecord> => {
     const table = tableFor(objectName);
+    let hasTakenTheirs = false;
     let pendingInput = input;
     let answered: Record<string, unknown> = {};
     let isDeletionAnswered = false;
@@ -282,7 +303,9 @@ export const createDexieDataSource = ({
     for (;;) {
       const outcome = await inTransaction<UpdateOutcome>(table, async () => {
         const existing = await table.get(id);
-        if (!existing) throw new Error(`${objectName} not found: ${id}`);
+        if (!existing) {
+          throw new RecordNotFoundError(`${objectName} not found: ${id}`);
+        }
 
         if (
           existing.deletedAt &&
@@ -346,11 +369,19 @@ export const createDexieDataSource = ({
       if ('saved' in outcome) {
         bases.noteWritten(objectName, outcome.saved, outcome.writtenFields);
         if (outcome.writtenFields.length > 0) announce(objectName, [id]);
+        // The forms here still show the text that was given up.
+        if (hasTakenTheirs) {
+          announceWorkspaceChange(
+            { databaseName, objectName, recordIds: [id] },
+            { isUnknownHere: true },
+          );
+        }
         return outcome.saved;
       }
 
       const { conflict } = outcome;
       const choice = await askSaveConflict(conflict);
+      if (choice === 'THEIRS') hasTakenTheirs = true;
       const fieldNames = conflict.fields.map(({ name }) => name);
       if (conflict.kind === 'DELETED') {
         isDeletionAnswered = true;
@@ -374,7 +405,7 @@ export const createDexieDataSource = ({
     id: string,
   ): Promise<DataSourceRecord> => {
     const table = tableFor(objectName);
-    const deleted = await inTransaction(table, async () => {
+    const deleted = await inTrackedTransaction(table, async () => {
       const existing = await table.get(id);
       if (!existing) throw new Error(`${objectName} not found: ${id}`);
       const now = new Date().toISOString();
@@ -396,7 +427,9 @@ export const createDexieDataSource = ({
     id: string,
   ): Promise<{ id: string }> => {
     const table = tableFor(objectName);
-    await withPlainSaveErrors(() => table.delete(id));
+    await trackDataSourceSave(() =>
+      withPlainSaveErrors(() => table.delete(id)),
+    );
     announce(objectName, [id]);
     return { id };
   };
@@ -406,7 +439,7 @@ export const createDexieDataSource = ({
     args: DataSourceFindOneArgs,
   ): Promise<Array<{ id: string }>> => {
     const table = tableFor(objectName);
-    const restored = await inTransaction(table, async () => {
+    const restored = await inTrackedTransaction(table, async () => {
       const now = new Date().toISOString();
       const records = (await fetchRecords(objectName, args))
         .filter((record) => Boolean(record.deletedAt))

@@ -1,6 +1,7 @@
 import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useHeldRecord } from '@/local-db/research/components/composer/hooks/useHeldRecord';
 import { ManuscriptExportPanel } from '@/local-db/research/components/ManuscriptExportPanel';
 import { ManuscriptBibliographyPreview } from '@/local-db/research/components/composer/export/ManuscriptBibliographyPreview';
 import {
@@ -45,34 +46,41 @@ export const ManuscriptExportTab = ({
   onSelectJournal,
   onSaveStyleOverrides,
   onNavigateToFix,
-}: ManuscriptExportTabProps) => (
-  <StyledTab>
-    <ManuscriptExportPanel
-      key={`manuscript-export-${manuscript.id}`}
-      bundle={bundle}
-      journals={journals.map((journal) => ({
-        id: journal.id,
-        name: journal.name ?? 'Journal',
-      }))}
-      selectedJournalId={selectedJournalId}
-      onSelectJournal={onSelectJournal}
-      initialStyleOverrides={styleOverrides}
-      onSaveStyleOverrides={onSaveStyleOverrides}
-      materials={{
-        coverLetter: manuscript.coverLetter,
-        highlights: manuscript.highlights,
-        competingInterests: manuscript.competingInterests,
-        suggestedReviewers: manuscript.suggestedReviewers,
-        submissionExtras: manuscript.submissionExtras,
-      }}
-      portableSource={portableSource}
-      onNavigateToFix={onNavigateToFix}
-    />
-    <ManuscriptBibliographyPreview
-      citationKeys={bundle.citedKeys}
-      styleId={style.citationStyleId ?? ''}
-      fallback={bundle.bibliography}
-      references={bundle.sourceInput.references}
-    />
-  </StyledTab>
-);
+}: ManuscriptExportTabProps) => {
+  useHeldRecord('manuscript', {
+    id: manuscript.id,
+    exportStyleOverrides: manuscript.exportStyleOverrides,
+  });
+
+  return (
+    <StyledTab>
+      <ManuscriptExportPanel
+        key={`manuscript-export-${manuscript.id}`}
+        bundle={bundle}
+        journals={journals.map((journal) => ({
+          id: journal.id,
+          name: journal.name ?? 'Journal',
+        }))}
+        selectedJournalId={selectedJournalId}
+        onSelectJournal={onSelectJournal}
+        initialStyleOverrides={styleOverrides}
+        onSaveStyleOverrides={onSaveStyleOverrides}
+        materials={{
+          coverLetter: manuscript.coverLetter,
+          highlights: manuscript.highlights,
+          competingInterests: manuscript.competingInterests,
+          suggestedReviewers: manuscript.suggestedReviewers,
+          submissionExtras: manuscript.submissionExtras,
+        }}
+        portableSource={portableSource}
+        onNavigateToFix={onNavigateToFix}
+      />
+      <ManuscriptBibliographyPreview
+        citationKeys={bundle.citedKeys}
+        styleId={style.citationStyleId ?? ''}
+        fallback={bundle.bibliography}
+        references={bundle.sourceInput.references}
+      />
+    </StyledTab>
+  );
+};

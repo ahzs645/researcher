@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { useManuscriptSaveStatus } from '@/local-db/research/components/composer/ManuscriptSaveStatusContext';
 
 export type ManuscriptSubmissionTracking = {
@@ -78,17 +79,23 @@ const StyledActions = styled.div`
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+const SAVE_SOURCE = 'submission-tracking';
+
 export const ManuscriptSubmissionTrackingPanel = ({
   initialValues,
   onSave,
 }: ManuscriptSubmissionTrackingPanelProps) => {
   const [values, setValues] = useState(initialValues);
   const { markUnsaved, trackSave } = useManuscriptSaveStatus();
+  const { enqueueErrorSnackBar } = useSnackBar();
   const update = (next: Partial<ManuscriptSubmissionTracking>) => {
     setValues((current) => ({ ...current, ...next }));
-    markUnsaved();
+    markUnsaved(SAVE_SOURCE);
   };
-  const save = (nextValues = values) => trackSave(() => onSave(nextValues));
+  const save = (nextValues = values) =>
+    trackSave(() => onSave(nextValues), SAVE_SOURCE).catch(() =>
+      enqueueErrorSnackBar({ message: 'Could not save submission tracking' }),
+    );
 
   return (
     <StyledPanel aria-labelledby="submission-tracking-title">

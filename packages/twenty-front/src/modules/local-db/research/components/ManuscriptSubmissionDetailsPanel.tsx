@@ -45,6 +45,8 @@ const StyledWideField = styled(StyledTitlePageField)`
   grid-column: 1 / -1;
 `;
 
+const SAVE_SOURCE = 'supplement-details';
+
 export const ManuscriptSubmissionDetailsPanel = ({
   initialValues,
   onSave,
@@ -57,7 +59,7 @@ export const ManuscriptSubmissionDetailsPanel = ({
     field: keyof ManuscriptSubmissionDetails,
     value: string,
   ) => {
-    markUnsaved();
+    markUnsaved(SAVE_SOURCE);
     setValues((current) => ({ ...current, [field]: value }));
   };
 
@@ -65,7 +67,7 @@ export const ManuscriptSubmissionDetailsPanel = ({
     if (isSaving) return;
     setIsSaving(true);
     try {
-      await trackSave(() => onSave(values));
+      await trackSave(() => onSave(values), SAVE_SOURCE);
       enqueueSuccessSnackBar({ message: 'Supplement details saved' });
     } catch {
       enqueueErrorSnackBar({ message: 'Could not save supplement details' });

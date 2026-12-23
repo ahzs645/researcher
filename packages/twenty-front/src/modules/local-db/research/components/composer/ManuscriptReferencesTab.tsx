@@ -4,6 +4,7 @@ import { H2Title } from 'twenty-ui/display';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useDeletedSnackBar } from '@/local-db/research/components/composer/hooks/useDeletedSnackBar';
 import { ManuscriptReferencePanel } from '@/local-db/research/components/ManuscriptReferencePanel';
 import { ManuscriptCitationLinkPanel } from '@/local-db/research/components/composer/ManuscriptCitationLinkPanel';
 import { citationStyleTitle } from '@/local-db/research/components/composer/ManuscriptCitationStylePicker';
@@ -119,6 +120,7 @@ export const ManuscriptReferencesTab = ({
 }: ManuscriptReferencesTabProps) => {
   const { enqueueSuccessSnackBar, enqueueErrorSnackBar } = useSnackBar();
   const { enqueueDialog } = useDialogManager();
+  const showDeleted = useDeletedSnackBar();
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isLinkPanelOpen, setIsLinkPanelOpen] = useState(false);
   const occurrences = useMemo(
@@ -169,10 +171,13 @@ export const ManuscriptReferencesTab = ({
 
   const deleteUnusedReferences = async () => {
     try {
-      await onDeleteReferences(unusedReferences.map(({ id }) => id));
-      enqueueSuccessSnackBar({
-        message: `Deleted ${unusedReferences.length} unused reference(s)`,
-      });
+      const deletedIds = unusedReferences.map(({ id }) => id);
+      await onDeleteReferences(deletedIds);
+      showDeleted(
+        'reference',
+        deletedIds,
+        `Deleted ${deletedIds.length} unused reference(s)`,
+      );
     } catch {
       enqueueErrorSnackBar({ message: 'Could not delete unused references' });
     }

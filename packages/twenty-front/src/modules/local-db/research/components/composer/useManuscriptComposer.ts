@@ -295,7 +295,6 @@ export const useManuscriptComposer = () => {
     sectionIdToPersist: string,
     markdown: string,
   ) => {
-    if (!sections.some((section) => section.id === sectionIdToPersist)) return;
     await updateOneRecord({
       objectNameSingular: 'manuscriptSection',
       idToUpdate: sectionIdToPersist,

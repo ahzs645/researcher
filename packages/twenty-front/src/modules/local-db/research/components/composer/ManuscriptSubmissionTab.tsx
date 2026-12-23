@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { H2Title } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useHeldRecord } from '@/local-db/research/components/composer/hooks/useHeldRecord';
 import {
   ManuscriptSubmissionDetailsPanel,
   type ManuscriptSubmissionDetails,
@@ -61,39 +62,51 @@ export const ManuscriptSubmissionTab = ({
   onSaveRequirementValues,
   onSaveRequirements,
   onKeepJournalValue,
-}: ManuscriptSubmissionTabProps) => (
-  <StyledTab>
-    <ManuscriptSubmissionTrackingPanel
-      key={`${manuscript.id}-tracking`}
-      initialValues={{
-        status: manuscript.status ?? 'DRAFTING',
-        submittedAt: manuscript.submissionTracking?.submittedAt ?? '',
-        version: manuscript.submissionTracking?.version ?? '',
-        journalConfirmed:
-          manuscript.submissionTracking?.journalConfirmed === true,
-      }}
-      onSave={onSaveTracking}
-    />
-    <ManuscriptSubmissionRequirementsPanel
-      key={`${manuscript.id}-${template?.id ?? 'no-journal'}`}
-      manuscript={{ ...manuscript, sections }}
-      template={template}
-      isExplicitTarget={isExplicitTarget}
-      onConfirmTargetJournal={onConfirmTargetJournal}
-      onPickTargetJournal={onPickTargetJournal}
-      onSaveValues={onSaveRequirementValues}
-      onSaveRequirements={onSaveRequirements}
-      onKeepJournalValue={onKeepJournalValue}
-    />
-    <H2Title title="Supplement details" />
-    <ManuscriptSubmissionDetailsPanel
-      key={manuscript.id}
-      initialValues={{
-        supplementTitle: manuscript.supplementTitle,
-        supplementAuthorLine: manuscript.supplementAuthorLine,
-        supplementAffiliations: manuscript.supplementAffiliations,
-      }}
-      onSave={onSave}
-    />
-  </StyledTab>
-);
+}: ManuscriptSubmissionTabProps) => {
+  // Only what the forms here copy: the checklist's extra answers are merged
+  // into what is stored each time they are saved.
+  useHeldRecord('manuscript', {
+    id: manuscript.id,
+    status: manuscript.status,
+    supplementTitle: manuscript.supplementTitle,
+    supplementAuthorLine: manuscript.supplementAuthorLine,
+    supplementAffiliations: manuscript.supplementAffiliations,
+  });
+
+  return (
+    <StyledTab>
+      <ManuscriptSubmissionTrackingPanel
+        key={`${manuscript.id}-tracking`}
+        initialValues={{
+          status: manuscript.status ?? 'DRAFTING',
+          submittedAt: manuscript.submissionTracking?.submittedAt ?? '',
+          version: manuscript.submissionTracking?.version ?? '',
+          journalConfirmed:
+            manuscript.submissionTracking?.journalConfirmed === true,
+        }}
+        onSave={onSaveTracking}
+      />
+      <ManuscriptSubmissionRequirementsPanel
+        key={`${manuscript.id}-${template?.id ?? 'no-journal'}`}
+        manuscript={{ ...manuscript, sections }}
+        template={template}
+        isExplicitTarget={isExplicitTarget}
+        onConfirmTargetJournal={onConfirmTargetJournal}
+        onPickTargetJournal={onPickTargetJournal}
+        onSaveValues={onSaveRequirementValues}
+        onSaveRequirements={onSaveRequirements}
+        onKeepJournalValue={onKeepJournalValue}
+      />
+      <H2Title title="Supplement details" />
+      <ManuscriptSubmissionDetailsPanel
+        key={manuscript.id}
+        initialValues={{
+          supplementTitle: manuscript.supplementTitle,
+          supplementAuthorLine: manuscript.supplementAuthorLine,
+          supplementAffiliations: manuscript.supplementAffiliations,
+        }}
+        onSave={onSave}
+      />
+    </StyledTab>
+  );
+};

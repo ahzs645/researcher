@@ -1,11 +1,13 @@
 import { styled } from '@linaria/react';
 import { type KeyboardEvent, useEffect } from 'react';
+import { useBlocker, useNavigate } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 import { getAppPath, isDefined } from 'twenty-shared/utils';
 import { H1Title, IconListDetails } from 'twenty-ui/display';
 import { Button, type SelectOption, TabButton } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useRefreshCount } from '@/local-db/research/components/composer/hooks/useHeldRecord';
 import { addTwentyDataBridgeModeToPath } from '@/local-db/twenty-local/addTwentyDataBridgeModeToPath';
 import { ManuscriptExportTab } from '@/local-db/research/components/composer/ManuscriptExportTab';
 import { ManuscriptListLanding } from '@/local-db/research/components/composer/ManuscriptListLanding';
@@ -19,6 +21,7 @@ import { resolveManuscriptTableStyle } from '@/local-db/research/manuscript/manu
 import { type SubmissionCheckTarget } from '@/local-db/research/manuscript/manuscriptSubmission';
 import { ManuscriptFiguresTab } from '@/local-db/research/components/composer/ManuscriptFiguresTab';
 import { ManuscriptReferencesTab } from '@/local-db/research/components/composer/ManuscriptReferencesTab';
+import { ManuscriptStorageStatus } from '@/local-db/research/components/composer/ManuscriptStorageStatus';
 import { ManuscriptSubmissionTab } from '@/local-db/research/components/composer/ManuscriptSubmissionTab';
 import { ManuscriptTitlePageTab } from '@/local-db/research/components/composer/ManuscriptTitlePageTab';
 import {
@@ -33,6 +36,7 @@ import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import {
   ManuscriptSaveStatusProvider,
+  useManuscriptSaveState,
   useManuscriptSaveStatus,
 } from '@/local-db/research/components/composer/ManuscriptSaveStatusContext';
 import { useDialogManager } from '@/ui/feedback/dialog-manager/hooks/useDialogManager';
@@ -145,11 +149,10 @@ const ManuscriptComposerPageContent = () => {
   const composer = useManuscriptComposer();
   const { enqueueSuccessSnackBar, enqueueErrorSnackBar } = useSnackBar();
   const { enqueueDialog } = useDialogManager();
-  const {
-    state: saveState,
-    discardUnsavedState,
-    retry,
-  } = useManuscriptSaveStatus();
+  const saveState = useManuscriptSaveState();
+  const { discard, flush, getBlocker, retry } = useManuscriptSaveStatus();
+  const reportFailure = (action: Promise<unknown>, message: string) =>
+    void action.catch(() => enqueueErrorSnackBar({ message }));
   const { isImportingNewManuscript, startImportAsNewManuscript } =
     useImportAsNewManuscript({
       onImported: composer.selectManuscript,
@@ -172,37 +175,31 @@ const ManuscriptComposerPageContent = () => {
     setManuscriptComposerTab,
   ]);
 
-  useEffect(() => {
-    if (saveState !== 'unsaved' && saveState !== 'failed') return;
-    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-    };
-    window.addEventListener('beforeunload', warnBeforeLeaving);
-    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
-  }, [saveState]);
-
   const guardUnsavedNavigation = (navigate: () => void) => {
-    if (saveState !== 'unsaved' && saveState !== 'failed') {
+    // Editors save by themselves; only what still needs a decision asks.
+    void flush();
+    const blocker = getBlocker();
+    if (blocker === null) {
       navigate();
       return;
     }
     enqueueDialog({
-      title: saveState === 'failed' ? 'Save failed' : 'Unsaved changes',
+      title: blocker === 'failed' ? 'Save failed' : 'Unsaved changes',
       message:
-        saveState === 'failed'
+        blocker === 'failed'
           ? 'Retry the failed save or discard the local changes before leaving this view.'
           : 'These changes have not been saved. Discard them and continue?',
       buttons: [
         { title: 'Stay' },
-        ...(saveState === 'failed'
-          ? [{ title: 'Retry save', onClick: retry }]
+        ...(blocker === 'failed'
+          ? [{ title: 'Retry save', onClick: () => void retry() }]
           : []),
         {
           title: 'Discard changes',
           accent: 'danger',
           role: 'confirm',
           onClick: () => {
-            discardUnsavedState();
+            discard();
             navigate();
           },
         },
@@ -210,8 +207,30 @@ const ManuscriptComposerPageContent = () => {
     });
   };
 
+  // Links out of the composer, and the browser's back button.
+  const navigateTo = useNavigate();
+  const leaving = useBlocker(({ currentLocation, nextLocation }) => {
+    if (currentLocation.pathname === nextLocation.pathname) return false;
+    void flush();
+    return getBlocker() !== null;
+  });
+
+  useEffect(() => {
+    if (leaving.state !== 'blocked') return;
+    const { location, reset } = leaving;
+    reset();
+    guardUnsavedNavigation(() => void navigateTo(location));
+    // The question belongs to one attempt to leave, not to each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaving.state]);
+
   const selectComposerTab = (tab: ManuscriptComposerTab) =>
     guardUnsavedNavigation(() => setManuscriptComposerTab(tab));
+
+  // Forms that hold a copy of the paper open again when it changed elsewhere.
+  const refreshCount = useRefreshCount(
+    isDefined(composer.manuscript) ? [composer.manuscript.id] : [],
+  );
 
   // Nothing selected yet: list the papers instead of guessing which one to open.
   if (!isDefined(composer.manuscript)) {
@@ -225,7 +244,12 @@ const ManuscriptComposerPageContent = () => {
                 title="Create blank manuscript"
                 variant="secondary"
                 size="small"
-                onClick={() => void composer.createBlankManuscript()}
+                onClick={() =>
+                  reportFailure(
+                    composer.createBlankManuscript(),
+                    'Could not create a manuscript',
+                  )
+                }
               />
               <Button
                 title="Import as new manuscript…"
@@ -343,7 +367,7 @@ const ManuscriptComposerPageContent = () => {
                 title="Retry save"
                 variant="secondary"
                 size="small"
-                onClick={retry}
+                onClick={() => void retry()}
               />
             ) : null}
             <Button
@@ -430,7 +454,10 @@ const ManuscriptComposerPageContent = () => {
               onEditFrontMatter={() => setManuscriptComposerTab('titlePage')}
               onSelectSection={composer.selectSection}
               onChangeSectionPlacement={(sectionId, placement) =>
-                void composer.changeSectionPlacement(sectionId, placement)
+                reportFailure(
+                  composer.changeSectionPlacement(sectionId, placement),
+                  'Could not move section',
+                )
               }
               onPersistSection={composer.persistSection}
               onPersistSectionError={() =>
@@ -438,8 +465,18 @@ const ManuscriptComposerPageContent = () => {
                   message: 'Could not save section changes',
                 })
               }
-              onAddSection={(draft) => void composer.addSection(draft)}
-              onScaffoldSections={() => void composer.scaffoldSections()}
+              onAddSection={(draft) =>
+                reportFailure(
+                  composer.addSection(draft),
+                  'Could not add section',
+                )
+              }
+              onScaffoldSections={() =>
+                reportFailure(
+                  composer.scaffoldSections(),
+                  'Could not add the standard sections',
+                )
+              }
               missingScaffold={composer.missingScaffold}
               onSectionMetadataChanged={() =>
                 void composer.refetchSectionsAndFigures()
@@ -449,7 +486,10 @@ const ManuscriptComposerPageContent = () => {
               onDeleteSection={composer.deleteSection}
               onDuplicateSection={composer.duplicateSection}
               onReorderSection={(sourceId, targetId) =>
-                void composer.reorderSection(sourceId, targetId)
+                reportFailure(
+                  composer.reorderSection(sourceId, targetId),
+                  'Could not reorder section',
+                )
               }
             />
           ) : null}
@@ -468,7 +508,7 @@ const ManuscriptComposerPageContent = () => {
 
           {activeManuscriptComposerTab === 'titlePage' ? (
             <ManuscriptTitlePageTab
-              key={`${manuscript.id}-${composer.sections.find((section) => section.sectionType === 'KEYWORDS')?.id ?? 'no-keywords'}`}
+              key={`${manuscript.id}-${composer.sections.find((section) => section.sectionType === 'KEYWORDS')?.id ?? 'no-keywords'}-${refreshCount}`}
               manuscript={manuscript}
               sections={composer.sections}
               figures={composer.figures}
@@ -505,6 +545,7 @@ const ManuscriptComposerPageContent = () => {
 
           {activeManuscriptComposerTab === 'submission' ? (
             <ManuscriptSubmissionTab
+              key={refreshCount}
               manuscript={manuscript}
               template={effectiveJournal}
               isExplicitTarget={isDefined(linkedJournal)}
@@ -543,6 +584,7 @@ const ManuscriptComposerPageContent = () => {
           isDefined(composer.bundle) &&
           isDefined(composer.portableSource) ? (
             <ManuscriptExportTab
+              key={refreshCount}
               manuscript={manuscript}
               bundle={composer.bundle}
               portableSource={composer.portableSource}
@@ -556,6 +598,7 @@ const ManuscriptComposerPageContent = () => {
             />
           ) : null}
         </StyledTabPanel>
+        <ManuscriptStorageStatus />
       </StyledContent>
     </StyledPage>
   );

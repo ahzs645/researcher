@@ -3,6 +3,7 @@ import { isDefined } from 'twenty-shared/utils';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 import { type Ref } from 'react';
 
+import { useRefreshCount } from '@/local-db/research/components/composer/hooks/useHeldRecord';
 import { ManuscriptSectionEditor } from '@/local-db/research/components/ManuscriptSectionEditor';
 import { ManuscriptSectionMetadataPanel } from '@/local-db/research/components/ManuscriptSectionMetadataPanel';
 import { wordLimitStatus } from '@/local-db/research/manuscript/manuscriptScaffold';
@@ -82,6 +83,7 @@ export const ManuscriptWriteEditor = ({
   sections,
   style,
 }: ManuscriptWriteEditorProps) => {
+  const refreshCount = useRefreshCount(isDefined(section) ? [section.id] : []);
   const wordStatus = isDefined(section)
     ? wordLimitStatus(section.wordCount, section.wordLimit)
     : undefined;
@@ -93,7 +95,7 @@ export const ManuscriptWriteEditor = ({
           <StyledDetails>
             <summary>Details · {section.name ?? 'Untitled section'}</summary>
             <ManuscriptSectionMetadataPanel
-              key={`section-metadata-${section.id}`}
+              key={`section-metadata-${section.id}-${refreshCount}`}
               section={section}
               sections={sections}
               figures={figures}
@@ -113,6 +115,7 @@ export const ManuscriptWriteEditor = ({
             onPersistError={onPersistSectionError}
             onReady={onEditorReady}
             references={references}
+            sectionId={section.id}
             sections={sections}
             style={style}
           />

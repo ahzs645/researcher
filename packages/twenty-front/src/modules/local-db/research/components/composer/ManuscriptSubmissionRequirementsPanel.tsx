@@ -4,6 +4,7 @@ import { useDebouncedCallback } from 'use-debounce';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useManuscriptSaveStatus } from '@/local-db/research/components/composer/ManuscriptSaveStatusContext';
 import { ManuscriptSubmissionRequirementRow } from '@/local-db/research/components/composer/ManuscriptSubmissionRequirementRow';
 import { ManuscriptSubmissionRequirementPicker } from '@/local-db/research/components/composer/ManuscriptSubmissionRequirementPicker';
 import {
@@ -73,6 +74,10 @@ const StyledWarning = styled.div`
   font-size: ${themeCssVariables.font.size.xs};
 `;
 
+const SAVE_SOURCE = 'submission-checklist';
+const SAVE_DELAY_IN_MS = 800;
+const LONGEST_SAVE_DELAY_IN_MS = 3000;
+
 export const ManuscriptSubmissionRequirementsPanel = ({
   manuscript,
   template,
@@ -85,6 +90,7 @@ export const ManuscriptSubmissionRequirementsPanel = ({
 }: ManuscriptSubmissionRequirementsPanelProps) => {
   const { enqueueDialog } = useDialogManager();
   const { enqueueErrorSnackBar } = useSnackBar();
+  const { markUnsaved, trackSave } = useManuscriptSaveStatus();
   const [requirements, setRequirements] = useState(() =>
     parseJournalSubmissionRequirements(template?.submissionRequirements),
   );
@@ -132,13 +138,14 @@ export const ManuscriptSubmissionRequirementsPanel = ({
   const persistValues = useDebouncedCallback(
     (changedValues: SubmissionRequirementValues) => {
       setPendingValues({});
-      void onSaveValues(changedValues).catch(() =>
+      void trackSave(() => onSaveValues(changedValues), SAVE_SOURCE).catch(() =>
         enqueueErrorSnackBar({
           message: 'Could not save submission requirement',
         }),
       );
     },
-    800,
+    SAVE_DELAY_IN_MS,
+    { maxWait: LONGEST_SAVE_DELAY_IN_MS },
   );
 
   useEffect(
@@ -196,13 +203,14 @@ export const ManuscriptSubmissionRequirementsPanel = ({
     if (immediate) {
       persistValues.cancel();
       setPendingValues({});
-      void onSaveValues(changedValues).catch(() =>
+      void trackSave(() => onSaveValues(changedValues), SAVE_SOURCE).catch(() =>
         enqueueErrorSnackBar({
           message: 'Could not resolve submission conflict',
         }),
       );
     } else {
       setPendingValues(changedValues);
+      markUnsaved(SAVE_SOURCE, () => persistValues.flush());
       persistValues(changedValues);
     }
   };

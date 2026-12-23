@@ -12,6 +12,8 @@ export type ManuscriptGraphKitEditorProps = {
   fileName: string;
   applyLabel: string;
   onApply: (source: string) => void;
+  // Called with the chart as it opened, and again on every change.
+  onDraftChange?: (source: string) => void;
   // Absent where the paper's shared style cannot be changed, as in the form
   // that adds a figure.
   onFigureStyleChange?: (figureStyle: FigureStyle | null) => void;
@@ -40,6 +42,7 @@ export const ManuscriptGraphKitEditor = ({
   fileName,
   applyLabel,
   onApply,
+  onDraftChange,
   onFigureStyleChange,
 }: ManuscriptGraphKitEditorProps) => (
   <StyledPanel>
@@ -50,6 +53,7 @@ export const ManuscriptGraphKitEditor = ({
         fileName={fileName}
         applyLabel={applyLabel}
         onApply={onApply}
+        onDraftChange={onDraftChange}
         onFigureStyleChange={onFigureStyleChange}
       />
     </Suspense>

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useManuscriptDraft } from '@/local-db/research/components/composer/hooks/useManuscriptDraft';
 import {
   referenceFormValuesWithEditedCsl,
   type ReferenceFormValues,
@@ -149,8 +150,17 @@ export const ManuscriptReferenceEditor = ({
   saveTitle = 'Save reference',
 }: ManuscriptReferenceEditorProps) => {
   const [values, setValues] = useState(initialValues);
+  const [initialFormValues] = useState(initialValues);
   const [cslError, setCslError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Saving can need an answer first, such as whether to rewrite citations, so
+  // this form only saves when asked to.
+  useManuscriptDraft({
+    source: 'reference-form',
+    value: JSON.stringify(values),
+    isDirty: JSON.stringify(values) !== JSON.stringify(initialFormValues),
+  });
 
   const updateValue = (key: keyof ReferenceFormValues, value: string) => {
     setValues((current) => ({ ...current, [key]: value }));
@@ -178,7 +188,8 @@ export const ManuscriptReferenceEditor = ({
     <StyledForm
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        // What went wrong was already said where the reference is stored.
+        void save().catch(() => undefined);
       }}
     >
       <StyledGrid>

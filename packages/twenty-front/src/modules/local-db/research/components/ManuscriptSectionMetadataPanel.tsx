@@ -3,6 +3,9 @@ import { isDefined } from 'twenty-shared/utils';
 import { Button, type SelectOption } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useDeletedSnackBar } from '@/local-db/research/components/composer/hooks/useDeletedSnackBar';
+import { useHeldRecord } from '@/local-db/research/components/composer/hooks/useHeldRecord';
+import { useSavedInput } from '@/local-db/research/components/composer/hooks/useSavedInput';
 import {
   type FigureLike,
   type SectionLike,
@@ -121,22 +124,44 @@ export const ManuscriptSectionMetadataPanel = ({
   const { updateOneRecord } = useUpdateOneRecord();
   const { enqueueErrorSnackBar } = useSnackBar();
   const { enqueueDialog } = useDialogManager();
+  const showDeleted = useDeletedSnackBar();
   const peers = sections.filter(
     (candidate) => candidate.placement === section.placement,
   );
   const peerIndex = peers.findIndex((candidate) => candidate.id === section.id);
 
-  const updateSection = (values: Record<string, unknown>) => {
-    void updateOneRecord({
-      objectNameSingular: 'manuscriptSection',
-      idToUpdate: section.id,
-      updateOneRecordInput: values,
-    })
-      .then(onChanged)
-      .catch(() =>
-        enqueueErrorSnackBar({ message: 'Could not save section metadata' }),
-      );
+  const updateSection = async (
+    values: Record<string, unknown>,
+  ): Promise<boolean> => {
+    try {
+      await updateOneRecord({
+        objectNameSingular: 'manuscriptSection',
+        idToUpdate: section.id,
+        updateOneRecordInput: values,
+      });
+    } catch {
+      enqueueErrorSnackBar({ message: 'Could not save section metadata' });
+      return false;
+    }
+    onChanged();
+    return true;
   };
+
+  useHeldRecord('manuscriptSection', {
+    id: section.id,
+    name: section.name,
+  });
+  const title = useSavedInput({
+    source: `section:${section.id}:name`,
+    initialValue: section.name ?? '',
+    onSave: (value) => updateSection({ name: value.trim() }),
+  });
+  const wordLimit = useSavedInput({
+    source: `section:${section.id}:wordLimit`,
+    initialValue: String(section.wordLimit ?? ''),
+    onSave: (value) =>
+      updateSection({ wordLimit: value === '' ? null : Number(value) }),
+  });
 
   const moveSection = (direction: -1 | 1) => {
     const adjacent = peers[peerIndex + direction];
@@ -199,10 +224,9 @@ export const ManuscriptSectionMetadataPanel = ({
           Section title
           <StyledInput
             aria-label="Section title"
-            defaultValue={section.name ?? ''}
-            onBlur={(event) =>
-              updateSection({ name: event.target.value.trim() })
-            }
+            value={title.value}
+            onChange={title.onChange}
+            onBlur={title.onBlur}
           />
         </StyledField>
         <StyledField>
@@ -211,13 +235,9 @@ export const ManuscriptSectionMetadataPanel = ({
             aria-label="Section word limit"
             type="number"
             min={0}
-            defaultValue={section.wordLimit ?? ''}
-            onBlur={(event) =>
-              updateSection({
-                wordLimit:
-                  event.target.value === '' ? null : Number(event.target.value),
-              })
-            }
+            value={wordLimit.value}
+            onChange={wordLimit.onChange}
+            onBlur={wordLimit.onBlur}
           />
         </StyledField>
         <Select
@@ -226,7 +246,7 @@ export const ManuscriptSectionMetadataPanel = ({
           fullWidth
           options={SECTION_TYPE_OPTIONS}
           value={section.sectionType ?? 'OTHER'}
-          onChange={(sectionType) => updateSection({ sectionType })}
+          onChange={(sectionType) => void updateSection({ sectionType })}
         />
         <Select
           dropdownId={`section-placement-${section.id}`}
@@ -242,7 +262,7 @@ export const ManuscriptSectionMetadataPanel = ({
           fullWidth
           options={STATUS_OPTIONS}
           value={section.status ?? 'NOT_STARTED'}
-          onChange={(status) => updateSection({ status })}
+          onChange={(status) => void updateSection({ status })}
         />
       </StyledGrid>
       <StyledActions>
@@ -266,7 +286,7 @@ export const ManuscriptSectionMetadataPanel = ({
           size="small"
           disabled={(section.level ?? 1) <= 1}
           onClick={() =>
-            updateSection({ level: Math.max(1, (section.level ?? 1) - 1) })
+            void updateSection({ level: Math.max(1, (section.level ?? 1) - 1) })
           }
         />
         <Button
@@ -275,7 +295,7 @@ export const ManuscriptSectionMetadataPanel = ({
           size="small"
           disabled={(section.level ?? 1) >= 6}
           onClick={() =>
-            updateSection({ level: Math.min(6, (section.level ?? 1) + 1) })
+            void updateSection({ level: Math.min(6, (section.level ?? 1) + 1) })
           }
         />
         <Button
@@ -295,7 +315,7 @@ export const ManuscriptSectionMetadataPanel = ({
           onClick={() =>
             enqueueDialog({
               title: 'Delete section?',
-              message: `Delete ${section.name ?? 'this section'} permanently? ${figures.some((figure) => figure.sectionId === section.id) ? 'Assets assigned to it will remain in the manuscript.' : ''}`,
+              message: `Delete ${section.name ?? 'this section'}? ${figures.some((figure) => figure.sectionId === section.id) ? 'Assets assigned to it will remain in the manuscript.' : ''}`,
               buttons: [
                 { title: 'Cancel' },
                 {
@@ -303,11 +323,19 @@ export const ManuscriptSectionMetadataPanel = ({
                   accent: 'danger',
                   role: 'confirm',
                   onClick: () =>
-                    void onDelete().catch(() =>
-                      enqueueErrorSnackBar({
-                        message: 'Could not delete section',
-                      }),
-                    ),
+                    void onDelete()
+                      .then(() =>
+                        showDeleted(
+                          'manuscriptSection',
+                          [section.id],
+                          `Deleted ${section.name ?? 'the section'}`,
+                        ),
+                      )
+                      .catch(() =>
+                        enqueueErrorSnackBar({
+                          message: 'Could not delete section',
+                        }),
+                      ),
                 },
               ],
             })
@@ -319,7 +347,7 @@ export const ManuscriptSectionMetadataPanel = ({
             aria-label="Include section in export"
             checked={section.includeInExport !== false}
             onChange={(event) =>
-              updateSection({ includeInExport: event.target.checked })
+              void updateSection({ includeInExport: event.target.checked })
             }
           />
           Include in export

@@ -31,6 +31,16 @@ import { useDeleteOneRecord } from '@/object-record/hooks/useDeleteOneRecord';
 import { useFindManyRecords } from '@/object-record/hooks/useFindManyRecords';
 import { useUpdateOneRecord } from '@/object-record/hooks/useUpdateOneRecord';
 import { useDialogManager } from '@/ui/feedback/dialog-manager/hooks/useDialogManager';
+import { getBridgeDataSource } from '@/local-db/data-source/buildBridgeDataSource';
+import { describeSaveError } from '@/local-db/data-source/saveErrors';
+import { announceWorkspaceChange } from '@/local-db/data-source/workspaceChanges';
+import { useDeletedSnackBar } from '@/local-db/research/components/composer/hooks/useDeletedSnackBar';
+import { useManuscriptDraft } from '@/local-db/research/components/composer/hooks/useManuscriptDraft';
+import { useManuscriptSaveStatus } from '@/local-db/research/components/composer/ManuscriptSaveStatusContext';
+import {
+  FigureKeyTakenError,
+  renameFigureKey,
+} from '@/local-db/research/renameFigureKey';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 
 const MANUSCRIPT_TABLE_STYLES: ManuscriptTableStyle[] = [
@@ -112,19 +122,36 @@ export const ManuscriptFigurePanel = ({
     [figures, style, sections],
   );
 
-  const persistFigure = (
+  const { flush } = useManuscriptSaveStatus();
+  const showDeleted = useDeletedSnackBar();
+
+  // The form this fills in is unsaved until its button is pressed.
+  useManuscriptDraft({
+    source: 'new-figure',
+    value: [caption, imageUrl, tableData, equationLatex, diagramSource].join(),
+    isDirty: [caption, imageUrl, tableData, equationLatex, diagramSource].some(
+      (text) => text.trim().length > 0,
+    ),
+  });
+
+  // Answers whether the values were stored, so a form knows what it still
+  // holds.
+  const persistFigure = async (
     figure: FigureLike,
     values: Record<string, unknown>,
-  ) => {
-    void updateOneRecord({
-      objectNameSingular: 'figure',
-      idToUpdate: figure.id,
-      updateOneRecordInput: values,
-    })
-      .then(onChanged)
-      .catch(() =>
-        enqueueErrorSnackBar({ message: 'Could not save figure changes' }),
-      );
+  ): Promise<boolean> => {
+    try {
+      await updateOneRecord({
+        objectNameSingular: 'figure',
+        idToUpdate: figure.id,
+        updateOneRecordInput: values,
+      });
+    } catch {
+      enqueueErrorSnackBar({ message: 'Could not save figure changes' });
+      return false;
+    }
+    onChanged();
+    return true;
   };
 
   const saveFigureStyle = (figureStyle: FigureStyle | null) => {
@@ -142,56 +169,38 @@ export const ManuscriptFigurePanel = ({
       );
   };
 
-  const changeFigureReferenceKey = (
+  const changeFigureReferenceKey = async (
     figure: FigureLike,
     nextReferenceKey: string,
-  ) => {
-    const currentReferenceKey = figure.refKey?.trim() || figure.id;
-    if (
-      figures.some(
-        (candidate) =>
-          candidate.id !== figure.id &&
-          (candidate.refKey?.trim() || candidate.id) === nextReferenceKey,
-      )
-    ) {
-      enqueueErrorSnackBar({ message: 'That reference key is already in use' });
-      return;
-    }
-    const rewriteTokens = (content: string) =>
-      content
-        .replaceAll(`[#${currentReferenceKey}]`, `[#${nextReferenceKey}]`)
-        .replaceAll(
-          `[[asset:${currentReferenceKey}]]`,
-          `[[asset:${nextReferenceKey}]]`,
+  ): Promise<boolean> => {
+    // Text still held by an open form may cite the old key.
+    await flush();
+    const { db } = getBridgeDataSource();
+    try {
+      const changedIds = await renameFigureKey({
+        database: db,
+        figureId: figure.id,
+        nextKey: nextReferenceKey,
+      });
+      for (const [objectName, recordIds] of Object.entries(changedIds)) {
+        announceWorkspaceChange(
+          { databaseName: db.name, objectName, recordIds },
+          { isUnknownHere: true },
         );
-    const changedSections = sections.filter((section) =>
-      (section.content ?? '').includes(currentReferenceKey),
-    );
-    void Promise.all([
-      updateOneRecord({
-        objectNameSingular: 'figure',
-        idToUpdate: figure.id,
-        updateOneRecordInput: { refKey: nextReferenceKey },
-      }),
-      ...changedSections.map((section) =>
-        updateOneRecord({
-          objectNameSingular: 'manuscriptSection',
-          idToUpdate: section.id,
-          updateOneRecordInput: {
-            content: rewriteTokens(section.content ?? ''),
-          },
-        }),
-      ),
-    ])
-      .then(onChanged)
-      .then(() =>
-        enqueueSuccessSnackBar({
-          message: `Updated reference key to #${nextReferenceKey}`,
-        }),
-      )
-      .catch(() =>
-        enqueueErrorSnackBar({ message: 'Could not update reference key' }),
-      );
+      }
+      enqueueSuccessSnackBar({
+        message: `Updated reference key to #${nextReferenceKey}`,
+      });
+      return true;
+    } catch (error) {
+      enqueueErrorSnackBar({
+        message:
+          error instanceof FigureKeyTakenError
+            ? error.message
+            : describeSaveError(error, 'Could not update reference key'),
+      });
+      return false;
+    }
   };
 
   const orderedPeers = (figure: FigureLike) =>
@@ -234,7 +243,7 @@ export const ManuscriptFigurePanel = ({
     const assetLabel = figure.assetKind?.toLowerCase() ?? 'asset';
     enqueueDialog({
       title: `Delete ${assetLabel}?`,
-      message: `Delete ${figure.name ?? `this ${assetLabel}`} permanently? Cross-reference tokens such as [#${figure.refKey ?? figure.id}] will remain as unresolved warnings.`,
+      message: `Delete ${figure.name ?? `this ${assetLabel}`} ? Cross-reference tokens such as [#${figure.refKey ?? figure.id}] will remain as unresolved warnings.`,
       buttons: [
         { title: 'Cancel' },
         {
@@ -245,7 +254,7 @@ export const ManuscriptFigurePanel = ({
             void deleteOneRecord(figure.id)
               .then(onChanged)
               .then(() =>
-                enqueueSuccessSnackBar({ message: 'Deleted figure or table' }),
+                showDeleted('figure', [figure.id], 'Deleted figure or table'),
               )
               .catch(() =>
                 enqueueErrorSnackBar({
@@ -416,7 +425,7 @@ export const ManuscriptFigurePanel = ({
   const replaceFigureImage = async (figure: FigureLike, file: File) => {
     try {
       const imageDataUrl = await fileToDataUrl(file);
-      persistFigure(figure, {
+      await persistFigure(figure, {
         imageUrl: imageDataUrl,
         imageSource: 'UPLOAD',
       });
@@ -467,7 +476,11 @@ export const ManuscriptFigurePanel = ({
             void addFigure(undefined, source);
           }}
           onUpload={(file) => {
-            void fileToDataUrl(file).then((dataUrl) => addFigure(dataUrl));
+            void fileToDataUrl(file)
+              .then((dataUrl) => addFigure(dataUrl))
+              .catch(() =>
+                enqueueErrorSnackBar({ message: 'Could not read that file' }),
+              );
           }}
         />
       ) : null}

@@ -1,7 +1,7 @@
 import { blankChart } from '@ahzs645/graph-kit/editor';
 import { ChartEditor } from '@ahzs645/graph-kit/react/ChartEditor';
 import { type Figure } from '@ahzs645/graph-kit/report';
-import { useCallback, useMemo } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo } from 'react';
 
 import { type ManuscriptGraphKitEditorProps } from '@/local-db/research/components/ManuscriptGraphKitEditor';
 import { ManuscriptGraphKitToolbar } from '@/local-db/research/components/ManuscriptGraphKitToolbar';
@@ -16,6 +16,26 @@ import {
 
 type ManuscriptGraphKitChartEditorProps = ManuscriptGraphKitEditorProps;
 
+// The chart editor keeps the figure to itself and only shows it to its
+// toolbar, so that is where unsaved changes can be seen.
+const ChartDraftReporter = ({
+  children,
+  source,
+  onDraftChange,
+}: {
+  children: ReactNode;
+  source: string;
+  onDraftChange?: (source: string) => void;
+}) => {
+  useEffect(() => {
+    onDraftChange?.(source);
+    // Only a changed chart is news; the callback is new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source]);
+
+  return <>{children}</>;
+};
+
 // GraphKit's own editor, so every option it gains appears here too. The figure
 // is opened as it looks in the paper, shared style included, and saved with
 // only what is its own.
@@ -25,6 +45,7 @@ export const ManuscriptGraphKitChartEditor = ({
   fileName,
   applyLabel,
   onApply,
+  onDraftChange,
   onFigureStyleChange,
 }: ManuscriptGraphKitChartEditorProps) => {
   const figureStyle = useMemo(
@@ -65,13 +86,18 @@ export const ManuscriptGraphKitChartEditor = ({
         onApply(writeGraphKitSource(withoutFigureStyle(figure, figureStyle)))
       }
       toolbar={(figure, change) => (
-        <ManuscriptGraphKitToolbar
-          figure={figure}
-          figureStyle={figureStyle}
-          style={style}
-          onChange={change}
-          onFigureStyleChange={onFigureStyleChange}
-        />
+        <ChartDraftReporter
+          source={writeGraphKitSource(withoutFigureStyle(figure, figureStyle))}
+          onDraftChange={onDraftChange}
+        >
+          <ManuscriptGraphKitToolbar
+            figure={figure}
+            figureStyle={figureStyle}
+            style={style}
+            onChange={change}
+            onFigureStyleChange={onFigureStyleChange}
+          />
+        </ChartDraftReporter>
       )}
     />
   );

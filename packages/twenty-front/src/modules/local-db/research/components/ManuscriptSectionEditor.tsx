@@ -2,11 +2,10 @@ import { BlockNoteView } from '@blocknote/mantine';
 import { SuggestionMenuController, useCreateBlockNote } from '@blocknote/react';
 import { styled } from '@linaria/react';
 import { useContext, useEffect, useRef, useState, type Ref } from 'react';
-import { useDebouncedCallback } from 'use-debounce';
 import { ThemeContext, themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptEditorContextProvider } from '@/local-db/research/components/editor/ManuscriptEditorContext';
-import { useManuscriptSaveStatus } from '@/local-db/research/components/composer/ManuscriptSaveStatusContext';
+import { useSectionAutosave } from '@/local-db/research/components/editor/useSectionAutosave';
 import { ManuscriptEditorPopover } from '@/local-db/research/components/editor/ManuscriptEditorPopover';
 import {
   ManuscriptCrossRefPicker,
@@ -17,10 +16,6 @@ import {
   getManuscriptReferenceSuggestionItems,
   getManuscriptSlashMenuItems,
 } from '@/local-db/research/components/editor/manuscriptEditorSuggestionMenus';
-import {
-  manuscriptBlocksToMarkdown,
-  markdownToManuscriptBlocks,
-} from '@/local-db/research/manuscript/manuscriptEditorContent';
 import {
   type FigureLike,
   type JournalStyle,
@@ -49,6 +44,8 @@ type ManuscriptSectionEditorProps = {
   onReady?: () => void;
   references: ReferenceLike[];
   readonly?: boolean;
+  // The stored section, so changes made to it in another tab are noticed.
+  sectionId?: string;
   sections?: SectionLike[];
   style: JournalStyle;
 };
@@ -86,51 +83,30 @@ export const ManuscriptSectionEditor = ({
   onReady,
   references,
   readonly = false,
+  sectionId,
   sections,
   style,
 }: ManuscriptSectionEditorProps) => {
   const { colorScheme } = useContext(ThemeContext);
-  const { trackSave } = useManuscriptSaveStatus();
   const editor = useCreateBlockNote({ schema: MANUSCRIPT_EDITOR_SCHEMA });
   const insertionPickerAnchorRef = useRef<HTMLDivElement>(null);
-  const [mountedOnPersist] = useState(() => onPersist);
   const [insertionPicker, setInsertionPicker] = useState<
     'citation' | 'crossReference' | 'asset' | null
   >(null);
-  // Don't persist the (lossy) re-serialization while loading the initial
-  // content — only once the user actually edits.
-  const [isLoaded, setIsLoaded] = useState(false);
+  const { handleChange } = useSectionAutosave({
+    editor,
+    initialMarkdown,
+    onPersist,
+    onPersistError,
+    sectionId,
+  });
 
   useEffect(() => {
-    // BlockNote's markdown ⇄ blocks methods are synchronous in this version.
-    const blocks = markdownToManuscriptBlocks(
-      editor,
-      initialMarkdown.length > 0 ? initialMarkdown : '',
-    );
-    if (blocks.length > 0) {
-      editor.replaceBlocks(editor.document, blocks);
-    }
-    setIsLoaded(true);
     const animationFrameId = requestAnimationFrame(() => onReady?.());
     return () => cancelAnimationFrame(animationFrameId);
     // Mount-once: the parent remounts via `key` when the section changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const persist = useDebouncedCallback(() => {
-    void trackSave(() =>
-      Promise.resolve(
-        mountedOnPersist(manuscriptBlocksToMarkdown(editor, editor.document)),
-      ),
-    ).catch(onPersistError);
-  }, 800);
-
-  useEffect(
-    () => () => {
-      persist.flush();
-    },
-    [persist],
-  );
 
   return (
     <ManuscriptEditorContextProvider
@@ -151,9 +127,7 @@ export const ManuscriptSectionEditor = ({
           editable={!readonly}
           slashMenu={false}
           theme={colorScheme === 'light' ? 'light' : 'dark'}
-          onChange={() => {
-            if (isLoaded) persist();
-          }}
+          onChange={handleChange}
         >
           <SuggestionMenuController
             triggerCharacter="/"

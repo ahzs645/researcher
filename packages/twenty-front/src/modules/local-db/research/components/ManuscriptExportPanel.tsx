@@ -62,6 +62,8 @@ const StyledPanel = styled.div`
   gap: ${themeCssVariables.spacing[3]};
 `;
 
+const SAVE_SOURCE = 'export-settings';
+
 export const ManuscriptExportPanel = ({
   bundle,
   journals,
@@ -116,7 +118,7 @@ export const ManuscriptExportPanel = ({
   };
 
   const updateStyleOverrides = (updates: ManuscriptExportStyleOverrides) => {
-    markUnsaved();
+    markUnsaved(SAVE_SOURCE);
     setStyleOverrides((current) => {
       let next = { ...current, ...updates };
       for (const key of CITATION_MODE_SETTING_KEYS) {
@@ -137,7 +139,7 @@ export const ManuscriptExportPanel = ({
     setStyleOverrides(next);
     setIsSavingSettings(true);
     try {
-      await trackSave(() => onSaveStyleOverrides(next));
+      await trackSave(() => onSaveStyleOverrides(next), SAVE_SOURCE);
       enqueueSuccessSnackBar({ message: 'Citation style updated' });
     } catch {
       setStyleOverrides(previous);
@@ -151,7 +153,7 @@ export const ManuscriptExportPanel = ({
     if (isSavingSettings) return;
     setIsSavingSettings(true);
     try {
-      await trackSave(() => onSaveStyleOverrides(styleOverrides));
+      await trackSave(() => onSaveStyleOverrides(styleOverrides), SAVE_SOURCE);
       enqueueSuccessSnackBar({ message: 'Export settings saved' });
     } catch {
       enqueueErrorSnackBar({ message: 'Could not save export settings' });
@@ -164,7 +166,7 @@ export const ManuscriptExportPanel = ({
     if (isSavingSettings) return;
     setIsSavingSettings(true);
     try {
-      await trackSave(() => onSaveStyleOverrides({}));
+      await trackSave(() => onSaveStyleOverrides({}), SAVE_SOURCE);
       setStyleOverrides({});
       enqueueSuccessSnackBar({ message: 'Journal defaults restored' });
     } catch {

@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { type KeyboardEvent, useMemo } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useRefreshCount } from '@/local-db/research/components/composer/hooks/useHeldRecord';
 import { ManuscriptFigureExpandedEditor } from '@/local-db/research/components/ManuscriptFigureExpandedEditor';
 import { useManuscriptDiagramSvg } from '@/local-db/research/hooks/useManuscriptDiagramSvg';
 import { type ManuscriptTableStyle } from '@/local-db/research/manuscript/manuscriptDocxTable';
@@ -31,11 +32,11 @@ type ManuscriptFigureListItemProps = {
   onDelete: () => void;
   onToggle: () => void;
   onSelectSection: (sectionId: string) => void;
-  onPersist: (values: Record<string, unknown>) => void;
+  onPersist: (values: Record<string, unknown>) => Promise<boolean>;
   onMove: (direction: -1 | 1) => void;
   onPlotTable: () => void;
   onReplaceImage: (file: File) => void;
-  onChangeReferenceKey: (refKey: string) => void;
+  onChangeReferenceKey: (refKey: string) => Promise<boolean>;
   onFigureStyleChange: (figureStyle: FigureStyle | null) => void;
 };
 
@@ -173,6 +174,7 @@ export const ManuscriptFigureListItem = ({
   onFigureStyleChange,
 }: ManuscriptFigureListItemProps) => {
   const image = resolveFigureImage(figure);
+  const refreshCount = useRefreshCount([figure.id]);
   const isDiagramFigure =
     typeof figure.diagramSource === 'string' &&
     figure.diagramSource.trim().length > 0;
@@ -254,6 +256,7 @@ export const ManuscriptFigureListItem = ({
 
       {isExpanded ? (
         <ManuscriptFigureExpandedEditor
+          key={refreshCount}
           figure={figure}
           sections={sections}
           peerIndex={peerIndex}

@@ -6,6 +6,9 @@ import { themeCssVariables } from 'twenty-ui/theme-constants';
 import { ManuscriptDiagramEditor } from '@/local-db/research/components/ManuscriptDiagramEditor';
 import { ManuscriptFigureMetadataFields } from '@/local-db/research/components/ManuscriptFigureMetadataFields';
 import { ManuscriptGraphKitEditor } from '@/local-db/research/components/ManuscriptGraphKitEditor';
+import { useHeldRecord } from '@/local-db/research/components/composer/hooks/useHeldRecord';
+import { useManuscriptDraft } from '@/local-db/research/components/composer/hooks/useManuscriptDraft';
+import { useSavedInput } from '@/local-db/research/components/composer/hooks/useSavedInput';
 import { ManuscriptTableEditor } from '@/local-db/research/components/ManuscriptTableEditor';
 import {
   equationValidationError,
@@ -38,11 +41,11 @@ type ManuscriptFigureExpandedEditorProps = {
   tableStyle: ManuscriptTableStyle;
   style: JournalStyle;
   onDelete: () => void;
-  onPersist: (values: Record<string, unknown>) => void;
+  onPersist: (values: Record<string, unknown>) => Promise<boolean>;
   onMove: (direction: -1 | 1) => void;
   onPlotTable: () => void;
   onReplaceImage: (file: File) => void;
-  onChangeReferenceKey: (refKey: string) => void;
+  onChangeReferenceKey: (refKey: string) => Promise<boolean>;
   onFigureStyleChange: (figureStyle: FigureStyle | null) => void;
 };
 
@@ -57,6 +60,9 @@ const CHART_KIND_OPTIONS: SelectOption<ChartKind>[] = [
 ];
 
 const UNASSIGNED_SECTION = '__UNASSIGNED__';
+
+const isValidReferenceKey = (key: string): boolean =>
+  /^[A-Za-z0-9:._-]+$/.test(key);
 
 // A chart figure is a FIGURE-kind record whose pixels we rendered from a data
 // grid — those stay re-plottable instead of becoming a dead PNG.
@@ -200,10 +206,89 @@ export const ManuscriptFigureExpandedEditor = ({
   const [nameDraft, setNameDraft] = useState(
     figure.name?.trim() || deriveFigureNameFromCaption(figure.caption ?? ''),
   );
-  const [refKeyDraft, setRefKeyDraft] = useState(
-    figure.refKey?.trim() || figure.id,
-  );
-  const refKeyIsValid = /^[A-Za-z0-9:._-]+$/.test(refKeyDraft.trim());
+  // Null until the chart editor has loaded and says what it opened with.
+  const [graphDraft, setGraphDraft] = useState<string | null>(null);
+  const [saved, setSaved] = useState({
+    caption: captionDraft,
+    name: nameDraft,
+    tableData: tableDraft,
+    diagramSource: diagramDraft,
+    equationLatex: equationDraft,
+    graph: null as string | null,
+  });
+  const isChart = isChartFigure(figure);
+  const graphSource =
+    graphDraft !== null && graphDraft !== saved.graph ? graphDraft : null;
+
+  useHeldRecord('figure', figure);
+
+  const refKeyInput = useSavedInput({
+    source: `figure:${figure.id}:refKey`,
+    initialValue: figure.refKey?.trim() || figure.id,
+    onSave: (value) => {
+      const nextKey = value.trim();
+      return isValidReferenceKey(nextKey)
+        ? onChangeReferenceKey(nextKey)
+        : Promise.resolve(false);
+    },
+  });
+  const refKeyIsValid = isValidReferenceKey(refKeyInput.value.trim());
+
+  // Stores the texts that differ from what is stored, whichever they are.
+  const persistDrafts = async (
+    drafts: Partial<typeof saved>,
+  ): Promise<boolean> => {
+    const { graph, ...fields } = drafts;
+    const values: Record<string, unknown> = { ...fields };
+    const nextDiagram = graph ?? fields.diagramSource?.trim();
+    if (nextDiagram !== undefined) {
+      values.diagramSource = nextDiagram;
+      values.imageSource = 'DIAGRAM';
+      // A stale raster would win over the new source at export.
+      values.imageUrl = '';
+    }
+    if (isChart && fields.tableData !== undefined) {
+      const png = await chartPngFromTable(
+        fields.tableData,
+        chartKindDraft,
+        captionDraft || undefined,
+      ).catch(() => null);
+      if (png !== null) values.imageUrl = png;
+    }
+    const isStored = await onPersist(values);
+    if (isStored) setSaved((current) => ({ ...current, ...drafts }));
+    return isStored;
+  };
+
+  const collectDrafts = (): Partial<typeof saved> => ({
+    ...(captionDraft !== saved.caption ? { caption: captionDraft } : {}),
+    ...(nameDraft !== saved.name ? { name: nameDraft } : {}),
+    ...(tableDraft !== saved.tableData ? { tableData: tableDraft } : {}),
+    ...(diagramDraft !== saved.diagramSource
+      ? { diagramSource: diagramDraft }
+      : {}),
+    ...(equationDraft !== saved.equationLatex
+      ? { equationLatex: equationDraft }
+      : {}),
+    ...(graphSource !== null ? { graph: graphSource } : {}),
+  });
+
+  useManuscriptDraft({
+    source: `figure:${figure.id}`,
+    value: [
+      captionDraft,
+      nameDraft,
+      tableDraft,
+      diagramDraft,
+      equationDraft,
+      graphSource,
+    ].join(),
+    isDirty: Object.keys(collectDrafts()).length > 0,
+    save: () => {
+      const drafts = collectDrafts();
+      if (Object.keys(drafts).length > 0) return persistDrafts(drafts);
+    },
+  });
   const sectionOptions: SelectOption<string>[] = [
     { value: UNASSIGNED_SECTION, label: 'End of document' },
     ...sections
@@ -243,14 +328,16 @@ export const ManuscriptFigureExpandedEditor = ({
       nextCaption: caption,
     });
 
+    if (captionDraft === saved.caption && nameDraft === saved.name) return;
     setCaptionDraft(caption);
     setNameDraft(name);
-    onPersist({ caption, name });
+    void persistDrafts({ caption, name });
   };
   const persistName = () => {
     const name = nameDraft.trim();
+    if (name === saved.name) return;
     setNameDraft(name);
-    onPersist({ name });
+    void persistDrafts({ name });
   };
 
   return (
@@ -274,7 +361,7 @@ export const ManuscriptFigureExpandedEditor = ({
             options={sectionOptions}
             value={figure.sectionId ?? UNASSIGNED_SECTION}
             onChange={(value) =>
-              onPersist({
+              void onPersist({
                 sectionId: value === UNASSIGNED_SECTION ? null : value,
               })
             }
@@ -288,7 +375,7 @@ export const ManuscriptFigureExpandedEditor = ({
             options={PLACEMENT_OPTIONS}
             value={figure.placement ?? 'MAIN'}
             onChange={(value) =>
-              onPersist({ placement: value, sectionId: null })
+              void onPersist({ placement: value, sectionId: null })
             }
           />
         </StyledSelectField>
@@ -316,17 +403,9 @@ export const ManuscriptFigureExpandedEditor = ({
               <StyledInput
                 aria-label={`${figure.label} reference key`}
                 aria-invalid={!refKeyIsValid}
-                value={refKeyDraft}
-                onChange={(event) => setRefKeyDraft(event.target.value)}
-                onBlur={() => {
-                  const nextKey = refKeyDraft.trim();
-                  if (
-                    refKeyIsValid &&
-                    nextKey !== (figure.refKey?.trim() || figure.id)
-                  ) {
-                    onChangeReferenceKey(nextKey);
-                  }
-                }}
+                value={refKeyInput.value}
+                onChange={refKeyInput.onChange}
+                onBlur={refKeyInput.onBlur}
               />
             </StyledField>
             {figure.assetKind !== 'TABLE' ? (
@@ -397,8 +476,8 @@ export const ManuscriptFigureExpandedEditor = ({
               variant="primary"
               accent="blue"
               size="small"
-              disabled={tableDraft === (figure.tableData ?? '')}
-              onClick={() => onPersist({ tableData: tableDraft })}
+              disabled={tableDraft === saved.tableData}
+              onClick={() => void persistDrafts({ tableData: tableDraft })}
             />
             <Button
               title="Plot as chart"
@@ -410,7 +489,7 @@ export const ManuscriptFigureExpandedEditor = ({
           </StyledActions>
         </>
       ) : null}
-      {isChartFigure(figure) ? (
+      {isChart ? (
         <>
           <ManuscriptTableEditor
             markdown={tableDraft}
@@ -445,9 +524,23 @@ export const ManuscriptFigureExpandedEditor = ({
                       });
                       return;
                     }
-                    onPersist({ tableData: tableDraft, imageUrl: png });
-                    enqueueSuccessSnackBar({ message: 'Chart re-plotted' });
+                    return onPersist({
+                      tableData: tableDraft,
+                      imageUrl: png,
+                    }).then((isStored) => {
+                      if (!isStored) return;
+                      setSaved((current) => ({
+                        ...current,
+                        tableData: tableDraft,
+                      }));
+                      enqueueSuccessSnackBar({ message: 'Chart re-plotted' });
+                    });
                   })
+                  .catch(() =>
+                    enqueueErrorSnackBar({
+                      message: 'Could not plot this table',
+                    }),
+                  )
                   .finally(() => setIsReplotting(false));
               }}
             />
@@ -460,15 +553,19 @@ export const ManuscriptFigureExpandedEditor = ({
           style={style}
           fileName={figure.refKey?.trim() || 'figure'}
           applyLabel="Save figure"
-          onApply={(diagramSource) => {
-            onPersist({
-              diagramSource,
-              imageSource: 'DIAGRAM',
-              // A stale raster would win over the new source at export.
-              imageUrl: '',
-            });
-            enqueueSuccessSnackBar({ message: `Saved ${figure.label}` });
+          onDraftChange={(source) => {
+            setGraphDraft(source);
+            setSaved((current) =>
+              current.graph === null ? { ...current, graph: source } : current,
+            );
           }}
+          onApply={(source) =>
+            void persistDrafts({ graph: source }).then((isStored) => {
+              if (isStored) {
+                enqueueSuccessSnackBar({ message: `Saved ${figure.label}` });
+              }
+            })
+          }
           onFigureStyleChange={onFigureStyleChange}
         />
       ) : isDiagramFigure(figure) ? (
@@ -483,16 +580,9 @@ export const ManuscriptFigureExpandedEditor = ({
               variant="primary"
               accent="blue"
               size="small"
-              disabled={
-                diagramDraft.trim() === (figure.diagramSource ?? '').trim()
-              }
+              disabled={diagramDraft.trim() === saved.diagramSource.trim()}
               onClick={() =>
-                onPersist({
-                  diagramSource: diagramDraft.trim(),
-                  imageSource: 'DIAGRAM',
-                  // A stale raster would win over the new source at export.
-                  imageUrl: '',
-                })
+                void persistDrafts({ diagramSource: diagramDraft })
               }
             />
           </StyledActions>
@@ -519,10 +609,12 @@ export const ManuscriptFigureExpandedEditor = ({
               accent="blue"
               size="small"
               disabled={
-                equationDraft === (figure.equationLatex ?? '') ||
+                equationDraft === saved.equationLatex ||
                 equationValidationError(equationDraft) !== null
               }
-              onClick={() => onPersist({ equationLatex: equationDraft })}
+              onClick={() =>
+                void persistDrafts({ equationLatex: equationDraft })
+              }
             />
           </StyledActions>
         </>

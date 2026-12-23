@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { H2Title } from 'twenty-ui/display';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useHeldRecord } from '@/local-db/research/components/composer/hooks/useHeldRecord';
 import {
   type ManuscriptRecord,
   type SectionRecord,
@@ -117,10 +118,20 @@ export const ManuscriptTitlePageTab = ({
   ]);
   const [lastSyncedSignature, setLastSyncedSignature] =
     useState(recordSignature);
+  const [shownSignature, setShownSignature] = useState(recordSignature);
+  useHeldRecord('manuscript', manuscript, shownSignature);
+  useHeldRecord(
+    'manuscriptSection',
+    keywordsSection === undefined
+      ? undefined
+      : { id: keywordsSection.id, content: keywordsSection.content },
+    shownSignature,
+  );
   useEffect(() => {
     if (recordSignature === lastSyncedSignature) return;
     setLastSyncedSignature(recordSignature);
     if (isDirty) return;
+    setShownSignature(recordSignature);
     setName(manuscript.name ?? '');
     setContributors({
       authorLine: manuscript.authorLine ?? '',

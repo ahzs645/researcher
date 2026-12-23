@@ -2,6 +2,8 @@ import { styled } from '@linaria/react';
 import { useState } from 'react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { useDeletedSnackBar } from '@/local-db/research/components/composer/hooks/useDeletedSnackBar';
+import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
 import {
   defaultDuplicateResolution,
   type DuplicateSectionGroup,
@@ -161,6 +163,20 @@ const DuplicateSectionGroupReview = ({
     ),
   );
   const { enqueueDialog } = useDialogManager();
+  const { enqueueErrorSnackBar } = useSnackBar();
+  const showDeleted = useDeletedSnackBar();
+  const deleteSections = async (sectionIds: string[]) => {
+    try {
+      await onDeleteSections(sectionIds);
+      showDeleted(
+        'manuscriptSection',
+        sectionIds,
+        `Deleted ${sectionIds.length} duplicate section${sectionIds.length === 1 ? '' : 's'}`,
+      );
+    } catch {
+      enqueueErrorSnackBar({ message: 'Could not delete the duplicates' });
+    }
+  };
   const sectionIdsToDelete = group.sections
     .filter(({ id }) => choices[id] === 'remove')
     .map(({ id }) => id);
@@ -185,7 +201,7 @@ const DuplicateSectionGroupReview = ({
                   title: 'Delete',
                   accent: 'danger',
                   role: 'confirm',
-                  onClick: () => void onDeleteSections(sectionIdsToDelete),
+                  onClick: () => void deleteSections(sectionIdsToDelete),
                 },
               ],
             })

@@ -16,6 +16,7 @@ import { ErrorMessageEffect } from '@/error-handler/components/ErrorMessageEffec
 import { PromiseRejectionEffect } from '@/error-handler/components/PromiseRejectionEffect';
 import { BridgeApolloCoreProvider } from '@/local-db/data-source/BridgeApolloCoreProvider';
 import { BridgeApolloMetadataProvider } from '@/local-db/data-source/BridgeApolloMetadataProvider';
+import { WorkspaceSaveGuard } from '@/local-db/data-source/components/WorkspaceSaveGuard';
 import { ResearchWorkspaceSetupModal } from '@/local-db/research/components/ResearchWorkspaceSetupModal';
 import { ConvexBridgeConfigError } from '@/local-db/twenty-local/ConvexBridgeConfigError';
 import {
@@ -128,6 +129,7 @@ export const AppRouterProviders = () => {
                                   <PageFavicon />
                                   <Outlet />
                                   <ResearchWorkspaceSetupModal />
+                                  {isBridgeMode ? <WorkspaceSaveGuard /> : null}
                                   <GlobalFilePreviewModal />
                                   <CommandMenuConfirmationModalManager />
                                   <CommandRunner />

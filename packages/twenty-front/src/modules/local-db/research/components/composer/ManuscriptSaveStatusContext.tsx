@@ -1,91 +1,61 @@
 import {
   createContext,
   type ReactNode,
-  useCallback,
   useContext,
-  useRef,
+  useEffect,
   useState,
+  useSyncExternalStore,
 } from 'react';
 
-export type ManuscriptSaveState = 'saved' | 'saving' | 'unsaved' | 'failed';
+import {
+  createManuscriptSaveStatusStore,
+  type ManuscriptSaveState,
+  type ManuscriptSaveStatusStore,
+} from '@/local-db/research/components/composer/manuscriptSaveStatusStore';
 
-type SaveOperation = () => Promise<unknown>;
-
-type ManuscriptSaveStatusContextValue = {
-  state: ManuscriptSaveState;
-  markUnsaved: () => void;
-  discardUnsavedState: () => void;
-  retry: () => void;
-  trackSave: <T>(operation: () => Promise<T>) => Promise<T>;
-};
-
-const defaultValue: ManuscriptSaveStatusContextValue = {
-  state: 'saved',
-  markUnsaved: () => undefined,
-  discardUnsavedState: () => undefined,
-  retry: () => undefined,
-  trackSave: (operation) => operation(),
-};
-
-const ManuscriptSaveStatusContext =
-  createContext<ManuscriptSaveStatusContextValue>(defaultValue);
+// Outside a composer nothing shows the status, but saving works the same.
+const ManuscriptSaveStatusContext = createContext<ManuscriptSaveStatusStore>(
+  createManuscriptSaveStatusStore(),
+);
 
 export const ManuscriptSaveStatusProvider = ({
   children,
 }: {
   children: ReactNode;
 }) => {
-  const [state, setState] = useState<ManuscriptSaveState>('saved');
-  // Async saves need a synchronous generation counter so older completions
-  // cannot overwrite a newer dirty or failed state.
-  // oxlint-disable-next-line twenty/no-state-useref
-  const latestOperationId = useRef(0);
-  // Retry must retain the exact rejected operation without causing a render.
-  // oxlint-disable-next-line twenty/no-state-useref
-  const retryOperation = useRef<SaveOperation | null>(null);
+  const [store] = useState(createManuscriptSaveStatusStore);
 
-  const trackSave = useCallback(
-    async <T,>(operation: () => Promise<T>): Promise<T> => {
-      const operationId = latestOperationId.current + 1;
-      latestOperationId.current = operationId;
-      retryOperation.current = operation;
-      setState('saving');
-      try {
-        const result = await operation();
-        if (latestOperationId.current === operationId) setState('saved');
-        return result;
-      } catch (error) {
-        if (latestOperationId.current === operationId) setState('failed');
-        throw error;
-      }
-    },
-    [],
-  );
-
-  const markUnsaved = useCallback(() => {
-    latestOperationId.current += 1;
-    setState('unsaved');
-  }, []);
-
-  const discardUnsavedState = useCallback(() => {
-    latestOperationId.current += 1;
-    retryOperation.current = null;
-    setState('saved');
-  }, []);
-
-  const retry = useCallback(() => {
-    const operation = retryOperation.current;
-    if (operation !== null) void trackSave(operation).catch(() => undefined);
-  }, [trackSave]);
+  useEffect(() => {
+    const saveNow = () => void store.flush();
+    const saveWhenHidden = () => {
+      if (document.visibilityState === 'hidden') saveNow();
+    };
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      saveNow();
+      // The save has only just started, so the page has to stay for it.
+      if (store.getState() !== 'saved') event.preventDefault();
+    };
+    document.addEventListener('visibilitychange', saveWhenHidden);
+    window.addEventListener('pagehide', saveNow);
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+    return () => {
+      document.removeEventListener('visibilitychange', saveWhenHidden);
+      window.removeEventListener('pagehide', saveNow);
+      window.removeEventListener('beforeunload', warnBeforeLeaving);
+    };
+  }, [store]);
 
   return (
-    <ManuscriptSaveStatusContext.Provider
-      value={{ state, markUnsaved, discardUnsavedState, retry, trackSave }}
-    >
+    <ManuscriptSaveStatusContext.Provider value={store}>
       {children}
     </ManuscriptSaveStatusContext.Provider>
   );
 };
 
-export const useManuscriptSaveStatus = () =>
+export const useManuscriptSaveStatus = (): ManuscriptSaveStatusStore =>
   useContext(ManuscriptSaveStatusContext);
+
+export const useManuscriptSaveState = (): ManuscriptSaveState => {
+  const store = useManuscriptSaveStatus();
+  return useSyncExternalStore(store.subscribe, store.getState);
+};

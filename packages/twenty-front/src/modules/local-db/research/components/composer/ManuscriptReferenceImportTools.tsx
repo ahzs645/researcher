@@ -146,6 +146,8 @@ export const ManuscriptReferenceImportTools = ({
       const result = await createFromDrafts(drafts);
       summarize(result.addedCount, result.duplicateCount, '');
       setPasteText('');
+    } catch {
+      enqueueErrorSnackBar({ message: 'Could not import these references' });
     } finally {
       setIsBusy(false);
     }

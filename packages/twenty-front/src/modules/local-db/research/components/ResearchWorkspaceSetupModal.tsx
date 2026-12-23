@@ -10,6 +10,7 @@ import {
   getBridgeWorkspaceSetup,
   setBridgeWorkspaceSetup,
 } from '@/local-db/data-source/bridgeSystemStore';
+import { isBridgeDemoOpen } from '@/local-db/data-source/buildBridgeDataSource';
 import { RESEARCH_BACKUP_PATH } from '@/local-db/research/researchMetadataBuilder';
 import { type WorkspaceMode } from '@/local-db/research/researchObjectModel';
 import { getTwentyDataBridgeConfig } from '@/local-db/twenty-local/getTwentyDataBridgeConfig';
@@ -201,12 +202,15 @@ export const ResearchWorkspaceSetupModal = () => {
               disabled={isSubmitting}
               onClick={() => handleChoose('SOLO')}
             />
-            <Button
-              title="Import a backup…"
-              variant="tertiary"
-              disabled={isSubmitting}
-              onClick={() => void handleImportBackup()}
-            />
+            {/* A backup belongs in the person's own workspace, not the demo. */}
+            {!isBridgeDemoOpen() ? (
+              <Button
+                title="Import a backup…"
+                variant="tertiary"
+                disabled={isSubmitting}
+                onClick={() => void handleImportBackup()}
+              />
+            ) : null}
           </StyledActions>
         </StyledCard>
       </StyledOverlay>

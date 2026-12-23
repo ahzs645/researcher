@@ -76,4 +76,47 @@ describe('manuscriptSaveStatusStore', () => {
     status.discard();
     expect(status.getState()).toBe('saved');
   });
+
+  it('waits until what was just typed is stored', async () => {
+    const status = createManuscriptSaveStatusStore();
+    const stored: string[] = [];
+    status.markUnsaved('section', () =>
+      status.trackSave(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        stored.push('last words');
+      }, 'section'),
+    );
+    await status.flushPendingEdits();
+    expect(stored).toEqual(['last words']);
+    expect(status.getState()).toBe('saved');
+  });
+
+  it('waits for a save an editor started while it was closing', async () => {
+    const status = createManuscriptSaveStatusStore();
+    let isStored = false;
+    void status.trackSave(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      isStored = true;
+    });
+    await status.flushPendingEdits();
+    expect(isStored).toBe(true);
+  });
+
+  it('refuses to go on while a save has failed, until a retry works', async () => {
+    const status = createManuscriptSaveStatusStore();
+    const save = jest.fn(succeed).mockImplementationOnce(fail);
+    await status.trackSave(save, 'section').catch(() => undefined);
+    await expect(status.flushPendingEdits()).rejects.toThrow(
+      'could not be saved yet',
+    );
+    await status.retry();
+    await expect(status.flushPendingEdits()).resolves.toBeUndefined();
+  });
+
+  it('does not wait for a form that has its own save button', async () => {
+    const status = createManuscriptSaveStatusStore();
+    status.markUnsaved('export-style');
+    await expect(status.flushPendingEdits()).resolves.toBeUndefined();
+    expect(status.getState()).toBe('unsaved');
+  });
 });

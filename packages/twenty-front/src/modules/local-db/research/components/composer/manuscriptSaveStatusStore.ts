@@ -53,22 +53,45 @@ export const createManuscriptSaveStatusStore = () => {
     }
   };
 
-  return {
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      const unsubscribe = subscribeToSaveActivity(listener);
-      return () => {
-        listeners.delete(listener);
-        unsubscribe();
-      };
-    },
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    const unsubscribe = subscribeToSaveActivity(listener);
+    return () => {
+      listeners.delete(listener);
+      unsubscribe();
+    };
+  };
 
-    getState: (): ManuscriptSaveState => {
-      const activity = getSaveActivity();
-      if (pendingCount > 0 || activity.isSaving) return 'saving';
-      if (failed.size > 0 || activity.hasFailed) return 'failed';
-      return drafts.size > 0 ? 'unsaved' : 'saved';
-    },
+  const getState = (): ManuscriptSaveState => {
+    const activity = getSaveActivity();
+    if (pendingCount > 0 || activity.isSaving) return 'saving';
+    if (failed.size > 0 || activity.hasFailed) return 'failed';
+    return drafts.size > 0 ? 'unsaved' : 'saved';
+  };
+
+  // Saves everything that can be saved without asking.
+  const flush = async (): Promise<void> => {
+    await Promise.allSettled(
+      [...drafts.values()].map(async ({ save }) => save?.()),
+    );
+  };
+
+  const waitForRunningSaves = () =>
+    new Promise<void>((resolve) => {
+      if (getState() !== 'saving') {
+        resolve();
+        return;
+      }
+      const unsubscribe = subscribe(() => {
+        if (getState() === 'saving') return;
+        unsubscribe();
+        resolve();
+      });
+    });
+
+  return {
+    subscribe,
+    getState,
 
     // What leaving the page would lose: failed saves, and forms that wait for
     // their button.
@@ -94,11 +117,19 @@ export const createManuscriptSaveStatusStore = () => {
 
     isUnsaved: (source: string): boolean => drafts.has(source),
 
-    // Saves everything that can be saved without asking.
-    flush: async (): Promise<void> => {
-      await Promise.allSettled(
-        [...drafts.values()].map(async ({ save }) => save?.()),
-      );
+    flush,
+
+    // Resolves once everything typed so far is stored, and rejects when a save
+    // failed: reading the paper then would miss those words. A form that waits
+    // for its own button is left out.
+    flushPendingEdits: async (): Promise<void> => {
+      await flush();
+      await waitForRunningSaves();
+      if (getState() === 'failed') {
+        throw new Error(
+          'Your last change could not be saved yet. Retry that save first.',
+        );
+      }
     },
 
     discard: (): void => {

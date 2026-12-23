@@ -2148,6 +2148,30 @@ export const RESEARCH_OBJECT_SPECS: ResearchObjectSpec[] = [
           'Final artwork width. Empty uses the publisher’s known width.',
       },
       {
+        name: 'figureMinimumFontPt',
+        label: 'Smallest text in figures (pt)',
+        type: 'NUMBER',
+        icon: 'IconTextSize',
+        description:
+          'For the figure check. Empty uses the publisher’s known limit, or 6 pt.',
+      },
+      {
+        name: 'figureMinimumLinePt',
+        label: 'Thinnest line in figures (pt)',
+        type: 'NUMBER',
+        icon: 'IconRuler2',
+        description:
+          'For the figure check. Empty uses the publisher’s known limit, or 0.5 pt.',
+      },
+      {
+        name: 'figureDotsPerInch',
+        label: 'Figure resolution (dpi)',
+        type: 'NUMBER',
+        icon: 'IconRuler2',
+        description:
+          'For PNG files. Empty uses the publisher’s known resolution, or 600 dpi.',
+      },
+      {
         name: 'tableCaptionPosition',
         label: 'Table caption',
         type: 'SELECT',

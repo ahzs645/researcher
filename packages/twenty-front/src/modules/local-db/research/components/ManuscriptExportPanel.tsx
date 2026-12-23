@@ -8,6 +8,7 @@ import { useAutomaticSavePoint } from '@/local-db/research/components/composer/h
 import { useManuscriptCitationPreparation } from '@/local-db/research/components/composer/export/useManuscriptCitationPreparation';
 import { ManuscriptJournalFormatCard } from '@/local-db/research/components/composer/export/ManuscriptJournalFormatCard';
 import { isResearchHistoryAvailable } from '@/local-db/research/history/researchHistoryWorkspace';
+import { useManuscriptFigureChecks } from '@/local-db/research/hooks/useManuscriptFigureChecks';
 import {
   buildManuscriptBundle,
   type ManuscriptBundle,
@@ -113,7 +114,8 @@ export const ManuscriptExportPanel = ({
   const effectiveStyle = sourceBundle.style;
   const citationStyleKey = citationStyleKeyFromStyle(effectiveStyle);
   const exporters = getManuscriptExporters();
-  const readiness = validateSubmission(exportBundle, materials);
+  const figureChecks = useManuscriptFigureChecks(sourceBundle);
+  const readiness = validateSubmission(exportBundle, materials, figureChecks);
   const exportBlocked = isPreparing || preparationError !== null;
   const notifyExport = (
     message: string,

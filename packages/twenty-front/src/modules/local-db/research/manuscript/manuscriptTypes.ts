@@ -104,6 +104,10 @@ export type JournalStyle = {
   // Final artwork widths, where the template states its own.
   figureWidthOneColumnMm?: number | null;
   figureWidthTwoColumnsMm?: number | null;
+  // The journal's limits for the figure check. See journalFigureRules.
+  figureMinimumFontPt?: number | null;
+  figureMinimumLinePt?: number | null;
+  figureDotsPerInch?: number | null;
   // One look for every GraphKit figure, as JSON. See manuscriptFigureStyle.
   figureStyle?: string | null;
   tableCaptionPosition?: string | null;

@@ -9,6 +9,8 @@ import { type JournalStyle } from './manuscriptTypes';
 // stored with the paper's other export overrides as JSON, and a figure's own
 // settings win over it.
 
+export const PRINT_DOTS_PER_INCH = 600;
+
 export type JournalFigureWidths = {
   oneColumnMm: number;
   twoColumnsMm: number;
@@ -74,6 +76,65 @@ export const journalFigureWidths = (
   if (oneColumnMm === undefined || twoColumnsMm === undefined) return null;
   return { oneColumnMm, twoColumnsMm };
 };
+
+export type JournalFigureRules = {
+  // The smallest text and the thinnest line that may be printed.
+  minimumFontPt?: number;
+  minimumLinePt?: number;
+  // The resolution the publisher asks of line art sent as pixels.
+  dotsPerInch?: number;
+};
+
+// What each publisher's guide says about lettering, lines and resolution. A
+// rule that is not in the guide is left out, and the template's own win.
+//   Copernicus: manuscript preparation page, 300 dpi, no font size given
+//   Elsevier: artwork sizing page, 7 pt and 1000 dpi for line art; 0.25 pt
+//     lines from its artwork questions
+//   Springer: 8 to 12 pt lettering, 0.3 pt lines, 1200 dpi for line art
+//   ACS: 4.5 pt and 0.5 pt · Nature: text of 5 to 7 pt
+const ELSEVIER_RULES: JournalFigureRules = {
+  minimumFontPt: 7,
+  minimumLinePt: 0.25,
+  dotsPerInch: 1000,
+};
+const SPRINGER_RULES: JournalFigureRules = {
+  minimumFontPt: 8,
+  minimumLinePt: 0.3,
+  dotsPerInch: 1200,
+};
+const FIGURE_RULES_BY_CITATION_STYLE: Record<string, JournalFigureRules> = {
+  'air-quality-atmosphere-and-health': SPRINGER_RULES,
+  'american-chemical-society': { minimumFontPt: 4.5, minimumLinePt: 0.5 },
+  'archives-of-environmental-contamination-and-toxicology': SPRINGER_RULES,
+  'atmospheric-environment': ELSEVIER_RULES,
+  'copernicus-publications': { dotsPerInch: 300 },
+  'elsevier-harvard': ELSEVIER_RULES,
+  'environmental-science-and-pollution-research': SPRINGER_RULES,
+  nature: { minimumFontPt: 5 },
+  'springer-basic-author-date': SPRINGER_RULES,
+};
+
+export const journalFigureRules = (style: JournalStyle): JournalFigureRules => {
+  const published =
+    FIGURE_RULES_BY_CITATION_STYLE[style.citationStyleId?.trim() ?? ''];
+  return {
+    ...published,
+    ...(isPositive(style.figureMinimumFontPt)
+      ? { minimumFontPt: style.figureMinimumFontPt }
+      : {}),
+    ...(isPositive(style.figureMinimumLinePt)
+      ? { minimumLinePt: style.figureMinimumLinePt }
+      : {}),
+    ...(isPositive(style.figureDotsPerInch)
+      ? { dotsPerInch: style.figureDotsPerInch }
+      : {}),
+  };
+};
+
+// Line art below 600 dpi shows its pixels in print, so a guide that allows less
+// does not lower it.
+export const figureDotsPerInch = (style: JournalStyle): number =>
+  Math.max(PRINT_DOTS_PER_INCH, journalFigureRules(style).dotsPerInch ?? 0);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -1,6 +1,7 @@
 import { type NumberedFigure } from './manuscriptTypes';
 
 const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
+  'application/pdf': 'pdf',
   'image/bmp': 'bmp',
   'image/gif': 'gif',
   'image/jpeg': 'jpg',

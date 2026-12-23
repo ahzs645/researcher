@@ -5,6 +5,7 @@ import {
   type FigureStyle,
   millimetresToPixels,
   parseFigureStyle,
+  PRINT_DOTS_PER_INCH,
   printedWidthMm,
   printedWidthPercent,
 } from './manuscriptFigureStyle';
@@ -33,7 +34,6 @@ export const RASTERIZED_DIAGRAM_WIDTH = 2000;
 // Line art at its printed width. Browsers cap a canvas, so a very large figure
 // is held to a side of 8192 pixels, which is still over 300 dots per inch at
 // GraphKit's widest.
-const PRINT_DOTS_PER_INCH = 600;
 const MAX_RASTER_SIDE = 8192;
 
 export const manuscriptDiagramSourcesInMarkdown = (

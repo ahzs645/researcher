@@ -17,6 +17,8 @@ import {
   isGraphKitSource,
   prepareManuscriptDiagramImages,
 } from './manuscriptDiagram';
+import { checkManuscriptFigures } from './manuscriptFigureCheck';
+import { addChartPrintFiles } from './manuscriptChartFiles';
 import { buildJatsArticle } from './manuscriptJatsExport';
 import { type PortableManuscriptSource } from './manuscriptPortableManifest';
 import { manuscriptFigureFilePath } from './manuscriptFigureFiles';
@@ -123,6 +125,7 @@ const MECA_TYPE_BY_FILENAME = (filename: string, base: string): string => {
 };
 
 const MEDIA_TYPE_BY_EXTENSION: Record<string, string> = {
+  pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xml: 'application/xml',
   json: 'application/json',
@@ -242,11 +245,12 @@ export const manuscriptSubmissionFigures = (
   return result;
 };
 
-const addFigures = (files: Zippable, bundle: ManuscriptBundle) => {
+const addFigures = async (files: Zippable, bundle: ManuscriptBundle) => {
   const { files: figureFiles, linked } = manuscriptSubmissionFigures(bundle);
   for (const [path, bytes] of Object.entries(figureFiles)) {
     files[path] = bytes;
   }
+  linked.push(...(await addChartPrintFiles(files, bundle)));
   addText(files, 'figures/linked-figures.txt', linked.join('\n'));
 };
 
@@ -291,7 +295,11 @@ export const createSubmissionPackage = async (
   portableSource?: PortableManuscriptSource,
 ): Promise<SubmissionPackage> => {
   bundle = await prepareManuscriptBundleWithCsl(bundle);
-  const readiness = validateSubmission(bundle, materials);
+  const readiness = validateSubmission(
+    bundle,
+    materials,
+    await checkManuscriptFigures(bundle.numberedFigures, bundle.style),
+  );
   // Guard the API as well as the button, before rendering or writing any files.
   if (!readiness.ready) {
     const failures = readiness.checks
@@ -359,7 +367,7 @@ export const createSubmissionPackage = async (
     'Suggested reviewers',
     materials.suggestedReviewers,
   );
-  addFigures(files, bundle);
+  await addFigures(files, bundle);
   if (portableSource !== undefined) {
     addPortableResearchPaperFiles(
       files,

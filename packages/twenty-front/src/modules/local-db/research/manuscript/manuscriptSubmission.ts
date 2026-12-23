@@ -283,6 +283,8 @@ const bundleWarningCheck = (
 export const validateSubmission = (
   bundle: ManuscriptBundle,
   materials: SubmissionMaterials,
+  // From checkManuscriptFigures, which loads the chart code and so runs apart.
+  figureChecks: SubmissionCheck[] = [],
 ): SubmissionReadiness => {
   const checks: SubmissionCheck[] = [];
   const abstractWords = countWords(bundle.metadata.abstract);
@@ -361,6 +363,8 @@ export const validateSubmission = (
     ),
   );
 
+  checks.push(...figureChecks);
+
   const headings = headingNames(bundle);
   const isCopernicus = style.profileKey === COPERNICUS_PROFILE_KEY;
   const sectionTypes = new Set(
@@ -407,10 +411,15 @@ export const validateSubmission = (
     });
   }
 
-  // What the package actually ships: uploaded data-URL images only — tables,
-  // equations and caption-only placeholders never become figure files.
+  // What the package actually ships: uploaded data-URL images, and charts and
+  // diagrams, which are drawn as it is made. Tables, equations and caption-only
+  // placeholders never become figure files.
   const packagedImageCount = bundle.numberedFigures.filter(
-    (figure) => figure.assetKind !== 'TABLE' && isImageDataUrl(figure.imageUrl),
+    (figure) =>
+      figure.assetKind !== 'TABLE' &&
+      (isImageDataUrl(figure.imageUrl) ||
+        (!isNonEmptyString(figure.imageUrl) &&
+          isNonEmptyString(figure.diagramSource))),
   ).length;
 
   for (const artifact of style.requiredArtifacts ?? []) {
@@ -420,8 +429,8 @@ export const validateSubmission = (
         label: artifactLabel(artifact),
         detail:
           packagedImageCount > 0
-            ? `${packagedImageCount} image file(s) will be included in the package`
-            : 'No uploaded figure images are connected',
+            ? `${packagedImageCount} figure(s) will be included in the package`
+            : 'No figure images are connected',
         severity: packagedImageCount > 0 ? 'READY' : 'WARNING',
         target: 'figures',
       });

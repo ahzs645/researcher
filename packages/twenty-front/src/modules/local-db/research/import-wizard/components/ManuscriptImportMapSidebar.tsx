@@ -1,5 +1,5 @@
 import { styled } from '@linaria/react';
-import katex from 'katex';
+import { hasInvalidLatex } from '@/local-db/research/import-wizard/utils/importedEquation';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
@@ -134,19 +134,6 @@ const effectiveRole = (
   block: ImportBlock,
   overrides: ImportBlockOverrides,
 ): ImportBlockRole => overrides[block.id]?.role ?? block.role;
-
-const equationSource = (markdown: string): string =>
-  markdown.trim().replace(/^\$\$/, '').replace(/\$\$$/, '').trim();
-
-const hasInvalidLatex = (markdown: string): boolean => {
-  try {
-    return katex
-      .renderToString(equationSource(markdown), { throwOnError: false })
-      .includes('katex-error');
-  } catch {
-    return true;
-  }
-};
 
 export const ManuscriptImportMapSidebar = ({
   blocks,

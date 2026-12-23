@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { equationSource } from '@/local-db/research/import-wizard/utils/importedEquation';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
@@ -164,9 +165,6 @@ const StyledLinkIndicator = styled.div`
   font-size: ${themeCssVariables.font.size.xs};
   grid-column: 2 / -1;
 `;
-
-const equationSource = (markdown: string): string =>
-  markdown.trim().replace(/^\$\$/, '').replace(/\$\$$/, '').trim();
 
 const MAX_PREVIEW_LENGTH = 320;
 

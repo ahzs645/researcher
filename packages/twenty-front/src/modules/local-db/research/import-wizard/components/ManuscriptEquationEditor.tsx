@@ -1,6 +1,7 @@
 import { styled } from '@linaria/react';
 import katex from 'katex';
 import { useMemo } from 'react';
+import { equationSource } from '@/local-db/research/import-wizard/utils/importedEquation';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 type ManuscriptEquationEditorProps = {
@@ -46,9 +47,6 @@ const StyledError = styled.div`
   color: ${themeCssVariables.color.red};
   font-size: ${themeCssVariables.font.size.xs};
 `;
-
-const equationSource = (markdown: string): string =>
-  markdown.trim().replace(/^\$\$/, '').replace(/\$\$$/, '').trim();
 
 export const ManuscriptEquationEditor = ({
   markdown,

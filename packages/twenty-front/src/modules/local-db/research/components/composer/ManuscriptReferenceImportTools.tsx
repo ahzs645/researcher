@@ -13,9 +13,11 @@ import {
 import { dedupeReferenceDrafts } from '@/local-db/research/manuscript/manuscriptReferenceStore';
 import { type ReferenceLike } from '@/local-db/research/manuscript/manuscriptTypes';
 import {
+  fetchZoteroCollections,
+  fetchZoteroReferences,
   isZoteroConfigComplete,
-  parseZoteroCslResponse,
-  zoteroItemsUrl,
+  ZoteroRequestError,
+  type ZoteroCollection,
   type ZoteroConfig,
 } from '@/local-db/research/manuscript/manuscriptZoteroImport';
 import { useCreateOneRecord } from '@/object-record/hooks/useCreateOneRecord';
@@ -97,6 +99,11 @@ export const ManuscriptReferenceImportTools = ({
     libraryType: 'users',
     libraryId: '',
   });
+  const [zoteroCollections, setZoteroCollections] = useState<
+    ZoteroCollection[] | null
+  >(null);
+  const [zoteroCollectionKey, setZoteroCollectionKey] = useState('');
+  const [zoteroCount, setZoteroCount] = useState<number | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [isManualOpen, setIsManualOpen] = useState(false);
 
@@ -177,31 +184,64 @@ export const ManuscriptReferenceImportTools = ({
     }
   };
 
+  const updateZotero = (update: Partial<ZoteroConfig>) => {
+    setZotero((previous) => ({ ...previous, ...update }));
+    // Another library has other collections.
+    setZoteroCollections(null);
+    setZoteroCollectionKey('');
+  };
+
+  const reportZoteroError = (error: unknown) =>
+    enqueueErrorSnackBar({
+      message:
+        error instanceof ZoteroRequestError
+          ? error.status === 403
+            ? 'Zotero refused the key for this library. Nothing was imported.'
+            : `Zotero request failed (${error.status}). Nothing was imported.`
+          : 'Could not reach Zotero — check the key/library id. Nothing was imported.',
+    });
+
+  const loadZoteroCollections = async () => {
+    if (isBusy || !isZoteroConfigComplete(zotero)) return;
+    setIsBusy(true);
+    try {
+      setZoteroCollections(await fetchZoteroCollections(zotero));
+    } catch (error) {
+      reportZoteroError(error);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   const importZotero = async () => {
     if (isBusy || !isZoteroConfigComplete(zotero)) return;
     setIsBusy(true);
     try {
-      const response = await fetch(zoteroItemsUrl(zotero));
-      if (!response.ok) {
-        enqueueErrorSnackBar({
-          message: `Zotero import failed (${response.status})`,
+      let drafts: ReferenceDraft[];
+      try {
+        drafts = await fetchZoteroReferences(zotero, {
+          collectionKey: zoteroCollectionKey,
+          onProgress: setZoteroCount,
         });
+      } catch (error) {
+        reportZoteroError(error);
         return;
       }
-      const drafts = parseZoteroCslResponse(await response.json());
       if (drafts.length === 0) {
         enqueueErrorSnackBar({
-          message: 'No references in that Zotero library',
+          message:
+            zoteroCollectionKey.length > 0
+              ? 'No references in that Zotero collection'
+              : 'No references in that Zotero library',
         });
         return;
       }
       const result = await createFromDrafts(drafts);
       summarize(result.addedCount, result.duplicateCount, ' from Zotero');
     } catch {
-      enqueueErrorSnackBar({
-        message: 'Could not reach Zotero — check the key/library id',
-      });
+      enqueueErrorSnackBar({ message: 'Could not save the references' });
     } finally {
+      setZoteroCount(null);
       setIsBusy(false);
     }
   };
@@ -258,10 +298,9 @@ export const ManuscriptReferenceImportTools = ({
           aria-label="Zotero library type"
           value={zotero.libraryType}
           onChange={(event) =>
-            setZotero((previous) => ({
-              ...previous,
+            updateZotero({
               libraryType: event.target.value as ZoteroConfig['libraryType'],
-            }))
+            })
           }
         >
           <option value="users">Zotero user</option>
@@ -270,26 +309,43 @@ export const ManuscriptReferenceImportTools = ({
         <StyledInput
           placeholder="Library ID"
           value={zotero.libraryId}
-          onChange={(event) =>
-            setZotero((previous) => ({
-              ...previous,
-              libraryId: event.target.value,
-            }))
-          }
+          onChange={(event) => updateZotero({ libraryId: event.target.value })}
         />
         <StyledInput
           type="password"
           placeholder="Zotero API key"
           value={zotero.apiKey}
-          onChange={(event) =>
-            setZotero((previous) => ({
-              ...previous,
-              apiKey: event.target.value,
-            }))
-          }
+          onChange={(event) => updateZotero({ apiKey: event.target.value })}
         />
+        {zoteroCollections === null ? (
+          <Button
+            title="Choose a collection"
+            variant="secondary"
+            size="small"
+            disabled={isBusy || !isZoteroConfigComplete(zotero)}
+            onClick={loadZoteroCollections}
+          />
+        ) : (
+          <StyledSelect
+            aria-label="Zotero collection"
+            value={zoteroCollectionKey}
+            onChange={(event) => setZoteroCollectionKey(event.target.value)}
+          >
+            <option value="">Whole library</option>
+            {zoteroCollections.map(({ key, name, itemCount }) => (
+              <option key={key} value={key}>
+                {name}
+                {itemCount === undefined ? '' : ` (${itemCount})`}
+              </option>
+            ))}
+          </StyledSelect>
+        )}
         <Button
-          title="Import from Zotero"
+          title={
+            zoteroCount === null
+              ? 'Import from Zotero'
+              : `Importing… ${zoteroCount} read`
+          }
           variant="secondary"
           size="small"
           disabled={isBusy || !isZoteroConfigComplete(zotero)}

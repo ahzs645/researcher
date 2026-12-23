@@ -180,7 +180,7 @@ scratch, and format it offline:
   width is placed at that width in every format: inline SVG in HTML, SVG with a
   600 dpi PNG fallback in Word, 600 dpi PNG in PDF. `node
   scripts/update-graph-kit.mjs <commit>` moves the pinned GraphKit version.
-- `manuscript/manuscriptFigureCheck.ts`, `manuscriptFigureFiles.ts` — the
+- `manuscript/manuscriptFigureCheck.ts`, `manuscriptChartFiles.ts` — the
   journal's rules (`journalFigureRules`) applied to every chart for the
   readiness list, and the vector PDF and PNG of each chart for the submission
   package. The PDF embeds Liberation Sans (`fonts/liberation-sans/`, SIL OFL),

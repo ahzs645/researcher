@@ -12,13 +12,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@ahzs645/graph-kit@file:./vendor/graph-kit-bc5d0a358e17.tgz::locator=twenty-front%40workspace%3Apackages%2Ftwenty-front":
+"@ahzs645/graph-kit@file:./vendor/graph-kit-694bd8fc8ee8.tgz::locator=twenty-front%40workspace%3Apackages%2Ftwenty-front":
   version: 0.1.0
-  resolution: "@ahzs645/graph-kit@file:./vendor/graph-kit-bc5d0a358e17.tgz#./vendor/graph-kit-bc5d0a358e17.tgz::hash=1b2941&locator=twenty-front%40workspace%3Apackages%2Ftwenty-front"
+  resolution: "@ahzs645/graph-kit@file:./vendor/graph-kit-694bd8fc8ee8.tgz#./vendor/graph-kit-694bd8fc8ee8.tgz::hash=767fe5&locator=twenty-front%40workspace%3Apackages%2Ftwenty-front"
   peerDependencies:
     d3: ^7.9.0
     react: ^18.3.1 || ^19
-  checksum: 10c0/fa7a19993fe2778c5a88768ea9ae7d9031b2ac742ca8f7715d5d983ea84ec3ea6bbaa2444832fc7b6dc5f0a1ccc4878d902ce9ea2a9830f67e771100fbef2e95
+  checksum: 10c0/f96455ee3446fd877f05e550aef164d342a23bc1059e240a3d9bd0443a90972d81868b5d379f6662152046ec18012a2e97155eb99f48aae41d0ccbd420eb114e
   languageName: node
   linkType: hard
 
@@ -55048,7 +55048,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "twenty-front@workspace:packages/twenty-front"
   dependencies:
-    "@ahzs645/graph-kit": "file:./vendor/graph-kit-bc5d0a358e17.tgz"
+    "@ahzs645/graph-kit": "file:./vendor/graph-kit-694bd8fc8ee8.tgz"
     "@apollo/client": "npm:^4.0.0"
     "@babel/core": "npm:^7.14.5"
     "@babel/preset-typescript": "npm:^7.24.6"

@@ -1,7 +1,14 @@
+import { PANDOC_SCRIPT } from './manuscriptInlineMath';
 import {
   createMathProtection,
   protectMarkdownMath,
+  type MarkdownReplacement,
 } from './manuscriptMathProtection';
+import {
+  manuscriptNoteAt,
+  manuscriptNoteToMarkdown,
+  type ManuscriptNoteMatch,
+} from './manuscriptNotes';
 
 import {
   CITATION_TOKEN,
@@ -23,7 +30,8 @@ type MarkdownEditor<TBlock> = {
 export type ManuscriptInlineNode =
   | { type: 'inlineEquation'; props: { latex: string }; content?: undefined }
   | { type: 'citation'; props: { citationKey: string }; content?: undefined }
-  | { type: 'crossRef'; props: { refKey: string }; content?: undefined };
+  | { type: 'crossRef'; props: { refKey: string }; content?: undefined }
+  | { type: 'note'; props: { text: string }; content?: undefined };
 
 // A citation cluster (`[@a; @b]`) is one semantic unit: the formatter renders it
 // as a single "(A, 2017; B, 2020)" label, so it must stay one inline node. But
@@ -138,6 +146,115 @@ const findInlineEquationEnd = (text: string, start: number): number => {
   return -1;
 };
 
+// Superscript and subscript reach the page as `<sup>` and `<sub>`, which the
+// editor's Markdown parser deletes together with their meaning. They cross the
+// parser as private-use characters and become text styles on the other side.
+type ScriptStyle = 'superscript' | 'subscript';
+
+const SCRIPT_MARKERS: Record<
+  string,
+  { style: ScriptStyle; opens: boolean; tag: string }
+> = {
+  '\uE0B0': { style: 'superscript', opens: true, tag: '<sup>' },
+  '\uE0B1': { style: 'superscript', opens: false, tag: '</sup>' },
+  '\uE0B2': { style: 'subscript', opens: true, tag: '<sub>' },
+  '\uE0B3': { style: 'subscript', opens: false, tag: '</sub>' },
+};
+const SCRIPT_MARKER = /[\uE0B0-\uE0B3]/;
+const SCRIPT_MARKERS_ALL = /[\uE0B0-\uE0B3]/g;
+const SCRIPT_ELEMENT =
+  /^<(sup|sub)>((?:(?!<\/?(?:sup|sub)>|\n[ \t]*\n)[\s\S])+)<\/\1>/i;
+const PANDOC_SCRIPT_AT = new RegExp(PANDOC_SCRIPT.source, 'uy');
+
+const markScript = (text: string, style: ScriptStyle): string =>
+  style === 'superscript' ? `\uE0B0${text}\uE0B1` : `\uE0B2${text}\uE0B3`;
+
+const scriptReplacementAt = (
+  source: string,
+  index: number,
+): MarkdownReplacement | undefined => {
+  if (source[index] === '<') {
+    const match = SCRIPT_ELEMENT.exec(source.slice(index));
+    if (match === null) return undefined;
+    return {
+      text: markScript(
+        match[2],
+        match[1].toLowerCase() === 'sup' ? 'superscript' : 'subscript',
+      ),
+      length: match[0].length,
+    };
+  }
+  if (source[index] !== '^' && source[index] !== '~') return undefined;
+  PANDOC_SCRIPT_AT.lastIndex = index;
+  const match = PANDOC_SCRIPT_AT.exec(source);
+  if (match === null) return undefined;
+  return {
+    text:
+      match[1] === undefined
+        ? markScript(match[2], 'subscript')
+        : markScript(match[1], 'superscript'),
+    length: match[0].length,
+  };
+};
+
+// Split marked text into runs that carry the style. A superscript can span
+// runs (`<sup>a *b*</sup>`), so the open style is kept between them.
+const createScriptSplitter = () => {
+  let open: ScriptStyle | undefined;
+  return (node: JsonRecord): JsonRecord[] => {
+    const text = String(node.text);
+    if (open === undefined && !SCRIPT_MARKER.test(text)) return [node];
+    const runs: JsonRecord[] = [];
+    let buffer = '';
+    const flush = () => {
+      if (buffer.length === 0) return;
+      const styles = isJsonRecord(node.styles) ? node.styles : {};
+      runs.push({
+        ...node,
+        text: buffer,
+        styles: open === undefined ? styles : { ...styles, [open]: true },
+      });
+      buffer = '';
+    };
+    for (const character of text) {
+      const marker = SCRIPT_MARKERS[character];
+      if (marker === undefined) {
+        buffer += character;
+        continue;
+      }
+      flush();
+      open = marker.opens ? marker.style : undefined;
+    }
+    flush();
+    return runs;
+  };
+};
+
+const scriptStyleToMarkers = (node: JsonRecord): JsonRecord => {
+  if (!isJsonRecord(node.styles) || typeof node.text !== 'string') return node;
+  const { superscript, subscript, ...styles } = node.styles;
+  if (superscript !== true && subscript !== true) return node;
+  return {
+    ...node,
+    styles,
+    text: markScript(
+      node.text,
+      superscript === true ? 'superscript' : 'subscript',
+    ),
+  };
+};
+
+// The markers around stashed HTML look like notes and are not.
+const editorNoteAt = (
+  source: string,
+  index: number,
+): ManuscriptNoteMatch | undefined => {
+  const note = manuscriptNoteAt(source, index);
+  return note?.source === RAW_BLOCK_SENTINEL || note?.source === RAW_BLOCK_END
+    ? undefined
+    : note;
+};
+
 const nextToken = (
   text: string,
   start: number,
@@ -174,6 +291,16 @@ const nextToken = (
     }
   }
 
+  if (text[start] === '<') {
+    const note = editorNoteAt(text, start);
+    if (note !== undefined) {
+      return {
+        end: start + note.source.length,
+        node: { type: 'note', props: { text: note.text } },
+      };
+    }
+  }
+
   if (text[start] === '$') {
     const end = findInlineEquationEnd(text, start);
     if (end !== -1) {
@@ -192,7 +319,14 @@ const nextToken = (
 
 const textToInlineNodes = (node: JsonRecord): unknown[] => {
   const text = typeof node.text === 'string' ? node.text : '';
-  if (isJsonRecord(node.styles) && Object.keys(node.styles).length > 0) {
+  // A citation or equation inside bold text stays typed: it cannot keep the
+  // style. A note has none to keep, and typed out it would be read as text.
+  const isStyled =
+    isJsonRecord(node.styles) && Object.keys(node.styles).length > 0;
+  if (
+    isStyled &&
+    (!text.includes('<!--') || (node.styles as JsonRecord).code === true)
+  ) {
     return [node];
   }
   const result: unknown[] = [];
@@ -207,7 +341,7 @@ const textToInlineNodes = (node: JsonRecord): unknown[] => {
 
   while (cursor < text.length) {
     const token = nextToken(text, cursor);
-    if (token === undefined) {
+    if (token === undefined || (isStyled && token.node.type !== 'note')) {
       cursor += 1;
       continue;
     }
@@ -221,15 +355,57 @@ const textToInlineNodes = (node: JsonRecord): unknown[] => {
   return result.length === 0 ? [node] : result;
 };
 
+// A table block keeps its text one level down, in rows of cells.
+const mapTableCells = (
+  content: unknown,
+  mapContent: (content: unknown) => unknown,
+): unknown => {
+  if (
+    !isJsonRecord(content) ||
+    content.type !== 'tableContent' ||
+    !Array.isArray(content.rows)
+  ) {
+    return content;
+  }
+  return {
+    ...content,
+    rows: content.rows.map((row: unknown) =>
+      isJsonRecord(row) && Array.isArray(row.cells)
+        ? {
+            ...row,
+            cells: row.cells.map((cell: unknown) =>
+              isJsonRecord(cell)
+                ? { ...cell, content: mapContent(cell.content) }
+                : mapContent(cell),
+            ),
+          }
+        : row,
+    ),
+  };
+};
+
 const toManuscriptInlineContent = (content: unknown): unknown => {
-  if (!Array.isArray(content)) return content;
+  if (!Array.isArray(content))
+    return mapTableCells(content, toManuscriptInlineContent);
+  const splitScripts = createScriptSplitter();
   return content.flatMap((node: unknown) => {
     if (!isJsonRecord(node)) return [node];
     if (node.type === 'text' && typeof node.text === 'string') {
-      return textToInlineNodes(node);
+      return splitScripts(node).flatMap(textToInlineNodes);
     }
     // A custom inline node cannot retain the link or its nested text styles.
-    if (node.type === 'link') return [node];
+    if (node.type === 'link' && Array.isArray(node.content)) {
+      return [
+        {
+          ...node,
+          content: node.content.flatMap((child: unknown) =>
+            isJsonRecord(child) && typeof child.text === 'string'
+              ? splitScripts(child)
+              : [child],
+          ),
+        },
+      ];
+    }
     return [node];
   });
 };
@@ -249,7 +425,32 @@ const inlineNodeToText = (node: JsonRecord): JsonRecord | undefined => {
   if (node.type === 'crossRef' && typeof node.props.refKey === 'string') {
     return { type: 'text', text: `[#${node.props.refKey}]`, styles: {} };
   }
+  if (node.type === 'note' && typeof node.props.text === 'string') {
+    return {
+      type: 'text',
+      text: manuscriptNoteToMarkdown(node.props.text),
+      styles: {},
+    };
+  }
   return undefined;
+};
+
+// `**bold **next` is not bold: Markdown wants the spaces outside the style, and
+// the serializer otherwise writes them as `&#x20;`.
+const moveSpacesOutOfStyle = (node: JsonRecord): JsonRecord[] => {
+  if (typeof node.text !== 'string' || !isJsonRecord(node.styles)) {
+    return [node];
+  }
+  const { bold, italic, strike, ...plainStyles } = node.styles;
+  if (bold !== true && italic !== true && strike !== true) return [node];
+  if (node.styles.code === true) return [node];
+  const [, before, text, after] =
+    /^([ \t]*)([\s\S]*?)([ \t]*)$/.exec(node.text) ?? [];
+  return [
+    { ...node, text: before, styles: plainStyles },
+    { ...node, text },
+    { ...node, text: after, styles: plainStyles },
+  ].filter((run) => (run.text ?? '').length > 0);
 };
 
 const mergeAdjacentText = (content: unknown[]): unknown[] => {
@@ -278,10 +479,14 @@ const mergeAdjacentText = (content: unknown[]): unknown[] => {
 };
 
 const fromManuscriptInlineContent = (content: unknown): unknown => {
-  if (!Array.isArray(content)) return content;
+  if (!Array.isArray(content))
+    return mapTableCells(content, fromManuscriptInlineContent);
   return mergeAdjacentText(
-    content.map((node: unknown) => {
+    content.flatMap((node: unknown): unknown => {
       if (!isJsonRecord(node)) return node;
+      if (node.type === 'text') {
+        return moveSpacesOutOfStyle(scriptStyleToMarkers(node));
+      }
       const tokenText = inlineNodeToText(node);
       if (tokenText !== undefined) return tokenText;
       if (node.type === 'link') {
@@ -495,7 +700,11 @@ const stashRawBlocks = (markdown: string): string => {
       continue;
     }
     if (!inFence && trimmed.length > 0) {
-      const isComment = trimmed.startsWith('<!--');
+      // A closed note becomes a chip of its own; only an unfinished one is raw.
+      const isComment =
+        trimmed.startsWith('<!--') &&
+        editorNoteAt(lines.slice(index).join('\n').trimStart(), 0) ===
+          undefined;
       const isRawHtml =
         trimmed.startsWith('<') &&
         (isComment ||
@@ -503,14 +712,13 @@ const stashRawBlocks = (markdown: string): string => {
           RAW_BLOCK_TAG.test(trimmed));
       if (isRawHtml) {
         const rawLines: string[] = [];
-        // HTML blocks run to the first blank line; comments stop after `-->`.
+        // HTML blocks run to the first blank line.
         while (index < lines.length) {
           const current = lines[index];
           if (current.trim().length === 0) break;
           if (isFenceLine(current)) break;
           rawLines.push(current);
           index += 1;
-          if (isComment && current.includes('-->')) break;
         }
         out.push('```', RAW_BLOCK_SENTINEL, ...rawLines, RAW_BLOCK_END, '```');
         continue;
@@ -608,9 +816,29 @@ export const markdownToManuscriptBlocks = <TBlock>(
   markdown: string,
 ): TBlock[] => {
   const math = createMathProtection(markdown);
+  // Text that already holds one of the script markers keeps its tags as typed.
+  const hasMarkers = SCRIPT_MARKER.test(markdown);
   const blocks = editor.tryParseMarkdownToBlocks(
     protectEscapedTokens(
-      protectMarkdownMath(stashRawBlocks(markdown), math.stash),
+      protectMarkdownMath(
+        stashRawBlocks(markdown),
+        math.stash,
+        (source, index) => {
+          const note = editorNoteAt(source, index);
+          if (note !== undefined) {
+            const end = index + note.source.length;
+            // A note on lines of its own stays apart from the text below it.
+            const isOwnBlock =
+              /(?:^|\n[ \t]*\n)$/.test(source.slice(0, index)) &&
+              /^[ \t]*\n(?![ \t]*\n)/.test(source.slice(end));
+            return {
+              text: `${math.stash(note.source)}${isOwnBlock ? '\n' : ''}`,
+              length: note.source.length,
+            };
+          }
+          return hasMarkers ? undefined : scriptReplacementAt(source, index);
+        },
+      ),
     ),
   );
   const restored = mapEditorJson(blocks, (node) =>
@@ -630,6 +858,15 @@ export const manuscriptBlocksToMarkdown = <TBlock>(
 ): string => {
   const math = createMathProtection(JSON.stringify(document));
   const protectedBlocks = mapEditorJson(document, (node) => {
+    if (node.type === 'note' && isJsonRecord(node.props)) {
+      return {
+        type: 'text',
+        text: math.stash(
+          manuscriptNoteToMarkdown(String(node.props.text ?? '')),
+        ),
+        styles: {},
+      };
+    }
     if (!isJsonRecord(node.props) || typeof node.props.latex !== 'string')
       return node;
     if (node.type === 'inlineEquation') {
@@ -658,7 +895,14 @@ export const manuscriptBlocksToMarkdown = <TBlock>(
   return math.restore(
     unstashRawBlocks(
       restoreEscapedTokens(
-        editor.blocksToMarkdownLossy(manuscriptNodesToTokens(protectedBlocks)),
+        editor
+          .blocksToMarkdownLossy(manuscriptNodesToTokens(protectedBlocks))
+          .replace(/&#xE0B([0-3]);/gi, (_entity, digit: string) =>
+            String.fromCharCode(0xe0b0 + Number(digit)),
+          )
+          // Two runs of one superscript, such as plain and bold, share a tag.
+          .replace(/\uE0B1\uE0B0|\uE0B3\uE0B2/g, '')
+          .replace(SCRIPT_MARKERS_ALL, (marker) => SCRIPT_MARKERS[marker].tag),
       ),
     ),
   );

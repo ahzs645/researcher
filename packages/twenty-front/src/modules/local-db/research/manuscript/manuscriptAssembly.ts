@@ -29,6 +29,7 @@ import {
   type HeadingNumbering,
 } from './manuscriptHeadingNumbers';
 import { figureHasImage, figureToMarkdown } from './manuscriptImages';
+import { stripManuscriptNotes } from './manuscriptNotes';
 import {
   buildAssetLookup,
   numberAssets,
@@ -63,7 +64,8 @@ export const slugifyTitle = (value: string): string =>
     .slice(0, 60) || 'manuscript';
 
 export const countWords = (markdown: string): number => {
-  const text = stripAssetPlacementMarkers(markdown)
+  const text = stripAssetPlacementMarkers(stripManuscriptNotes(markdown))
+    .replace(/<\/?su[bp]>/gi, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ') // images
     .replace(/\[[#@][^\]]*\]/g, ' ') // cross-refs / citations
     .replace(/\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' ') // math
@@ -96,6 +98,11 @@ export const manuscriptSectionsForExport = (
         section.includeInExport !== false &&
         section.sectionType !== 'TITLE_PAGE' &&
         !(section.sectionType === 'REFERENCES' && input.references.length > 0),
+    )
+    .map((section) =>
+      isNonEmptyString(section.content)
+        ? { ...section, content: stripManuscriptNotes(section.content) }
+        : section,
     )
     .sort(compareSections);
 
@@ -274,7 +281,19 @@ export const buildManuscriptBundle = (
   // bibliography replaces an imported source References section.
   const sections = manuscriptSectionsForExport(input);
 
-  const numbered = numberAssets(input.figures, style, sections);
+  const numbered = numberAssets(
+    input.figures.map((figure) => ({
+      ...figure,
+      ...(isNonEmptyString(figure.caption)
+        ? { caption: stripManuscriptNotes(figure.caption) }
+        : {}),
+      ...(isNonEmptyString(figure.tableData)
+        ? { tableData: stripManuscriptNotes(figure.tableData) }
+        : {}),
+    })),
+    style,
+    sections,
+  );
   // Cross-refs inside captions and table grids resolve like in-text ones, and
   // their citation keys count toward the bibliography — otherwise a citation
   // that lives only in a caption never reaches the reference list.

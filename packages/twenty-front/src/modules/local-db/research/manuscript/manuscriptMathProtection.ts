@@ -9,7 +9,14 @@ export const createMathProtection = (source: string) => {
     originals.set(token, text);
     return token;
   };
-  const restore = (text: string): string => {
+  // Beside bold text the serializer writes a token's first or last letter as
+  // an entity, and the token would then stay on the page.
+  const encodedEdges = new RegExp(
+    `(?:M|&#x4D;)(${prefix.slice(1)}\\d+EN)(?:D|&#x44;)`,
+    'gi',
+  );
+  const restore = (source: string): string => {
+    let text = source.replace(encodedEdges, 'M$1D');
     for (const [token, original] of originals)
       text = text.replaceAll(token, () => original);
     return text;
@@ -27,9 +34,18 @@ export const isInlineMathBody = (body: string, next: string): boolean =>
   !/[$\d]/.test(next) &&
   !(/^\d[\d,.]*(?:\s.*)?\s[A-Za-z]{2,}/.test(body) && !/[\\^_=]/.test(body));
 
+// Something other than maths that a caller replaces on the way through: the
+// text to put there and how much of the source it stands for.
+export type MarkdownReplacement = { text: string; length: number };
+
 export const protectMarkdownMath = (
   source: string,
   stash: (text: string) => string,
+  // Asked at every character outside code and escapes.
+  replaceAt?: (
+    source: string,
+    index: number,
+  ) => MarkdownReplacement | undefined,
 ): string => {
   let output = '';
   let index = 0;
@@ -62,6 +78,12 @@ export const protectMarkdownMath = (
       const stop = end < 0 ? index + run.length : end + run.length;
       output += source.slice(index, stop);
       index = stop;
+      continue;
+    }
+    const replacement = replaceAt?.(source, index);
+    if (replacement !== undefined) {
+      output += replacement.text;
+      index += replacement.length;
       continue;
     }
     if (source[index] === '$') {

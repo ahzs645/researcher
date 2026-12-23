@@ -237,8 +237,8 @@ describe('manuscript editor content', () => {
         props: {},
         content: [
           { type: 'text', text: 'see [@a] now', styles: { bold: true } },
-          { type: 'text', text: ' [#fig:a]', styles: { italic: true } },
-          { type: 'text', text: ' $x$', styles: { strike: true } },
+          { type: 'text', text: '[#fig:a]', styles: { italic: true } },
+          { type: 'text', text: '$x$', styles: { strike: true } },
         ],
         children: [],
       },
@@ -432,6 +432,80 @@ describe('manuscript editor content', () => {
         ),
       ).toBe(markdown);
     }
+  });
+
+  it('keeps superscripts, subscripts and notes through an edit', () => {
+    const cases = [
+      'CO<sub>2</sub> at 10<sup>−3</sup> m, see <sup>[@a2020]</sup>.',
+      'Checked <!-- ask about [@a2020] and $5 --> twice.',
+      '<!-- first paragraph\n\nsecond paragraph -->\n\nAfter.',
+      '```\n<sup>x</sup> <!-- y -->\n```',
+    ];
+    for (const markdown of cases) {
+      expect(
+        manuscriptBlocksToMarkdown(
+          testEditor,
+          markdownToManuscriptBlocks(testEditor, markdown),
+        ),
+      ).toBe(markdown);
+    }
+  });
+
+  it('shows raised text as a style and a note as a chip', () => {
+    const [block] = markdownToManuscriptBlocks(
+      testEditor,
+      'EC^b^ is H<sub>2</sub>O<!-- check -->',
+    );
+
+    expect(block.content).toEqual([
+      { type: 'text', text: 'EC', styles: {} },
+      { type: 'text', text: 'b', styles: { superscript: true } },
+      { type: 'text', text: ' is H', styles: {} },
+      { type: 'text', text: '2', styles: { subscript: true } },
+      { type: 'text', text: 'O', styles: {} },
+      { type: 'note', props: { text: ' check ' } },
+    ]);
+  });
+
+  it('keeps raised text and notes in table cells', () => {
+    const cell = (text: string) => [{ type: 'text', text, styles: {} }];
+    const table = {
+      type: 'table',
+      props: {},
+      content: {
+        type: 'tableContent',
+        rows: [
+          {
+            cells: [
+              { type: 'tableCell', content: cell('m\uE0B02\uE0B1 [@a2020]') },
+              cell('b <!-- n -->'),
+            ],
+          },
+        ],
+      },
+      children: [],
+    };
+    const converted = manuscriptTokensToNodes([table]);
+    const types = JSON.stringify(converted);
+
+    expect(types).toContain('"superscript":true');
+    expect(types).toContain('"type":"citation"');
+    expect(types).toContain('"type":"note"');
+    expect(manuscriptNodesToTokens(converted)).toEqual([table]);
+  });
+
+  it('puts the spaces of a bold run outside it', () => {
+    expect(
+      manuscriptNodesToTokens([
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'bold ', styles: { bold: true } }],
+        },
+      ])[0].content,
+    ).toEqual([
+      { type: 'text', text: 'bold', styles: { bold: true } },
+      { type: 'text', text: ' ', styles: {} },
+    ]);
   });
 
   it('does not stash html-ish lines inside fenced code or inline text', () => {

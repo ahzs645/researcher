@@ -431,4 +431,47 @@ describe('cross-reference consistency with the editor tokenizer', () => {
     expect(placed.mainMarkdown).toContain('The cut, as in Figure 1.');
     expect(placed.mainMarkdown).not.toContain('[#first]');
   });
+
+  it('prints no notes, wherever they were written', () => {
+    const bundle = buildManuscriptBundle({
+      manuscript: { id: 'm', name: 'Notes' },
+      style: {},
+      sections: [
+        {
+          id: 'abstract',
+          name: 'Abstract',
+          sectionType: 'ABSTRACT',
+          placement: 'FRONT_MATTER',
+          content: 'Two words <!-- ask\n\nabout this [@nobody] -->',
+        },
+        {
+          id: 'code',
+          name: 'Code',
+          placement: 'MAIN',
+          content: 'Before <!-- cut --> after.\n\n`<!-- shown -->`',
+        },
+      ],
+      figures: [
+        {
+          id: 'f',
+          assetKind: 'TABLE',
+          placement: 'MAIN',
+          caption: 'Loss <!-- old numbers? -->',
+          tableData: '[["a <!-- cell -->"]]',
+        },
+      ],
+      references: [],
+    });
+    const printed = JSON.stringify([
+      bundle.nodes,
+      bundle.metadata,
+      bundle.fullMarkdown,
+    ]);
+
+    expect(printed).not.toMatch(/about this|cut|old numbers|cell/);
+    expect(printed).toContain('Before after.');
+    expect(printed).toContain('<!-- shown -->');
+    expect(bundle.warnings).toEqual([]);
+    expect(countWords(bundle.metadata.abstract)).toBe(2);
+  });
 });

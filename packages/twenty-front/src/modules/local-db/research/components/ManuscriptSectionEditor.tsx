@@ -1,5 +1,9 @@
 import { BlockNoteView } from '@blocknote/mantine';
-import { SuggestionMenuController, useCreateBlockNote } from '@blocknote/react';
+import {
+  FormattingToolbarController,
+  SuggestionMenuController,
+  useCreateBlockNote,
+} from '@blocknote/react';
 import { styled } from '@linaria/react';
 import { useContext, useEffect, useRef, useState, type Ref } from 'react';
 import { ThemeContext, themeCssVariables } from 'twenty-ui/theme-constants';
@@ -11,6 +15,7 @@ import {
   ManuscriptCrossRefPicker,
   ManuscriptReferencePicker,
 } from '@/local-db/research/components/editor/ManuscriptEditorPickers';
+import { ManuscriptFormattingToolbar } from '@/local-db/research/components/editor/ManuscriptFormattingToolbar';
 import { MANUSCRIPT_EDITOR_SCHEMA } from '@/local-db/research/components/editor/ManuscriptEditorSchema';
 import {
   getManuscriptReferenceSuggestionItems,
@@ -125,10 +130,14 @@ export const ManuscriptSectionEditor = ({
         <BlockNoteView
           editor={editor}
           editable={!readonly}
+          formattingToolbar={false}
           slashMenu={false}
           theme={colorScheme === 'light' ? 'light' : 'dark'}
           onChange={handleChange}
         >
+          <FormattingToolbarController
+            formattingToolbar={ManuscriptFormattingToolbar}
+          />
           <SuggestionMenuController
             triggerCharacter="/"
             getItems={async (query) =>

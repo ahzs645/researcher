@@ -255,6 +255,101 @@ const CrossRefNode = ({ onSave, refKey }: CrossRefNodeProps) => {
   );
 };
 
+const StyledNoteChip = styled.button`
+  background: ${themeCssVariables.color.yellow3};
+  border: 1px dashed ${themeCssVariables.color.yellow7};
+  border-radius: ${themeCssVariables.border.radius.sm};
+  color: ${themeCssVariables.font.color.secondary};
+  cursor: pointer;
+  font: inherit;
+  font-size: ${themeCssVariables.font.size.sm};
+  max-width: 100%;
+  padding: 0 ${themeCssVariables.spacing[1]};
+  text-align: left;
+  white-space: pre-wrap;
+`;
+
+const StyledNoteTextarea = styled.textarea`
+  background: ${themeCssVariables.background.primary};
+  border: 1px solid ${themeCssVariables.border.color.medium};
+  border-radius: ${themeCssVariables.border.radius.sm};
+  box-sizing: border-box;
+  color: ${themeCssVariables.font.color.primary};
+  font: inherit;
+  min-height: 80px;
+  padding: ${themeCssVariables.spacing[2]};
+  width: 100%;
+`;
+
+type ManuscriptNoteChipProps = {
+  text: string;
+  onSave: (text: string) => void;
+};
+
+export const ManuscriptNoteChip = ({
+  text,
+  onSave,
+}: ManuscriptNoteChipProps) => {
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [draft, setDraft] = useState(text);
+  return (
+    <StyledInlineAnchor ref={anchorRef} contentEditable={false}>
+      <StyledNoteChip
+        type="button"
+        aria-label={`Edit note ${text.trim()}`}
+        title="A note. It is saved with the section and never printed."
+        onClick={() => {
+          setDraft(text.trim());
+          setIsOpen(true);
+        }}
+      >
+        Note: {text.trim()}
+      </StyledNoteChip>
+      {isOpen ? (
+        <ManuscriptEditorPopover
+          anchorRef={anchorRef}
+          onClose={() => setIsOpen(false)}
+        >
+          <StyledNoteTextarea
+            aria-label="Note text"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <StyledActions>
+            <Button
+              title="Save note"
+              size="small"
+              onClick={() => {
+                onSave(` ${draft.trim()} `);
+                setIsOpen(false);
+              }}
+            />
+          </StyledActions>
+        </ManuscriptEditorPopover>
+      ) : null}
+    </StyledInlineAnchor>
+  );
+};
+
+export const Note = createReactInlineContentSpec(
+  {
+    type: 'note',
+    propSchema: { text: { default: '' } },
+    content: 'none',
+  } as const,
+  {
+    render: ({ inlineContent, updateInlineContent }) => (
+      <ManuscriptNoteChip
+        text={inlineContent.props.text}
+        onSave={(text) =>
+          updateInlineContent({ type: 'note', props: { text } })
+        }
+      />
+    ),
+  },
+);
+
 export const InlineEquation = createReactInlineContentSpec(
   {
     type: 'inlineEquation',

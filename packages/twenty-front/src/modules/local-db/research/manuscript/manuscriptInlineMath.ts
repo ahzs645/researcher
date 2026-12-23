@@ -24,7 +24,7 @@ const MATH_RUN = /\u2061([^\u2064]*)\u2064/g;
 const SCRIPT_TAG = /<(sup|sub)>([^<>]*)<\/\1>/gi;
 // Pandoc's own form, `EC^b^` and `CO~2~`: closed again without a space, and
 // attached to the word before it.
-const PANDOC_SCRIPT =
+export const PANDOC_SCRIPT =
   /(?<=[\p{L}\p{N})\]])(?:\^([^\s^~$]{1,16})\^|~([^\s^~$]{1,16})~(?!~))/gu;
 
 export const wrapInlineMath = (latex: string): string =>

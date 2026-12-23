@@ -3,7 +3,13 @@ import {
   getDefaultReactSlashMenuItems,
   type DefaultReactSuggestionItem,
 } from '@blocknote/react';
-import { IconAt, IconFunction, IconLink, IconSitemap } from 'twenty-ui/display';
+import {
+  IconAt,
+  IconFunction,
+  IconLink,
+  IconMessage,
+  IconSitemap,
+} from 'twenty-ui/display';
 
 import { type ManuscriptEditor } from '@/local-db/research/components/editor/ManuscriptEditorSchema';
 import { manuscriptReferenceKey } from '@/local-db/research/components/editor/ManuscriptEditorContext';
@@ -70,6 +76,18 @@ export const getManuscriptSlashMenuItems = (
           props: { source: 'flowchart TD\n  A[Start] --> B[Next]' },
         });
       },
+    },
+    {
+      title: 'Note',
+      aliases: ['comment', 'todo', 'reminder'],
+      subtext: 'Saved with the section, never printed',
+      group: 'Manuscript',
+      icon: <IconMessage />,
+      onItemClick: () =>
+        editor.insertInlineContent([
+          { type: 'note', props: { text: ' To do ' } },
+          ' ',
+        ]),
     },
     {
       title: 'Insert asset',

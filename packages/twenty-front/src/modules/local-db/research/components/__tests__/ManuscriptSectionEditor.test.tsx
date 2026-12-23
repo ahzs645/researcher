@@ -19,6 +19,7 @@ const mockEditor = {
 };
 
 jest.mock('@blocknote/react', () => ({
+  FormattingToolbarController: () => null,
   SuggestionMenuController: () => null,
   useCreateBlockNote: () => mockEditor,
 }));
@@ -64,6 +65,10 @@ jest.mock(
 jest.mock(
   '@/local-db/research/components/editor/ManuscriptEditorSchema',
   () => ({ MANUSCRIPT_EDITOR_SCHEMA: {} }),
+);
+jest.mock(
+  '@/local-db/research/components/editor/ManuscriptFormattingToolbar',
+  () => ({ ManuscriptFormattingToolbar: () => null }),
 );
 jest.mock(
   '@/local-db/research/components/editor/manuscriptEditorSuggestionMenus',

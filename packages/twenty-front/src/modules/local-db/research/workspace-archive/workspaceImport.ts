@@ -1,7 +1,6 @@
 import type { Dexie, Table } from 'dexie';
 import { type DataSourceRecord } from 'twenty-shared/data-source';
 
-import { splitRecord } from '@/local-db/research/history/researchHistoryObjects';
 import { type PersistentResearchHistoryStore } from '@/local-db/research/history/researchHistoryStore';
 
 import {
@@ -337,44 +336,18 @@ const rememberVersions = async ({
   );
 };
 
-export type RecordDifference = {
-  fieldName: string;
-  mine: string;
-  theirs: string;
-};
-
-const describeValue = (value: unknown): string => {
-  if (value === undefined || value === null || value === '') return 'Empty';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'object' && '$asset' in value) {
-    return `Image ${String((value as { $asset: string }).$asset).slice(0, 8)}`;
-  }
-  return JSON.stringify(value);
-};
-
-const FIELDS_NOT_SHOWN = ['id', 'createdAt', 'createdBy'];
-
-// Which fields differ in a record that both sides changed.
-export const describeDifferences = async (
+// Both versions of a record that has to be decided on, whole, so that they can
+// be shown next to each other.
+export const loadBothVersions = async (
   database: Dexie,
   { incoming }: WorkspaceImportReview,
-  objectName: string,
-  recordId: string,
-): Promise<RecordDifference[]> => {
-  const record: DataSourceRecord | undefined = await database
-    .table(objectName)
-    .get(recordId);
-  const theirs = incoming.records.get(objectName)?.get(recordId)?.storedForm;
-  if (record === undefined || theirs === undefined) return [];
-  const [recordObject] = (await splitRecord(record)).objects;
-  if (recordObject.kind !== 'RECORD') return [];
-  const mine = JSON.parse(recordObject.json) as Record<string, unknown>;
-  return [...new Set([...Object.keys(mine), ...Object.keys(theirs)])]
-    .filter((fieldName) => !FIELDS_NOT_SHOWN.includes(fieldName))
-    .map((fieldName) => ({
-      fieldName,
-      mine: describeValue(mine[fieldName]),
-      theirs: describeValue(theirs[fieldName]),
-    }))
-    .filter(({ mine: ours, theirs: other }) => ours !== other);
+  { objectName, recordId }: { objectName: string; recordId: string },
+): Promise<{ mine?: DataSourceRecord; theirs?: DataSourceRecord }> => {
+  const theirs = incoming.records.get(objectName)?.get(recordId);
+  return {
+    mine: await database.table(objectName).get(recordId),
+    ...(theirs === undefined
+      ? {}
+      : { theirs: await loadIncomingRecord(incoming, theirs) }),
+  };
 };

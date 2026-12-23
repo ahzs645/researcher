@@ -13,7 +13,7 @@ import { getResearchStarterRecords } from '@/local-db/research/researchSeedRecor
 import { readWorkspaceArchive } from '@/local-db/research/workspace-archive/workspaceArchiveRead';
 import {
   applyWorkspaceImport,
-  describeDifferences,
+  loadBothVersions,
   reviewWorkspaceImport,
 } from '@/local-db/research/workspace-archive/workspaceImport';
 import { byteSourceFromBytes } from '@/local-db/research/workspace-archive/workspaceZipReader';
@@ -167,19 +167,14 @@ describe('workspace import into a workspace with content', () => {
         conflict.plan.entries.filter(({ decision }) => decision === 'ASK'),
       ).toHaveLength(1);
       expect(
-        await describeDifferences(
-          home.database,
-          conflict,
-          'manuscriptSection',
-          'section-1',
-        ),
-      ).toEqual([
-        {
-          fieldName: 'content',
-          mine: 'Changed at home.',
-          theirs: 'Changed at the office.',
-        },
-      ]);
+        await loadBothVersions(home.database, conflict, {
+          objectName: 'manuscriptSection',
+          recordId: 'section-1',
+        }),
+      ).toMatchObject({
+        mine: { content: 'Changed at home.' },
+        theirs: { content: 'Changed at the office.' },
+      });
       await expect(importBytes(home, bytes)).rejects.toThrow('Choose which');
       expect(await readAllRecords(home.database)).toEqual(before);
     });

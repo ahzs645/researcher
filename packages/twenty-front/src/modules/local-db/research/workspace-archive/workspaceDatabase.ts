@@ -22,6 +22,14 @@ import {
 const tableOf = (database: Dexie, objectName: string) =>
   database.table<DataSourceRecord, string>(objectName);
 
+// A workspace last opened by an older version of the app lacks newer objects.
+const storedObjectNames = (database: Dexie): string[] => {
+  const tableNames = new Set(database.tables.map(({ name }) => name));
+  return WORKSPACE_ARCHIVE_OBJECTS.filter((objectName) =>
+    tableNames.has(objectName),
+  );
+};
+
 // One record at a time: a table of figures can be larger than memory allows.
 const forEachRecord = async (
   database: Dexie,
@@ -40,18 +48,29 @@ export const createDatabaseRecordSource = (
 ): Pick<
   WorkspaceArchiveSource,
   'listRecords' | 'listPaperRecords' | 'listRecordsWithoutPaper'
-> => ({
-  listRecords: (objectName) => tableOf(database, objectName).toArray(),
-  listPaperRecords: (objectName, manuscriptId) =>
-    tableOf(database, objectName)
-      .where('manuscriptId')
-      .equals(manuscriptId)
-      .toArray(),
-  listRecordsWithoutPaper: (objectName, manuscriptIds) =>
-    tableOf(database, objectName)
-      .filter(({ manuscriptId }) => !manuscriptIds.has(String(manuscriptId)))
-      .toArray(),
-});
+> => {
+  const isStored = (objectName: string) =>
+    storedObjectNames(database).includes(objectName);
+  return {
+    listRecords: async (objectName) =>
+      isStored(objectName) ? tableOf(database, objectName).toArray() : [],
+    listPaperRecords: async (objectName, manuscriptId) =>
+      isStored(objectName)
+        ? tableOf(database, objectName)
+            .where('manuscriptId')
+            .equals(manuscriptId)
+            .toArray()
+        : [],
+    listRecordsWithoutPaper: async (objectName, manuscriptIds) =>
+      isStored(objectName)
+        ? tableOf(database, objectName)
+            .filter(
+              ({ manuscriptId }) => !manuscriptIds.has(String(manuscriptId)),
+            )
+            .toArray()
+        : [],
+  };
+};
 
 const labelOf = (record: DataSourceRecord): string =>
   [record.name, record.title, record.refKey].find(
@@ -104,7 +123,7 @@ export const readLocalWorkspace = async (
   recordVersions: RecordVersions,
 ): Promise<LocalWorkspaceState> => {
   const records: LocalWorkspaceState['records'] = new Map();
-  for (const objectName of WORKSPACE_ARCHIVE_OBJECTS) {
+  for (const objectName of storedObjectNames(database)) {
     const recordsById = new Map<string, LocalRecordState>();
     await forEachRecord(database, objectName, async (record) => {
       recordsById.set(record.id, await describeLocalRecord(record));
@@ -158,7 +177,7 @@ export const fingerprintWorkspace = async (
   database: Dexie,
 ): Promise<string> => {
   const parts: string[] = [];
-  for (const objectName of WORKSPACE_ARCHIVE_OBJECTS) {
+  for (const objectName of storedObjectNames(database)) {
     const table = tableOf(database, objectName);
     const count = await table.count();
     if (count === 0) continue;

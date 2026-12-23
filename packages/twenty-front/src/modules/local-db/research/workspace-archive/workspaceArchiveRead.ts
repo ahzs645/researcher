@@ -75,15 +75,11 @@ const isFileList = (
       typeof file.bytes === 'number',
   );
 
-const readManifest = async (
-  zip: WorkspaceZip,
-  root: string,
+export const parseWorkspaceManifest = async (
+  bytes: Uint8Array,
 ): Promise<WorkspaceArchiveManifest> => {
   const manifest = parseJson(
-    decodeArchiveText(
-      await zip.read(`${root}${WORKSPACE_ARCHIVE_MANIFEST_PATH}`),
-      WORKSPACE_ARCHIVE_MANIFEST_PATH,
-    ),
+    decodeArchiveText(bytes, WORKSPACE_ARCHIVE_MANIFEST_PATH),
     WORKSPACE_ARCHIVE_MANIFEST_PATH,
   );
   if (
@@ -217,19 +213,27 @@ const readRecords = async (
   return records;
 };
 
-// Reads and checks the whole archive before anything is written anywhere.
 export const readWorkspaceArchive = async (
   source: ByteSource,
   onProgress?: ArchiveProgress,
+): Promise<IncomingWorkspace> =>
+  readWorkspaceFiles(await openWorkspaceZip(source), onProgress);
+
+// Reads and checks the whole archive before anything is written anywhere. The
+// files may come from a ZIP or straight from a folder.
+export const readWorkspaceFiles = async (
+  zip: WorkspaceZip,
+  onProgress?: ArchiveProgress,
 ): Promise<IncomingWorkspace> => {
-  const zip = await openWorkspaceZip(source);
   const root = findArchiveRoot(zip);
   if (root === null) {
     throw new WorkspaceArchiveError(
       `This ZIP is not a Researcher workspace. ${NOTHING_IMPORTED}`,
     );
   }
-  const manifest = await readManifest(zip, root);
+  const manifest = await parseWorkspaceManifest(
+    await zip.read(`${root}${WORKSPACE_ARCHIVE_MANIFEST_PATH}`),
+  );
   await verifyFiles(zip, root, manifest, onProgress);
 
   const sha256Of = (path: string): ContentHash => {

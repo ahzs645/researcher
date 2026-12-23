@@ -1,5 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 
+import { type ContentHash } from '@/local-db/research/history/researchHistoryTypes';
+
 import {
   type RecordVersionEntry,
   type RecordVersions,
@@ -22,6 +24,13 @@ export type LastBackup = {
   folderName?: string;
 };
 
+// The folder backups go to, and the version of it this browser last wrote or
+// read. Another version there came from somewhere else.
+export type BackupFolderState = {
+  handle: FileSystemDirectoryHandle;
+  manifestChecksum?: ContentHash;
+};
+
 type StoredRecordVersions = RecordVersionEntry & {
   objectName: string;
   recordId: string;
@@ -33,10 +42,8 @@ export type WorkspaceBackupStore = {
   setRecordVersions: (versions: RecordVersions) => Promise<void>;
   getLastBackup: () => Promise<LastBackup | undefined>;
   setLastBackup: (lastBackup: LastBackup) => Promise<void>;
-  getFolderHandle: () => Promise<FileSystemDirectoryHandle | undefined>;
-  setFolderHandle: (
-    handle: FileSystemDirectoryHandle | undefined,
-  ) => Promise<void>;
+  getFolder: () => Promise<BackupFolderState | undefined>;
+  setFolder: (folder: BackupFolderState | undefined) => Promise<void>;
   close: () => void;
 };
 
@@ -83,8 +90,8 @@ export const createWorkspaceBackupStore = (
       }),
     getLastBackup: () => getState<LastBackup>('lastBackup'),
     setLastBackup: (lastBackup) => setState('lastBackup', lastBackup),
-    getFolderHandle: () => getState<FileSystemDirectoryHandle>('folderHandle'),
-    setFolderHandle: (handle) => setState('folderHandle', handle),
+    getFolder: () => getState<BackupFolderState>('folder'),
+    setFolder: (folder) => setState('folder', folder),
     close: () => database.close(),
   };
 };

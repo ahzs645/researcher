@@ -6,7 +6,8 @@ export type ManuscriptComposerTab =
   | 'figures'
   | 'references'
   | 'submission'
-  | 'export';
+  | 'export'
+  | 'history';
 
 const MANUSCRIPT_COMPOSER_TABS: ManuscriptComposerTab[] = [
   'write',
@@ -15,6 +16,7 @@ const MANUSCRIPT_COMPOSER_TABS: ManuscriptComposerTab[] = [
   'references',
   'submission',
   'export',
+  'history',
 ];
 
 export const normalizeManuscriptComposerTab = (

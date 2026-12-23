@@ -4,6 +4,7 @@ import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptExportActionsCard } from '@/local-db/research/components/composer/export/ManuscriptExportActionsCard';
 import { ManuscriptExportStyleCard } from '@/local-db/research/components/composer/export/ManuscriptExportStyleCard';
+import { useAutomaticSavePoint } from '@/local-db/research/components/composer/history/useAutomaticSavePoint';
 import { useManuscriptCitationPreparation } from '@/local-db/research/components/composer/export/useManuscriptCitationPreparation';
 import { ManuscriptJournalFormatCard } from '@/local-db/research/components/composer/export/ManuscriptJournalFormatCard';
 import {
@@ -20,6 +21,7 @@ import {
   CITATION_MODE_SETTING_KEYS,
   type CitationModeStyleSettings,
   type ManuscriptExportStyleOverrides,
+  serializeManuscriptExportStyleOverrides,
   withCitationStyle,
   withCitationModeSetting,
 } from '@/local-db/research/manuscript/manuscriptExportStyleOverrides';
@@ -81,6 +83,8 @@ export const ManuscriptExportPanel = ({
     enqueueWarningSnackBar,
   } = useSnackBar();
   const { markUnsaved, trackSave } = useManuscriptSaveStatus();
+  const { addAutomaticSavePoint, readPaperForHistory } =
+    useAutomaticSavePoint();
   const [activeExportId, setActiveExportId] = useState<string | null>(null);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [styleOverrides, setStyleOverrides] =
@@ -115,6 +119,28 @@ export const ManuscriptExportPanel = ({
     } else {
       enqueueSuccessSnackBar({ message });
     }
+  };
+
+  // Reads the paper when an export starts, and gives back what adds that exact
+  // version to the history once the file is made.
+  const startExportSavePoint = async () => {
+    const manuscriptId = bundle.sourceInput.manuscript.id;
+    const paperRecords = await readPaperForHistory(manuscriptId);
+    const hasUnsavedSettings =
+      serializeManuscriptExportStyleOverrides(styleOverrides) !==
+      serializeManuscriptExportStyleOverrides(initialStyleOverrides);
+    return async (label: string): Promise<string> => {
+      const result = await addAutomaticSavePoint(
+        manuscriptId,
+        paperRecords,
+        'EXPORT',
+        `Exported as ${label}${hasUnsavedSettings ? ', with export settings that were not saved' : ''}`,
+      );
+      if (result === null) return '';
+      return result.status === 'CREATED'
+        ? '. This version is now in History'
+        : '. Nothing changed since the last save point in History';
+    };
   };
 
   const updateStyleOverrides = (updates: ManuscriptExportStyleOverrides) => {
@@ -182,10 +208,11 @@ export const ManuscriptExportPanel = ({
     if (exporter === undefined) return;
     setActiveExportId(exporterId);
     try {
+      const addExportSavePoint = await startExportSavePoint();
       const files = await exporter.export(exportBundle);
       for (const file of files) downloadExportFile(file);
       notifyExport(
-        `Exported ${files.length} file(s) via ${exporter.label}`,
+        `Exported ${files.length} file(s) via ${exporter.label}${await addExportSavePoint(exporter.label)}`,
         files[0]?.citationProvenance ?? exportBundle.citationProvenance,
       );
     } catch (error) {
@@ -203,6 +230,7 @@ export const ManuscriptExportPanel = ({
     if (activeExportId !== null || exportBlocked) return;
     setActiveExportId('portable-research');
     try {
+      const addExportSavePoint = await startExportSavePoint();
       const portablePackage = await createPortableResearchPackage(
         exportBundle,
         materials,
@@ -214,7 +242,7 @@ export const ManuscriptExportPanel = ({
         content: portablePackage.blob,
       });
       notifyExport(
-        `Portable research ZIP created with ${portablePackage.includedFiles.length} files`,
+        `Portable research ZIP created with ${portablePackage.includedFiles.length} files${await addExportSavePoint('a portable research ZIP')}`,
         portablePackage.citationProvenance,
       );
     } catch {
@@ -230,6 +258,7 @@ export const ManuscriptExportPanel = ({
     if (activeExportId !== null || exportBlocked || !readiness.ready) return;
     setActiveExportId('submission-package');
     try {
+      const addExportSavePoint = await startExportSavePoint();
       const submissionPackage = await createSubmissionPackage(
         exportBundle,
         materials,
@@ -241,7 +270,7 @@ export const ManuscriptExportPanel = ({
         content: submissionPackage.blob,
       });
       enqueueSuccessSnackBar({
-        message: `Submission package created with ${submissionPackage.includedFiles.length} files`,
+        message: `Submission package created with ${submissionPackage.includedFiles.length} files${await addExportSavePoint('a submission package')}`,
       });
     } catch (error) {
       enqueueErrorSnackBar({

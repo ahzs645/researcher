@@ -1,5 +1,5 @@
 import { styled } from '@linaria/react';
-import { type KeyboardEvent, useEffect } from 'react';
+import { type KeyboardEvent, useEffect, useState } from 'react';
 import { useBlocker, useNavigate } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 import { getAppPath, isDefined } from 'twenty-shared/utils';
@@ -10,6 +10,7 @@ import { themeCssVariables } from 'twenty-ui/theme-constants';
 import { useRefreshCount } from '@/local-db/research/components/composer/hooks/useHeldRecord';
 import { addTwentyDataBridgeModeToPath } from '@/local-db/twenty-local/addTwentyDataBridgeModeToPath';
 import { ManuscriptExportTab } from '@/local-db/research/components/composer/ManuscriptExportTab';
+import { ManuscriptHistoryTab } from '@/local-db/research/components/composer/history/ManuscriptHistoryTab';
 import { ManuscriptListLanding } from '@/local-db/research/components/composer/ManuscriptListLanding';
 import { ManuscriptImportWizardRoot } from '@/local-db/research/import-wizard/components/ManuscriptImportWizardRoot';
 import { useImportAsNewManuscript } from '@/local-db/research/import-wizard/hooks/useImportAsNewManuscript';
@@ -51,6 +52,7 @@ const COMPOSER_TABS: Array<{
   { id: 'references', title: 'References' },
   { id: 'submission', title: 'Prepare submission' },
   { id: 'export', title: 'Export' },
+  { id: 'history', title: 'History' },
 ];
 
 // The Manuscripts object list is the door into the composer, so both the
@@ -149,6 +151,7 @@ const ManuscriptComposerPageContent = () => {
   const composer = useManuscriptComposer();
   const { enqueueSuccessSnackBar, enqueueErrorSnackBar } = useSnackBar();
   const { enqueueDialog } = useDialogManager();
+  const [isRestoring, setIsRestoring] = useState(false);
   const saveState = useManuscriptSaveState();
   const { discard, flush, getBlocker, retry } = useManuscriptSaveStatus();
   const reportFailure = (action: Promise<unknown>, message: string) =>
@@ -176,6 +179,8 @@ const ManuscriptComposerPageContent = () => {
   ]);
 
   const guardUnsavedNavigation = (navigate: () => void) => {
+    // Takes a moment. An editor opened before it ends would hold the old text.
+    if (isRestoring) return;
     // Editors save by themselves; only what still needs a decision asks.
     void flush();
     const blocker = getBlocker();
@@ -387,7 +392,7 @@ const ManuscriptComposerPageContent = () => {
               title="Duplicate"
               variant="secondary"
               size="small"
-              disabled={composer.isDuplicating}
+              disabled={composer.isDuplicating || isRestoring}
               onClick={() =>
                 void composer
                   .duplicateCurrentManuscript()
@@ -595,6 +600,14 @@ const ManuscriptComposerPageContent = () => {
               onSelectJournal={composer.selectJournal}
               onSaveStyleOverrides={composer.saveStyleOverrides}
               onNavigateToFix={navigateToSubmissionFix}
+            />
+          ) : null}
+
+          {activeManuscriptComposerTab === 'history' ? (
+            <ManuscriptHistoryTab
+              manuscriptId={manuscript.id}
+              onRestored={composer.reloadRestoredManuscript}
+              onRestoringChange={setIsRestoring}
             />
           ) : null}
         </StyledTabPanel>

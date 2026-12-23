@@ -1110,6 +1110,14 @@ export const useManuscriptComposer = () => {
       refetchReferences(),
     ]);
 
+  // After a restore every record of the paper may be another version, its
+  // target journal included.
+  const reloadRestoredManuscript = async () => {
+    await Promise.all([refetchImportedRecords(), refetchJournals()]);
+    // Chosen again from what the paper now names, by the effect above.
+    setJournalId(null);
+  };
+
   return {
     manuscripts,
     journals,
@@ -1157,6 +1165,7 @@ export const useManuscriptComposer = () => {
     saveStyleOverrides,
     saveFigureStyle,
     refetchImportedRecords,
+    reloadRestoredManuscript,
     refetchSectionsAndFigures: () =>
       Promise.all([refetchSections(), refetchFigures()]),
     refetchFigures,

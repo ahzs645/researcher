@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import { useAutomaticSavePoint } from '@/local-db/research/components/composer/history/useAutomaticSavePoint';
 import { useManuscriptImportCommit } from '@/local-db/research/import-wizard/hooks/useManuscriptImportCommit';
 import { type ManuscriptImportWizardOptions } from '@/local-db/research/import-wizard/states/manuscriptImportWizardState';
 import { buildManuscriptImportSummary } from '@/local-db/research/import-wizard/utils/buildManuscriptImportSummary';
@@ -13,6 +14,7 @@ import { buildSubmissionTransposeUpdate } from '@/local-db/research/manuscript/m
 
 type UseManuscriptImportReviewStateProps = {
   initialDocument: ImportedDocument;
+  sourceName: string;
   reconcile: boolean;
   options: ManuscriptImportWizardOptions;
   onClose: () => void;
@@ -21,6 +23,7 @@ type UseManuscriptImportReviewStateProps = {
 
 export const useManuscriptImportReviewState = ({
   initialDocument,
+  sourceName,
   reconcile,
   options,
   onClose,
@@ -84,6 +87,9 @@ export const useManuscriptImportReviewState = ({
       existingReferences: options.existingReferences,
     });
 
+  const { addAutomaticSavePoint, readPaperForHistory } =
+    useAutomaticSavePoint();
+
   useEffect(() => {
     registerCommitState(isCommitting);
     return () => registerCommitState(false);
@@ -122,11 +128,26 @@ export const useManuscriptImportReviewState = ({
             },
           })
         : undefined;
+    const { manuscriptId } = options;
+    await addAutomaticSavePoint(
+      manuscriptId,
+      await readPaperForHistory(manuscriptId),
+      'BEFORE_IMPORT',
+      `Before importing “${sourceName}”`,
+    );
     const succeeded = await commitImport(
       document,
       preparedImport,
       submissionTransposeUpdate,
     );
+    if (succeeded) {
+      await addAutomaticSavePoint(
+        manuscriptId,
+        await readPaperForHistory(manuscriptId),
+        'AFTER_IMPORT',
+        `Imported “${sourceName}”`,
+      );
+    }
     options.onChanged();
     if (succeeded) onClose();
   };

@@ -130,6 +130,7 @@ export const ManuscriptImportReviewStep = ({
     createdCounts,
   } = useManuscriptImportReviewState({
     initialDocument,
+    sourceName,
     reconcile,
     options,
     onClose,

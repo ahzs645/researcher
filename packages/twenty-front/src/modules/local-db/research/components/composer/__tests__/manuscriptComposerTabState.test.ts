@@ -3,6 +3,7 @@ import { normalizeManuscriptComposerTab } from '@/local-db/research/components/c
 describe('normalizeManuscriptComposerTab', () => {
   it('keeps known persisted tabs', () => {
     expect(normalizeManuscriptComposerTab('titlePage')).toBe('titlePage');
+    expect(normalizeManuscriptComposerTab('history')).toBe('history');
   });
 
   it('falls back to Write for an unknown persisted tab', () => {

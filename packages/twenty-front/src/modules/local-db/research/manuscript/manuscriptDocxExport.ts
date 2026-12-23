@@ -67,6 +67,7 @@ type ManuscriptDocxMappingOptions = {
   figureCaptionFontSize: number;
   // Vector artwork for a picture, by the data URL of its bitmap.
   svgByImageUrl: ReadonlyMap<string, string>;
+  numberedListByItem: ReadonlyMap<unknown, number>;
   figureCaptionLineSpacing: number;
   figureCaptionGap: number;
   figureCaptionSpacingAfter: number;
@@ -189,6 +190,28 @@ const HEADING_LEVELS = [
   HeadingLevel.HEADING_5,
 ] as const;
 
+// Every numbered list starts at 1. Without a list of its own, the second list
+// of a paper would carry on from the first one: 5, 6, 7.
+const numberedListByItem = (blocks: unknown[]): Map<unknown, number> => {
+  const listByItem = new Map<unknown, number>();
+  let listCount = 0;
+  const visit = (siblings: unknown[]) => {
+    let isInList = false;
+    for (const block of siblings as { type: string; children?: unknown[] }[]) {
+      const isItem = block.type === 'numberedListItem';
+      if (isItem && !isInList) listCount += 1;
+      isInList = isItem;
+      if (isItem) listByItem.set(block, listCount);
+    }
+    // Nested lists after this one, so its number is not taken.
+    for (const block of siblings as { children?: unknown[] }[]) {
+      visit(block.children ?? []);
+    }
+  };
+  visit(blocks);
+  return listByItem;
+};
+
 const createManuscriptDocxMappings = ({
   bodyLineSpacing,
   abstractLineSpacing,
@@ -205,10 +228,20 @@ const createManuscriptDocxMappings = ({
   figureCaptionGap,
   figureCaptionSpacingAfter,
   svgByImageUrl,
+  numberedListByItem: listByItem,
 }: ManuscriptDocxMappingOptions): typeof docxDefaultSchemaMappings => ({
   ...docxDefaultSchemaMappings,
   blockMapping: {
     ...docxDefaultSchemaMappings.blockMapping,
+    numberedListItem: (block, exporter, nestingLevel) =>
+      new Paragraph({
+        children: exporter.transformInlineContent(block.content),
+        numbering: {
+          reference: 'blocknote-numbered-list',
+          level: nestingLevel,
+          instance: listByItem.get(block) ?? 0,
+        },
+      }),
     image: async (block, exporter) => {
       const caption = block.props.caption;
       const source = await exporter.resolveFile(block.props.url);
@@ -507,6 +540,7 @@ export const exportManuscriptToDocxBlob = async (
       figureCaptionLineSpacing,
       figureCaptionGap,
       figureCaptionSpacingAfter,
+      numberedListByItem: numberedListByItem(blocks),
       svgByImageUrl: new Map(
         bundle.numberedFigures.flatMap(({ imageUrl, imageSvg }) =>
           isNonEmptyString(imageUrl) && isNonEmptyString(imageSvg)

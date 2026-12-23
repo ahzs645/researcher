@@ -5,6 +5,7 @@ import { H1Title, H2Title } from 'twenty-ui/display';
 import { Button, type SelectOption } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ManuscriptImportFileNotices } from '@/local-db/research/import-wizard/components/ManuscriptImportFileNotices';
 import {
   parseMarkdownDocument,
   type ImportedDocument,
@@ -87,6 +88,8 @@ export const ApplicationImportPage = () => {
   const [applicationId, setApplicationId] = useState<string | null>(null);
   const [pasteText, setPasteText] = useState('');
   const [isBusy, setIsBusy] = useState(false);
+  const [fileNotices, setFileNotices] =
+    useState<ImportedDocument['fileNotices']>();
 
   useEffect(() => {
     if (!isDefined(applicationId) && applications.length > 0) {
@@ -120,8 +123,10 @@ export const ApplicationImportPage = () => {
     });
   };
 
-  const importDocument = (document: ImportedDocument) =>
-    createDrafts(applicationSectionDraftsFromDocument(document));
+  const importDocument = async (document: ImportedDocument) => {
+    setFileNotices(document.fileNotices);
+    await createDrafts(applicationSectionDraftsFromDocument(document));
+  };
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -199,6 +204,7 @@ export const ApplicationImportPage = () => {
                 hidden
                 onChange={handleFile}
               />
+              <ManuscriptImportFileNotices notices={fileNotices} />
               <StyledTextarea
                 placeholder={
                   '…or paste proposal text here:\n\n## Lay summary\n…\n\n## Objectives\n…'

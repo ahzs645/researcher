@@ -55,6 +55,17 @@ describe('parseReferenceList', () => {
   });
 });
 
+const section = (name: string, sectionType: string, content: string) => ({
+  name,
+  sectionType,
+  placement: 'MAIN',
+  content,
+  orderIndex: 0,
+  level: 1,
+  wordCount: 0,
+  includeInExport: true,
+});
+
 describe('reconcileImportedCitations', () => {
   it('relinks numeric [n], [n,m] and [n-m] to [@key]', () => {
     const doc = parseMarkdownDocument(
@@ -90,6 +101,47 @@ describe('reconcileImportedCitations', () => {
     const intro = result.sections.find((s) => s.sectionType === 'INTRODUCTION');
     expect(intro?.content).toContain('[@mendell2013]');
     expect(intro?.content).toContain('[@mendell2013; @fuzzi2015]');
+  });
+
+  it('relinks names with two parts, pairs, and names in the sentence', () => {
+    const result = reconcileImportedCitations([
+      section(
+        'Introduction',
+        'INTRODUCTION',
+        'Known (Garcia Lopez et al., 2010; Novak and Kaya, 2006). Green et al. (2025) and Andrés (2020) agree. In 2010 (and later) it was not.',
+      ),
+      section(
+        'References',
+        'REFERENCES',
+        [
+          'Garcia Lopez, M., Fischer, E.: Corrections, Atmos. Meas. Tech., 3, 457–474, 2010.',
+          'Andrés, M.: Soot, Aerosol Sci. Tech., 54, 1, 2020.',
+          'Novak, S. P. and Kaya, D. H.: Porosity, Astrophys. J., 648, 565, 2006.',
+          'Green, W. H., Moss, K.: Screens, Atmos. Meas. Tech., 18, 1, 2025.',
+        ].join('\n'),
+      ),
+    ]);
+
+    expect(result.sections[0].content).toBe(
+      'Known [@lopez2010; @novak2006]. Green et al. [-@green2025] and Andrés [-@andrs2020] agree. In 2010 (and later) it was not.',
+    );
+    expect(result.linkedCount).toBe(4);
+  });
+
+  it('leaves a citation alone when two entries fit it equally well', () => {
+    const content = 'Both (Green et al., 2025). One (Green et al., 2025b).';
+    const result = reconcileImportedCitations([
+      section('Introduction', 'INTRODUCTION', content),
+      section(
+        'References',
+        'REFERENCES',
+        'Green, W. H., Lee, A.: Screens, 2025a.\nGreen, W. H., Roe, B.: Grids, 2025b.',
+      ),
+    ]);
+
+    expect(result.sections[0].content).toBe(
+      'Both (Green et al., 2025). One [@green2025a].',
+    );
   });
 
   it('is a no-op when there is no References section', () => {

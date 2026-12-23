@@ -15,7 +15,8 @@ import { generateCitationKey } from './manuscriptReferenceStore';
 import { type ImportedSectionDraft } from './manuscriptDocImport';
 
 const DOI_RE = /10\.\d{4,9}\/[^\s,;)"']+/i;
-const YEAR_RE = /\b(?:19|20)\d{2}\b/;
+// "2025", and the year of "2025a".
+const YEAR_RE = /\b(?:19|20)\d{2}(?=[a-z]?\b)/;
 
 // One parsed reference-list entry: its 1-based list number (for numeric styles)
 // and the draft it became.
@@ -65,16 +66,25 @@ const splitReferenceEntries = (
   return lines.map((raw, position) => ({ index: position + 1, raw }));
 };
 
-// Pull the first author's family name from the head of an entry.
+const INITIALS = /^\p{Lu}{1,3}$|\./u;
+const NAME_END = /^(?:and|et|al\.?|&|with)$/i;
+
+// Pull the first author's family name from the head of an entry or citation:
+// "Mendell, M. J.; …", "M. Mendell and …" and "Mendell MJ" → Mendell,
+// "Garcia Lopez et al." → Garcia Lopez.
 const firstAuthorFamily = (raw: string): string => {
   const head = raw.split(YEAR_RE)[0] ?? raw;
-  // "Mendell, M. J.; …" → Mendell · "M. Mendell and …" → Mendell · "Mendell MJ" → Mendell
-  const beforeComma = head.split(/[,;]/)[0]?.trim() ?? '';
-  const token = beforeComma.includes('.')
-    ? (beforeComma.split(/\s+/).find((part) => !part.includes('.')) ??
-      beforeComma)
-    : (beforeComma.split(/\s+/).pop() ?? beforeComma);
-  return token.replace(/[^A-Za-z-]/g, '');
+  const words = (head.split(/[,;(]/)[0] ?? '').trim().split(/\s+/);
+  const family: string[] = [];
+  for (const word of words) {
+    if (NAME_END.test(word)) break;
+    if (!INITIALS.test(word)) family.push(word);
+    else if (family.length > 0) break;
+  }
+  return (family.length > 0 ? family : words)
+    .join(' ')
+    .replace(/[^\p{L}\s'’-]/gu, '')
+    .trim();
 };
 
 // Best-effort title: the text between the author/year head and the next strong
@@ -183,26 +193,101 @@ const relinkNumeric = (
   return { content: next, linked };
 };
 
+const normalizeName = (name: string): string =>
+  name
+    .normalize('NFD')
+    .replace(/[^\p{L}\s]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+type CitationLookup = (names: string, year: string) => string | undefined;
+
+// The entry a citation names. Two papers by the same people in one year are
+// told apart by "2020a" or by the second author; where neither helps, the
+// citation stays text rather than point at the wrong paper.
+const createCitationLookup = (
+  entries: ParsedReferenceEntry[],
+): CitationLookup => {
+  const candidates = entries.map(({ draft }) => {
+    const raw = draft.notes ?? '';
+    return {
+      key: draft.citationKey as string,
+      family: normalizeName(firstAuthorFamily(raw)),
+      authors: normalizeName(raw.split(YEAR_RE)[0] ?? raw),
+      years: [...raw.matchAll(/\b((?:19|20)\d{2}[a-z]?)\b/g)].map(
+        (match) => match[1],
+      ),
+      year: String(draft.year ?? ''),
+    };
+  });
+  return (names, year) => {
+    const family = normalizeName(firstAuthorFamily(names));
+    let matches = candidates.filter(
+      (candidate) =>
+        candidate.family === family &&
+        (candidate.year === year.slice(0, 4) || candidate.years.includes(year)),
+    );
+    if (matches.length > 1 && year.length > 4) {
+      matches = matches.filter(({ years }) => years.includes(year));
+    }
+    const second = /\s(?:and|&)\s+(.+)$/.exec(names.trim())?.[1];
+    if (matches.length > 1 && second !== undefined) {
+      const secondFamily = normalizeName(firstAuthorFamily(second));
+      matches = matches.filter(({ authors }) => authors.includes(secondFamily));
+    }
+    return matches.length === 1 ? matches[0].key : undefined;
+  };
+};
+
+const NAME = String.raw`\p{Lu}[\p{L}'’-]+`;
+// "Green et al. (2025)", "Garcia Lopez and Fischer (2010)".
+const NARRATIVE_CITATION = new RegExp(
+  String.raw`(${NAME}(?:\s+${NAME})?)((?:\s+et\s+al\.?|\s+(?:and|&)\s+${NAME}(?:\s+${NAME})?)?)(['’]s?)?(\s+)\(((?:19|20)\d{2}[a-z]?)\)`,
+  'gu',
+);
+
 const relinkAuthorDate = (
   content: string,
-  byAuthorYear: Map<string, string>,
+  findKey: CitationLookup,
 ): { content: string; linked: number } => {
   let linked = 0;
-  const next = content.replace(
-    /\(([^)]*\b(?:19|20)\d{2}[a-z]?[^)]*)\)/g,
+  const grouped = content.replace(
+    /\(([^()]*\b(?:19|20)\d{2}[a-z]?[^()]*)\)/g,
     (whole, inner: string) => {
       // Split multiple citations in one paren group: "A, 2019; B et al., 2020".
-      const parts = inner.split(';').map((part) => part.trim());
       const keys: string[] = [];
-      for (const part of parts) {
-        const year = YEAR_RE.exec(part)?.[0];
-        const family = firstAuthorFamily(part).toLowerCase();
-        const key = year ? byAuthorYear.get(`${family}|${year}`) : undefined;
+      for (const part of inner.split(';')) {
+        const match = /^\s*(.*?),?\s*\b((?:19|20)\d{2}[a-z]?)\s*$/.exec(part);
+        const key =
+          match === null || match[1].length === 0
+            ? undefined
+            : findKey(match[1], match[2]);
         if (key === undefined) return whole; // leave the whole group untouched
         keys.push(key);
       }
       linked += keys.length;
       return `[${keys.map((key) => `@${key}`).join('; ')}]`;
+    },
+  );
+  // The names are part of the sentence here, so only the year becomes a link.
+  const next = grouped.replace(
+    NARRATIVE_CITATION,
+    (
+      whole,
+      name: string,
+      others: string,
+      possessive: string | undefined,
+      space: string,
+      year: string,
+    ) => {
+      const key =
+        findKey(`${name}${others}`, year) ??
+        // "In Green (2025)": the first word was not part of the name.
+        findKey(`${name.split(/\s+/).pop()}${others}`, year);
+      if (key === undefined) return whole;
+      linked += 1;
+      return `${name}${others}${possessive ?? ''}${space}[-@${key}]`;
     },
   );
   return { content: next, linked };
@@ -235,12 +320,7 @@ export const reconcileImportedCitations = (
   const byIndex = new Map(
     entries.map((entry) => [entry.index, entry.draft.citationKey as string]),
   );
-  const byAuthorYear = new Map(
-    entries.map((entry) => [
-      `${(entry.draft.authors ?? '').split(/[,;]/)[0]?.trim().toLowerCase()}|${entry.draft.year ?? ''}`,
-      entry.draft.citationKey as string,
-    ]),
-  );
+  const findKey = createCitationLookup(entries);
 
   const body = sections
     .filter((section) => section.sectionType !== 'REFERENCES')
@@ -253,7 +333,7 @@ export const reconcileImportedCitations = (
     if (section.sectionType === 'REFERENCES') return section;
     const result =
       style === 'author-date'
-        ? relinkAuthorDate(section.content, byAuthorYear)
+        ? relinkAuthorDate(section.content, findKey)
         : relinkNumeric(section.content, byIndex);
     linkedCount += result.linked;
     return { ...section, content: result.content };

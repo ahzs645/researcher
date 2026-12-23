@@ -4,6 +4,7 @@ import { reconcileImportedCitations } from './manuscriptCitationReconcile';
 import {
   extractCaptionOnlyFigures,
   extractImagesToFigures,
+  extractNumberedEquations,
   extractTablesToFigures,
   linkImportedAssetReferences,
   type ImportedDocument,
@@ -217,10 +218,18 @@ export const prepareManuscriptImport = (
     usedRefKeys,
     suppressedAssetLineSignatures,
   );
-  const linkedAssets = linkImportedAssetReferences(captionFigures.sections, [
+  const equations = extractNumberedEquations(
+    captionFigures.sections,
+    images.figures.length +
+      tables.figures.length +
+      captionFigures.figures.length,
+    usedRefKeys,
+  );
+  const linkedAssets = linkImportedAssetReferences(equations.sections, [
     ...images.figures,
     ...tables.figures,
     ...captionFigures.figures,
+    ...equations.figures,
   ]);
   const reconciled = reconcile
     ? reconcileImportedCitations(linkedAssets.sections)

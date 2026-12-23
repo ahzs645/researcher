@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
 import { ManuscriptImportBlockRow } from '@/local-db/research/import-wizard/components/ManuscriptImportBlockRow';
+import { ManuscriptImportFileNotices } from '@/local-db/research/import-wizard/components/ManuscriptImportFileNotices';
 import { ManuscriptImportMapSidebar } from '@/local-db/research/import-wizard/components/ManuscriptImportMapSidebar';
 import { ManuscriptImportShortcutBar } from '@/local-db/research/import-wizard/components/ManuscriptImportShortcutBar';
 import { useManuscriptImportMapHotkeys } from '@/local-db/research/import-wizard/hooks/useManuscriptImportMapHotkeys';
@@ -121,6 +122,7 @@ export const ManuscriptImportMapStep = ({
     <StyledContainer>
       <StyledGrid>
         <StyledBlockList>
+          <ManuscriptImportFileNotices notices={sourceInfo.fileNotices} />
           {mapState.linkSourceBlockId !== null ? (
             <StyledLinkMode>
               Link mode: use ↑/↓ to choose an image or table, then press Enter

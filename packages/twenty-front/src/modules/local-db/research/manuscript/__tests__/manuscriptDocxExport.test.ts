@@ -5,6 +5,12 @@ import { strFromU8, unzipSync } from 'fflate';
 import { buildManuscriptBundle } from '@/local-db/research/manuscript/manuscriptAssembly';
 import { exportManuscriptToDocxBlob } from '@/local-db/research/manuscript/manuscriptDocxExport';
 import {
+  parseWordDocument,
+  parseWordStyleDefinitions,
+} from '@/local-db/research/manuscript/manuscriptDocImport';
+import { parseWordNumbering } from '@/local-db/research/manuscript/manuscriptWordLists';
+import { prepareManuscriptImport } from '@/local-db/research/manuscript/manuscriptImportPrepare';
+import {
   type FigureLike,
   type SectionLike,
 } from '@/local-db/research/manuscript/manuscriptTypes';
@@ -89,7 +95,7 @@ jest.mock('@blocknote/xl-docx-exporter', () => {
 
 Object.assign(globalThis, { TextDecoder, TextEncoder });
 
-const exportXml = async ({
+const exportFile = async ({
   sections = [],
   figures = [],
   name = 'Paper',
@@ -109,8 +115,11 @@ const exportXml = async ({
       references: [],
     }),
   )) as unknown as Uint8Array;
-  return strFromU8(unzipSync(new Uint8Array(file))['word/document.xml']);
+  return new Uint8Array(file);
 };
+
+const exportXml = async (options: Parameters<typeof exportFile>[0]) =>
+  strFromU8(unzipSync(await exportFile(options))['word/document.xml']);
 
 const paragraphs = (xml: string) =>
   [...xml.matchAll(/<w:p>[\s\S]*?<\/w:p>/g)].map(([paragraph]) => ({
@@ -217,5 +226,91 @@ describe('Word export', () => {
     );
 
     expect(equation?.text).toBe('y = x(7)');
+  });
+});
+
+describe('reading our own Word export back', () => {
+  it('finds the same sections, equations and scripts', async () => {
+    const sections: SectionLike[] = [
+      ['Abstract', 'ABSTRACT', 'FRONT_MATTER', 'What was found.'],
+      [
+        'Introduction',
+        'INTRODUCTION',
+        'MAIN',
+        'Why $\\tau_{\\mathrm{abs}}$ matters at 10 m<sup>−3</sup>.',
+      ],
+      [
+        'Data and methods',
+        'METHODS',
+        'MAIN',
+        '## Filters\n\nEquation [#eq:loss] holds.\n\n[[asset:eq:loss]]\n\n### Handling\n\nWith care.',
+      ],
+      ['Data availability', 'DATA_AVAILABILITY', 'BACK_MATTER', 'On request.'],
+      ['Origin of the curve', 'APPENDIX', 'SUPPLEMENT', 'Derived here.'],
+    ].map(([name, sectionType, placement, content], orderIndex) => ({
+      id: `section-${orderIndex}`,
+      name,
+      sectionType,
+      placement,
+      content,
+      orderIndex,
+      includeInExport: true,
+    }));
+    const file = await exportFile({
+      name: 'Loss of soot',
+      sections,
+      figures: [
+        {
+          id: 'loss',
+          name: 'Loss',
+          assetKind: 'EQUATION',
+          refKey: 'eq:loss',
+          equationLatex: '\\frac{a}{b}=c',
+          placement: 'MAIN',
+        },
+      ],
+    });
+
+    const entries = unzipSync(file);
+    const partText = (name: string) => strFromU8(entries[`word/${name}.xml`]);
+    const document = parseWordDocument(partText('document'), {
+      styles: parseWordStyleDefinitions(partText('styles')),
+      numbering: parseWordNumbering(partText('numbering')),
+    });
+    const prepared = prepareManuscriptImport(document, true);
+
+    expect(document.title).toBe('Loss of soot');
+    expect(
+      prepared.sections.map(({ name, level, placement, content }) => [
+        name,
+        level,
+        placement,
+        content,
+      ]),
+    ).toEqual([
+      ['Abstract', 1, 'FRONT_MATTER', 'What was found.'],
+      [
+        'Introduction',
+        1,
+        'MAIN',
+        'Why $\\tau_{\\mathrm{abs}}$ matters at 10 m<sup>−3</sup>.',
+      ],
+      ['Data and methods', 1, 'MAIN', ''],
+      [
+        'Filters',
+        2,
+        'MAIN',
+        'Equation [#imported-equation-1] holds.\n[[asset:imported-equation-1]]',
+      ],
+      ['Handling', 3, 'MAIN', 'With care.'],
+      ['Data availability', 1, 'BACK_MATTER', 'On request.'],
+      ['Origin of the curve', 1, 'SUPPLEMENT', 'Derived here.'],
+    ]);
+    expect(prepared.figures).toEqual([
+      expect.objectContaining({
+        assetKind: 'EQUATION',
+        equationLatex: '\\frac{a}{b}=c',
+      }),
+    ]);
   });
 });

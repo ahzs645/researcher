@@ -8,7 +8,6 @@
 
 import { countWords } from './manuscriptAssembly';
 import { assetPlacementMarker } from './manuscriptAssetPlacement';
-import { COMMAND_BY_GLYPH } from './manuscriptMathGlyphs';
 import {
   escapeManuscriptTableCellSpanMarker,
   TABLE_SPAN_LEFT_MARKER,
@@ -16,6 +15,20 @@ import {
 } from './manuscriptTableGrid';
 import { gridToMarkdownTable } from './manuscriptTables';
 import { wrapManuscriptScript } from './manuscriptScripts';
+import {
+  wordInlineMarkdown,
+  wordInlinePieces,
+  wordPlainText,
+  type WordCharacterStyle,
+  type WordInlinePiece,
+} from './manuscriptWordInline';
+import {
+  createWordListMarkers,
+  wordListReference,
+  type WordListReference,
+  type WordNumbering,
+} from './manuscriptWordLists';
+import { type WordFileNotice } from './manuscriptWordNotices';
 import { type PortableResearchPaperManifest } from './manuscriptPortableManifest';
 import { type AssetKind } from './manuscriptTypes';
 
@@ -43,6 +56,8 @@ export type ImportedDocument = {
   titlePageExtraLines?: string[];
   sections: ImportedSectionDraft[];
   warnings?: string[];
+  // What a Word file holds that the import leaves behind or takes as final.
+  fileNotices?: WordFileNotice[];
   stats?: {
     equationCount: number;
     embeddedImageCount: number;
@@ -203,6 +218,35 @@ const stripHeadingNumbering = (heading: string): string =>
     )
     .trim();
 
+// "S1", "S2.1:" — the numbering of a supplement. The section keeps its place
+// in the supplement and is numbered again on export.
+const SUPPLEMENT_NUMBER = /^\s*S\d+(?:\.\d+)*(?:[.):]\s*|\s+)(?=\S)/;
+
+const importedSectionName = (heading: string): string =>
+  plainHeadingText(
+    stripHeadingNumbering(heading).replace(SUPPLEMENT_NUMBER, ''),
+  );
+
+// A name is shown in lists and matched against others, so it holds no Markdown.
+// Raised and lowered characters keep their invisible markers.
+const plainHeadingText = (markdown: string): string =>
+  markdown
+    .replace(
+      /<(sup|sub)>([^<>]*)<\/\1>/gi,
+      (_match, tag: string, text: string) =>
+        wrapManuscriptScript(
+          text,
+          tag.toLowerCase() === 'sup' ? 'SUPERSCRIPT' : 'SUBSCRIPT',
+        ),
+    )
+    .replace(/\[([^\]]+)\]\((?:<[^>]*>|[^)\s]*)\)/g, '$1')
+    .replace(/(\*{1,3})(?=\S)([^*]+?)(?<=\S)\1/g, '$2')
+    .replace(/__(?=\S)([^_]+?)(?<=\S)__/g, '$1')
+    .replace(/\\([*_`$#])/g, (match, sign: string) =>
+      sign === '$' ? match : sign,
+    )
+    .trim();
+
 const normalizeHeading = (heading: string): string =>
   stripHeadingNumbering(heading).toLowerCase();
 
@@ -222,7 +266,7 @@ type Block = { heading: string | null; level: number; body: string };
 
 const HEADING_RE = /^(#{1,6})\s+(.*\S)\s*$/;
 // A bold-only line ("**Methods**") is a common heading style in pasted Word text.
-const BOLD_HEADING_RE = /^\*\*(.+?)\*\*$/;
+const BOLD_HEADING_RE = /^\*\*((?:(?!\*\*).)+)\*\*$/;
 
 // Split raw Markdown/plain text into heading-delimited blocks, preserving the
 // body under each heading verbatim (tables, lists, math and citations included).
@@ -238,8 +282,13 @@ const splitIntoBlocks = (text: string): Block[] => {
 
   for (const line of lines) {
     const hashMatch = HEADING_RE.exec(line);
-    const boldMatch =
+    const boldLine =
       hashMatch === null ? BOLD_HEADING_RE.exec(line.trim()) : null;
+    // A sentence set in bold is emphasis, not the name of what follows.
+    const boldMatch =
+      boldLine !== null && isProseLike(stripHeadingNumbering(boldLine[1]))
+        ? null
+        : boldLine;
     if (hashMatch !== null) {
       pushCurrent();
       current = {
@@ -266,15 +315,51 @@ const draftFromBlock = (
 ): ImportedSectionDraft => {
   const { sectionType, placement } = classifyHeading(heading);
   return {
-    name: stripHeadingNumbering(heading),
+    name: importedSectionName(heading),
     sectionType,
     placement,
     content: body,
     orderIndex,
-    level: Math.min(3, Math.max(1, level || 1)),
+    // Neither is a part of the section printed before it.
+    level:
+      sectionType === 'ABSTRACT' || sectionType === 'KEYWORDS'
+        ? 1
+        : Math.min(3, Math.max(1, level || 1)),
     wordCount: countWords(body),
     includeInExport: true,
   };
+};
+
+const SUPPLEMENT_MARKER =
+  /^(?:supplement|supplementa(?:ry|l) (?:materials?|information)|supporting information)$/i;
+
+// The line that opens a supplement is not a section of it: everything after it
+// belongs to the supplement, and the line is printed again on export.
+const absorbSupplementMarker = (
+  sections: ImportedSectionDraft[],
+): ImportedSectionDraft[] => {
+  const markerIndex = sections.findIndex(
+    (section, index) =>
+      SUPPLEMENT_MARKER.test(section.name) &&
+      section.content.length === 0 &&
+      index < sections.length - 1,
+  );
+  if (markerIndex < 0) return sections;
+  return sections
+    .filter((_section, index) => index !== markerIndex)
+    .map((section, orderIndex) => ({
+      ...section,
+      orderIndex,
+      ...(orderIndex >= markerIndex && section.sectionType !== 'REFERENCES'
+        ? {
+            placement: 'SUPPLEMENT',
+            sectionType:
+              section.sectionType === 'OTHER'
+                ? 'SUPPLEMENT'
+                : section.sectionType,
+          }
+        : {}),
+    }));
 };
 
 const STRUCTURAL_SECTION_TYPES = new Set([
@@ -320,7 +405,7 @@ export const parseMarkdownDocument = (text: string): ImportedDocument => {
     // Opening prose with no heading: first line is the title; the remainder
     // (if any) becomes a leading untyped section.
     const [firstLine, ...rest] = first.body.split('\n');
-    title = firstLine.trim() || undefined;
+    title = plainHeadingText(firstLine) || undefined;
     const remainder = rest.join('\n').trim();
     if (remainder.length > 0) {
       // The title page is a top-level part of the document, not a subsection of
@@ -334,14 +419,23 @@ export const parseMarkdownDocument = (text: string): ImportedDocument => {
   } else {
     const minLevel = Math.min(...blocks.map((block) => block.level || 99));
     const firstClassification = classifyHeading(first.heading);
+    // The only heading at the top level, over sections one level down. A short
+    // section name there is a document of one section instead.
+    const isSoleTopHeading =
+      first.level === 1 &&
+      blocks.length > 1 &&
+      blocks.slice(1).every((block) => block.level > 1) &&
+      (firstClassification.sectionType === 'OTHER' ||
+        first.heading.length >= 40);
     const isLeadingDocumentTitle =
-      firstClassification.sectionType === 'OTHER' &&
-      (first.body.length === 0 || first.heading.length >= 40);
+      isSoleTopHeading ||
+      (firstClassification.sectionType === 'OTHER' &&
+        (first.body.length === 0 || first.heading.length >= 40));
     if (
       (first.level === minLevel && first.body.length === 0) ||
       isLeadingDocumentTitle
     ) {
-      title = first.heading;
+      title = plainHeadingText(first.heading);
       if (first.body.length > 0) {
         first.heading = 'Title page';
         first.level = 1;
@@ -355,10 +449,15 @@ export const parseMarkdownDocument = (text: string): ImportedDocument => {
   // document with top-level headings. Anchor the shallowest one at 1 so the
   // outline depth an author sees matches the one they wrote, instead of every
   // section exporting one level deeper than the title it sits under.
-  const body = blocks.slice(startIndex);
-  const shallowest = Math.min(...body.map((block) => block.level || 1));
+  // The title page, abstract and keywords stand outside that outline.
+  const outline = blocks.slice(startIndex).filter((block, index) => {
+    if (title !== undefined && startIndex === 0 && index === 0) return false;
+    const { sectionType } = classifyHeading(block.heading ?? '');
+    return sectionType !== 'ABSTRACT' && sectionType !== 'KEYWORDS';
+  });
+  const shallowest = Math.min(...outline.map((block) => block.level || 1));
   if (Number.isFinite(shallowest) && shallowest > 1) {
-    for (const block of body) {
+    for (const block of outline) {
       block.level = Math.max(1, (block.level || 1) - (shallowest - 1));
     }
   }
@@ -405,7 +504,12 @@ export const parseMarkdownDocument = (text: string): ImportedDocument => {
     );
   }
 
-  return { title, sections: applyLeadingFrontMatterPlacement(sections) };
+  return {
+    title,
+    sections: applyLeadingFrontMatterPlacement(
+      absorbSupplementMarker(sections),
+    ),
+  };
 };
 
 // ── WordprocessingML (.docx body) → Markdown ────────────────────────────────
@@ -413,77 +517,19 @@ export const parseMarkdownDocument = (text: string): ImportedDocument => {
 // into Markdown that `parseMarkdownDocument` then structures. Pure string work so
 // it is unit-testable without a real Office file.
 
-const XML_ENTITIES: Record<string, string> = {
-  '&amp;': '&',
-  '&lt;': '<',
-  '&gt;': '>',
-  '&quot;': '"',
-  '&apos;': "'",
-};
-
-const decodeXml = (value: string): string =>
-  value
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, code) =>
-      String.fromCodePoint(parseInt(code, 16)),
-    )
-    .replace(
-      /&(amp|lt|gt|quot|apos);/g,
-      (entity) => XML_ENTITIES[entity] ?? entity,
-    );
-
-// Text-bearing tokens of a paragraph, in document order. Breaks and tabs must be
-// read *in the same pass* as `<w:t>`: substituting them into the surrounding XML
-// (the previous approach) threw them away, because only `<w:t>` contents were
-// collected afterwards — so a heading following a `<w:br/>` fused onto the end of
-// the previous paragraph and disappeared from the imported outline.
-const WORD_TEXT_TOKEN =
-  /<w:tab\b[^>]*\/?>|<w:(?:br|cr)\b[^>]*\/?>|<\/w:p>\s*<w:p\b[^>]*>|<(?:w|m):t\b[^>]*>([\s\S]*?)<\/(?:w|m):t>/g;
-
-// Concatenate the text runs of a paragraph/cell, honouring tabs and line breaks.
-const wordRunsText = (xml: string): string => {
-  const withScripts = xml.replace(/<w:r\b[\s\S]*?<\/w:r>/g, (runXml) => {
-    const superscript = /<w:vertAlign\b[^>]*w:val="superscript"/.test(runXml);
-    const subscript = /<w:vertAlign\b[^>]*w:val="subscript"/.test(runXml);
-    if (!superscript && !subscript) return runXml;
-    return runXml.replace(
-      /(<w:t\b[^>]*>)([\s\S]*?)(<\/w:t>)/g,
-      (_match, openingTag: string, text: string, closingTag: string) => {
-        const decoded = decodeXml(text);
-        const shouldPreserve = superscript
-          ? /^\s*(?:\d+(?:,\d+)*\*?|s?t|th,?|\d+)\s*$/.test(decoded)
-          : decoded.trim().length > 0 && decoded.length <= 12;
-        return shouldPreserve
-          ? `${openingTag}${wrapManuscriptScript(
-              text,
-              superscript ? 'SUPERSCRIPT' : 'SUBSCRIPT',
-            )}${closingTag}`
-          : `${openingTag}${text}${closingTag}`;
-      },
-    );
-  });
-  // `<w:pPr>` holds tab *stops* (`<w:tabs><w:tab w:pos="720"/>`), which are
-  // layout, not content — reading them would inject phantom tabs into the prose.
-  const content = withScripts.replace(/<w:pPr\b[\s\S]*?<\/w:pPr>/g, '');
-  let text = '';
-  for (const match of content.matchAll(WORD_TEXT_TOKEN)) {
-    if (match[1] !== undefined) {
-      text += decodeXml(match[1]);
-    } else {
-      text += match[0].startsWith('<w:tab') ? '\t' : '\n';
-    }
-  }
-  return text;
-};
-
 export type WordStyleDefinition = {
   name: string;
   headingLevel: number;
+  // A list the style itself belongs to ("List Bullet").
+  list?: WordListReference;
 };
 
 export type WordImportOptions = {
   styles?: Record<string, WordStyleDefinition>;
   imageByRelationshipId?: Record<string, { dataUrl: string; altText: string }>;
+  hyperlinkByRelationshipId?: Record<string, string>;
+  characterStyles?: Record<string, WordCharacterStyle>;
+  numbering?: WordNumbering;
 };
 
 export type WordMarkdownBlock = {
@@ -518,11 +564,43 @@ export const parseWordStyleDefinitions = (
             ? 1
             : 0;
 
-    definitions[styleId] = { name, headingLevel };
+    const list = wordListReference(styleXml);
+    definitions[styleId] = {
+      name,
+      headingLevel,
+      ...(list === undefined ? {} : { list }),
+    };
   }
 
   return definitions;
 };
+
+// Named character styles that set bold or italics ("Strong", "Emphasis").
+export const parseWordCharacterStyles = (
+  stylesXml: string,
+): Record<string, WordCharacterStyle> =>
+  Object.fromEntries(
+    (stylesXml.match(/<w:style\b[\s\S]*?<\/w:style>/g) ?? []).flatMap(
+      (styleXml) => {
+        const styleId = /w:styleId="([^"]+)"/.exec(styleXml)?.[1];
+        if (
+          styleId === undefined ||
+          !/<w:style\b[^>]*w:type="character"/.test(styleXml)
+        ) {
+          return [];
+        }
+        const isOn = (name: string) =>
+          new RegExp(
+            `<w:${name}(?:\\s*/)?>|<w:${name}\\s(?![^>]*w:val="(?:0|false)")[^>]*>`,
+          ).test(styleXml);
+        const style = { bold: isOn('b'), italic: isOn('i') };
+        return style.bold || style.italic ? [[styleId, style]] : [];
+      },
+    ),
+  );
+
+const isTitleStyle = (styleId: string, styleName: string | undefined) =>
+  /^(?:article )?title$/i.test(styleName ?? styleId);
 
 const headingLevelFromStyle = (
   styleVal: string,
@@ -535,296 +613,6 @@ const headingLevelFromStyle = (
   if (/^title$/i.test(styleVal)) return 1;
   return 0;
 };
-
-// ── OMML (Word math) → LaTeX ───────────────────────────────────────────────
-// OMML is a tree: an `m:sSub` can sit inside another `m:sSub`'s `m:e`. Lazy
-// regexes terminate on the *inner* closing tag, which silently dropped the outer
-// script (`{C_{i}}_{crustal}` became `C_{i}crustal`). The walker below balances
-// open/close tags the way `findMatchingTableEnd` does for nested `w:tbl`.
-
-// Literal `m:t` text is prose, not markup: an unescaped `%` comments out the
-// rest of the line and a stray `$` closes the math block early.
-const LATEX_ESCAPES: Record<string, string> = {
-  '\\': '\\backslash ',
-  '{': '\\{',
-  '}': '\\}',
-  $: '\\$',
-  '&': '\\&',
-  '#': '\\#',
-  '^': '\\hat{}',
-  _: '\\_',
-  '%': '\\%',
-  '~': '\\sim ',
-};
-
-// n-ary operators live only in the `m:chr` *attribute*, so a missed match used
-// to delete the `∑` entirely. Word omits `m:chr` when the operator is a sum.
-const NARY_OPERATORS: Record<string, string> = {
-  '∑': '\\sum',
-  '∏': '\\prod',
-  '∐': '\\coprod',
-  '∫': '\\int',
-  '∬': '\\iint',
-  '∭': '\\iiint',
-  '∮': '\\oint',
-  '⋃': '\\bigcup',
-  '⋂': '\\bigcap',
-  '⋀': '\\bigwedge',
-  '⋁': '\\bigvee',
-};
-
-const ACCENT_COMMANDS: Record<string, string> = {
-  '̂': '\\hat',
-  '̃': '\\tilde',
-  '̄': '\\bar',
-  '̇': '\\dot',
-  '̈': '\\ddot',
-  '̀': '\\grave',
-  '́': '\\acute',
-  '⃗': '\\vec',
-};
-
-const DELIMITER_COMMANDS: Record<string, string> = {
-  '{': '\\{',
-  '}': '\\}',
-  '⟨': '\\langle',
-  '⟩': '\\rangle',
-  '‖': '\\|',
-};
-
-const LATEX_FUNCTIONS = new Set([
-  'sin',
-  'cos',
-  'tan',
-  'cot',
-  'sec',
-  'csc',
-  'arcsin',
-  'arccos',
-  'arctan',
-  'sinh',
-  'cosh',
-  'tanh',
-  'log',
-  'ln',
-  'lg',
-  'exp',
-  'lim',
-  'max',
-  'min',
-  'det',
-  'deg',
-  'gcd',
-]);
-
-// Word stores operators as literal glyphs. Inverting the export map keeps the
-// round-trip stable: `×` imports as `\times` and exports back to `×`.
-const escapeLatexText = (text: string): string =>
-  [...text]
-    .map((character) => {
-      const command = COMMAND_BY_GLYPH[character];
-      if (command !== undefined) return `\\${command} `;
-      return LATEX_ESCAPES[character] ?? character;
-    })
-    .join('');
-
-type OmmlElement = { name: string; attributes: string; inner: string };
-
-const XML_TAG = /<(\/?)([A-Za-z][\w.:-]*)((?:[^>"]|"[^"]*")*?)(\/?)>/g;
-
-// Balanced scan for the close of `name`, mirroring `findMatchingTableEnd`.
-const findOmmlElementEnd = (
-  xml: string,
-  name: string,
-  from: number,
-): { inner: string; end: number } => {
-  const tag = new RegExp(
-    `<${name}\\b(?:[^>"]|"[^"]*")*?(/?)>|</${name}\\s*>`,
-    'g',
-  );
-  tag.lastIndex = from;
-  let depth = 1;
-  let match: RegExpExecArray | null;
-  while ((match = tag.exec(xml)) !== null) {
-    if (match[0].startsWith('</')) {
-      depth -= 1;
-      if (depth === 0) {
-        return { inner: xml.slice(from, match.index), end: tag.lastIndex };
-      }
-    } else if (match[1] !== '/') {
-      depth += 1;
-    }
-  }
-  return { inner: xml.slice(from), end: xml.length };
-};
-
-const ommlChildren = (xml: string): OmmlElement[] => {
-  const children: OmmlElement[] = [];
-  let cursor = 0;
-  while (cursor < xml.length) {
-    XML_TAG.lastIndex = cursor;
-    const match = XML_TAG.exec(xml);
-    if (match === null) break;
-    const [, closing, name, attributes, selfClosing] = match;
-    if (closing === '/') {
-      cursor = XML_TAG.lastIndex;
-      continue;
-    }
-    if (selfClosing === '/') {
-      children.push({ name, attributes, inner: '' });
-      cursor = XML_TAG.lastIndex;
-      continue;
-    }
-    const closed = findOmmlElementEnd(xml, name, XML_TAG.lastIndex);
-    children.push({ name, attributes, inner: closed.inner });
-    cursor = closed.end;
-  }
-  return children;
-};
-
-const ommlChildInner = (
-  children: OmmlElement[],
-  name: string,
-): string | undefined => children.find((child) => child.name === name)?.inner;
-
-// Word property children (`m:naryPr`, `m:dPr`, …) carry their payload in
-// attributes: `<m:chr m:val="∑"/>`.
-const ommlPropertyValue = (
-  children: OmmlElement[],
-  propertyName: string,
-  valueName: string,
-): string | undefined => {
-  const properties = ommlChildInner(children, propertyName);
-  if (properties === undefined) return undefined;
-  const value = ommlChildren(properties).find(
-    (child) => child.name === valueName,
-  );
-  return value === undefined
-    ? undefined
-    : decodeXml(/m:val="([^"]*)"/.exec(value.attributes)?.[1] ?? '');
-};
-
-// A script base only needs braces when it is more than one atom, so `C_{i}` stays
-// readable while a nested script becomes `{C_{i}}_{crustal}`.
-const scriptBase = (value: string): string =>
-  /^(?:\\[A-Za-z]+|[^\\{}])$/.test(value) ? value : `{${value}}`;
-
-const convertOmmlChildren = (xml: string): string =>
-  ommlChildren(xml).map(convertOmmlElement).join('');
-
-const convertOmmlElement = (element: OmmlElement): string => {
-  const { name, inner } = element;
-  const children = ommlChildren(inner);
-  // Trimmed: every child is composed into a `{…}` group, where padding from a
-  // glyph command (`\sim `) or from pretty-printed XML would be noise.
-  const part = (childName: string): string =>
-    convertOmmlChildren(ommlChildInner(children, childName) ?? '').trim();
-
-  switch (name) {
-    case 'm:t':
-    case 'w:t':
-      return escapeLatexText(decodeXml(inner));
-    case 'm:f':
-      return `\\frac{${part('m:num')}}{${part('m:den')}}`;
-    case 'm:sSub':
-      return `${scriptBase(part('m:e'))}_{${part('m:sub')}}`;
-    case 'm:sSup':
-      return `${scriptBase(part('m:e'))}^{${part('m:sup')}}`;
-    case 'm:sSubSup':
-      return `${scriptBase(part('m:e'))}_{${part('m:sub')}}^{${part('m:sup')}}`;
-    case 'm:nary': {
-      const operatorGlyph = ommlPropertyValue(children, 'm:naryPr', 'm:chr');
-      const operator =
-        operatorGlyph === undefined
-          ? '\\sum'
-          : (NARY_OPERATORS[operatorGlyph] ?? escapeLatexText(operatorGlyph));
-      // Word omits `m:sup` entirely when only a lower limit is set.
-      const visibleLimit = (name: 'sub' | 'sup'): string | undefined => {
-        const hidden = ommlPropertyValue(children, 'm:naryPr', `m:${name}Hide`);
-        if (hidden === '1' || hidden === 'on' || hidden === 'true')
-          return undefined;
-        const value = ommlChildInner(children, `m:${name}`);
-        return value === undefined ||
-          convertOmmlChildren(value)
-            .replace(/\u200b/g, '')
-            .trim() === ''
-          ? undefined
-          : value;
-      };
-      const lower = visibleLimit('sub');
-      const upper = visibleLimit('sup');
-      const limits = [
-        lower === undefined ? '' : `_{${convertOmmlChildren(lower).trim()}}`,
-        upper === undefined ? '' : `^{${convertOmmlChildren(upper).trim()}}`,
-      ].join('');
-      return `${operator}${limits} ${part('m:e')}`;
-    }
-    case 'm:d': {
-      const begin = ommlPropertyValue(children, 'm:dPr', 'm:begChr') ?? '(';
-      const end = ommlPropertyValue(children, 'm:dPr', 'm:endChr') ?? ')';
-      const separator = ommlPropertyValue(children, 'm:dPr', 'm:sepChr') ?? '|';
-      const delimiter = (character: string): string =>
-        character.length === 0
-          ? '.'
-          : (DELIMITER_COMMANDS[character] ?? character);
-      const parts = children
-        .filter((child) => child.name === 'm:e')
-        .map((child) => convertOmmlChildren(child.inner).trim());
-      return `\\left${delimiter(begin)}${parts.join(separator)}\\right${delimiter(end)}`;
-    }
-    case 'm:rad': {
-      const degree = ommlChildInner(children, 'm:deg');
-      const converted =
-        degree === undefined ? '' : convertOmmlChildren(degree).trim();
-      return `\\sqrt${converted.length > 0 ? `[${converted}]` : ''}{${part('m:e')}}`;
-    }
-    case 'm:func': {
-      const functionName = part('m:fName').trim();
-      const command = LATEX_FUNCTIONS.has(functionName)
-        ? `\\${functionName}`
-        : functionName;
-      return `${command} ${part('m:e')}`;
-    }
-    case 'm:bar':
-      return ommlPropertyValue(children, 'm:barPr', 'm:pos') === 'bot'
-        ? `\\underline{${part('m:e')}}`
-        : `\\bar{${part('m:e')}}`;
-    case 'm:acc': {
-      const accent = ommlPropertyValue(children, 'm:accPr', 'm:chr');
-      const command =
-        accent === undefined ? '\\hat' : (ACCENT_COMMANDS[accent] ?? '\\hat');
-      return `${command}{${part('m:e')}}`;
-    }
-    case 'm:limLow':
-      return `\\underset{${part('m:lim')}}{${part('m:e')}}`;
-    case 'm:limUpp':
-      return `\\overset{${part('m:lim')}}{${part('m:e')}}`;
-    case 'm:m':
-      return `\\begin{matrix}${children
-        .filter((child) => child.name === 'm:mr')
-        .map((row) =>
-          ommlChildren(row.inner)
-            .filter((cell) => cell.name === 'm:e')
-            .map((cell) => convertOmmlChildren(cell.inner).trim())
-            .join(' & '),
-        )
-        .join(' \\\\ ')}\\end{matrix}`;
-    default:
-      // Property elements are formatting only; everything else (m:oMath, m:r,
-      // m:e, w:ins, …) is a transparent wrapper around more math.
-      return name.endsWith('Pr') ? '' : convertOmmlChildren(inner);
-  }
-};
-
-const ommlToLatex = (mathXml: string): string =>
-  convertOmmlChildren(mathXml)
-    .replace(/[ \t\r\n]+/g, ' ')
-    .trim();
-
-const paragraphMath = (paragraphXml: string): string[] =>
-  (paragraphXml.match(/<m:oMath\b[\s\S]*?<\/m:oMath>/g) ?? [])
-    .map(ommlToLatex)
-    .filter((value) => value.length > 0);
 
 const paragraphImages = (
   paragraphXml: string,
@@ -843,39 +631,63 @@ const paragraphImages = (
   });
 };
 
-const isDirectlyBold = (paragraphXml: string): boolean =>
-  /<w:b(?:\s[^>]*)?\/?>(?:<\/w:b>)?/.test(paragraphXml);
-
 const isProseLike = (text: string): boolean =>
   text.length > 120 || /[.!?]\s+\S/.test(text) || /[.!?]$/.test(text);
 
-const semanticHeadingLevel = (text: string): number => {
+// A heading style is the author's own word for it, so only a whole paragraph
+// of prose set in one is read as text.
+const isStyledProse = (text: string): boolean =>
+  text.length > 250 || (text.length > 120 && /[.!?]\s+\S|\.$/.test(text));
+
+const semanticHeadingLevel = (heading: string): number => {
+  // The dot of "1. Introduction" does not end a sentence.
+  const text = stripHeadingNumbering(heading);
   if (text.length > 100 || /[.!?]\s+\S/.test(text)) return 0;
   const classification = classifyHeading(text);
   return classification.sectionType === 'OTHER' ? 0 : 2;
 };
 
-const BOLD_RUN_PROPERTY = /<w:b\b(?![^>]*w:val="(?:0|false)")[^>]*\/?>/;
-
-const isBoldRun = (runXml: string): boolean =>
-  BOLD_RUN_PROPERTY.test(/<w:rPr\b[\s\S]*?<\/w:rPr>/.exec(runXml)?.[0] ?? '');
+const isAllBold = (pieces: WordInlinePiece[]): boolean => {
+  const texts = pieces.filter(
+    (piece) => piece.kind === 'text' && piece.text.trim().length > 0,
+  );
+  return (
+    texts.length > 0 &&
+    texts.every((piece) => piece.kind === 'text' && piece.bold)
+  );
+};
 
 // Word thesis templates end a body paragraph with `<w:br/>` followed by a fully
 // bold run so the next heading keeps its page break. Such headings
 // ("Acknowledgment", "Data Availability") only survive import if that trailing
 // run is split back out, so keep the gate narrow: every run after the last break
 // must be bold, short, and must not read like a sentence.
-const trailingBoldHeadingText = (paragraphXml: string): string | null => {
-  const breakIndex = paragraphXml.lastIndexOf('<w:br');
-  if (breakIndex < 0) return null;
-  const runs = [
-    ...paragraphXml.slice(breakIndex).matchAll(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g),
-  ].map((match) => match[0]);
-  if (runs.length === 0 || !runs.every(isBoldRun)) return null;
-  const text = runs.map(wordRunsText).join('').trim();
-  if (text.length === 0 || text.length > 100 || text.includes('\n'))
+const splitTrailingBoldHeading = (
+  pieces: WordInlinePiece[],
+): { body: WordInlinePiece[]; heading: string } | null => {
+  let index = pieces.length - 1;
+  while (index >= 0) {
+    const piece = pieces[index];
+    if (piece.kind === 'text' && piece.text.includes('\n')) break;
+    index -= 1;
+  }
+  const piece = pieces[index];
+  if (piece === undefined || piece.kind !== 'text') return null;
+  const breakIndex = piece.text.lastIndexOf('\n');
+  const body: WordInlinePiece[] = [
+    ...pieces.slice(0, index),
+    { ...piece, text: piece.text.slice(0, breakIndex) },
+  ];
+  const trailing: WordInlinePiece[] = [
+    { ...piece, text: piece.text.slice(breakIndex + 1) },
+    ...pieces.slice(index + 1),
+  ];
+  if (trailing.some(({ kind }) => kind === 'math') || !isAllBold(trailing)) {
     return null;
-  return isProseLike(text) ? null : text;
+  }
+  const heading = wordPlainText(trailing).trim();
+  if (heading.length > 100 || isProseLike(heading)) return null;
+  return wordPlainText(body).trim().length === 0 ? null : { body, heading };
 };
 
 const headingBlock = (
@@ -892,50 +704,98 @@ const headingBlock = (
   };
 };
 
+// Only the number, and at most a full stop, beside a formula: `τ = L (3)`.
+const EQUATION_LABEL =
+  /^[.,;]?\s*\(((?:S|[A-Z]\.?)?\d+(?:\.\d+)*[a-z]?)\)\s*[.,;]?$/;
+
+// A formula with nothing but its number or a comma around it stands on its own.
+const displayMathMarkdown = (pieces: WordInlinePiece[]): string[] | null => {
+  const formulas = pieces.flatMap((piece) =>
+    piece.kind === 'math' ? [piece.latex] : [],
+  );
+  if (formulas.length === 0) return null;
+  const text = wordPlainText(pieces).trim();
+  if (text.length === 0) return formulas.map((latex) => `$$${latex}$$`);
+  if (formulas.length > 1) return null;
+  const label = EQUATION_LABEL.exec(text)?.[1];
+  if (label !== undefined) return [`$$${formulas[0]} \\tag{${label}}$$`];
+  return /^[.,;:]$/.test(text) ? [`$$${formulas[0]}${text}$$`] : null;
+};
+
+// "**Site.**" alone on a line is how pasted text marks a heading. In a Word
+// paragraph it is only bold, so it takes the other spelling of bold.
+const protectBoldLines = (markdown: string): string =>
+  markdown
+    .split('\n')
+    .map((line) => {
+      const match = BOLD_HEADING_RE.exec(line.trim());
+      return match === null || isProseLike(match[1]) ? line : `__${match[1]}__`;
+    })
+    .join('\n');
+
+const isImportedCaption = (
+  text: string,
+  styleId: string,
+  styleName: string | undefined,
+): boolean =>
+  /^caption$/i.test(styleName ?? styleId) ||
+  (['FIGURE', 'TABLE'] as const).some(
+    (kind) => parseImportedAssetCaption(text, kind)?.explicitLabel === true,
+  );
+
+type WordParagraphContext = {
+  options: WordImportOptions;
+  // The styled title takes level 1, so every heading sits one level below it.
+  hasTitle: boolean;
+  isReferenceEntry: boolean;
+  // Between the title and the first heading, bold lines are names, not
+  // headings.
+  isTitlePage: boolean;
+  lists: ReturnType<typeof createWordListMarkers>;
+};
+
 const wordParagraphToMarkdown = (
   paragraphXml: string,
-  options: WordImportOptions,
+  {
+    options,
+    hasTitle,
+    isReferenceEntry,
+    isTitlePage,
+    lists,
+  }: WordParagraphContext,
 ): WordMarkdownBlock[] => {
   const styleMatch = /<w:pStyle\b[^>]*w:val="([^"]*)"/.exec(paragraphXml);
   const styleId = styleMatch?.[1] ?? '';
   const styleName = options.styles?.[styleId]?.name;
+  const isTitle = isTitleStyle(styleId, styleName);
   const level = headingLevelFromStyle(styleId, options.styles ?? {});
-  // OMML carries its own <m:t> text runs. Remove it from the prose pass so an
-  // equation is emitted once as math, not once as flattened text and again as
-  // math.
-  const paragraphText = wordRunsText(
-    paragraphXml.replace(/<m:oMath\b[\s\S]*?<\/m:oMath>/g, ''),
-  ).trim();
+  const allPieces = wordInlinePieces(paragraphXml, options);
   const images = paragraphImages(paragraphXml, options.imageByRelationshipId);
-  const math = paragraphMath(paragraphXml).map((value) => `$$${value}$$`);
 
   const provenance = {
     ...(styleId.length > 0 ? { styleId } : {}),
     ...(styleName !== undefined ? { styleName } : {}),
   };
 
-  if (paragraphText.length === 0 && images.length === 0 && math.length === 0) {
+  const hasMath = allPieces.some(({ kind }) => kind === 'math');
+  if (
+    wordPlainText(allPieces).trim().length === 0 &&
+    images.length === 0 &&
+    !hasMath
+  ) {
     return [{ kind: 'paragraph', markdown: '', ...provenance }];
   }
 
   // A trailing bold run after a line break is the next heading, not the tail of
   // this paragraph — emit it as its own block.
-  const trailingHeading = trailingBoldHeadingText(paragraphXml);
-  const breakIndex = paragraphText.lastIndexOf('\n');
-  const splitHeading =
-    trailingHeading !== null &&
-    breakIndex > 0 &&
-    paragraphText.slice(breakIndex + 1).trim() === trailingHeading
-      ? trailingHeading
-      : null;
-  const text =
-    splitHeading === null
-      ? paragraphText
-      : paragraphText.slice(0, breakIndex).trim();
+  const split = splitTrailingBoldHeading(allPieces);
+  const pieces = split?.body ?? allPieces;
+  const text = wordPlainText(pieces).trim();
   const trailingBlocks =
-    splitHeading === null ? [] : [headingBlock(splitHeading, provenance)];
+    split === null ? [] : [headingBlock(split.heading, provenance)];
 
   if (/^keywords?\s*:/i.test(text)) {
+    lists.end();
     return [
       {
         kind: 'paragraph',
@@ -948,29 +808,63 @@ const wordParagraphToMarkdown = (
     ];
   }
 
-  const detectedLevel = semanticHeadingLevel(text);
+  const displayMath = displayMathMarkdown(pieces);
+  const properties = /<w:pPr\b[\s\S]*?<\/w:pPr>/.exec(paragraphXml)?.[0] ?? '';
+  const list = /<w:numPr\b/.test(properties)
+    ? wordListReference(properties)
+    : options.styles?.[styleId]?.list;
+  const detectedLevel = list === undefined ? semanticHeadingLevel(text) : 0;
+  const isUnstyledCandidate =
+    !hasMath && !isProseLike(stripHeadingNumbering(text));
   let headingSource: WordMarkdownBlock['headingSource'];
   let finalLevel = 0;
   // A multi-line paragraph is prose with breaks in it, never a single heading.
-  if (math.length === 0 && !isProseLike(text) && !text.includes('\n')) {
-    if (level > 0) {
-      finalLevel = Math.min(level, 3);
+  if (displayMath === null && text.length > 0 && !text.includes('\n')) {
+    if (level > 0 && !isStyledProse(text)) {
+      finalLevel = isTitle ? 1 : Math.min(level, 3) + (hasTitle ? 1 : 0);
       headingSource = 'style';
-    } else if (detectedLevel > 0) {
+    } else if (level === 0 && detectedLevel > 0 && isUnstyledCandidate) {
       finalLevel = detectedLevel;
       headingSource = 'semantic';
-    } else if (isDirectlyBold(paragraphXml) && text.length <= 100) {
+    } else if (
+      level === 0 &&
+      isUnstyledCandidate &&
+      !isTitlePage &&
+      isAllBold(pieces) &&
+      text.length <= 100
+    ) {
       finalLevel = 3;
       headingSource = 'bold';
     }
   }
+
+  const isListItem =
+    list !== undefined &&
+    finalLevel === 0 &&
+    text.length > 0 &&
+    !isReferenceEntry;
+  if (!isListItem) lists.end();
+
+  const isCaption = isImportedCaption(text, styleId, styleName);
   const renderedText =
-    finalLevel > 0 ? `\n${'#'.repeat(finalLevel)} ${text}\n` : text;
+    finalLevel > 0
+      ? `\n${'#'.repeat(finalLevel)} ${wordInlineMarkdown(pieces, 'heading').trim()}\n`
+      : displayMath !== null
+        ? displayMath.join('\n\n')
+        : isReferenceEntry
+          ? wordInlineMarkdown(pieces, 'plain').trim()
+          : isCaption
+            ? wordInlineMarkdown(pieces, 'caption').trim()
+            : isTitlePage
+              ? wordInlineMarkdown(pieces, 'heading').trim()
+              : `${isListItem && list !== undefined ? lists.next(list) : ''}${protectBoldLines(
+                  wordInlineMarkdown(pieces, 'markdown').trim(),
+                )}`;
 
   return [
     {
       kind: 'paragraph',
-      markdown: [renderedText, ...math, ...images]
+      markdown: [renderedText, ...images]
         .filter((part) => part.trim().length > 0)
         .join('\n\n'),
       ...provenance,
@@ -1003,7 +897,10 @@ const wordCellProperties = (
   };
 };
 
-const wordTableToMarkdown = (tableXml: string): string => {
+const wordTableToMarkdown = (
+  tableXml: string,
+  options: WordImportOptions,
+): string => {
   const rowMatches = [...tableXml.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/g)];
   const rows = rowMatches.map((rowMatch) =>
     [...rowMatch[0].matchAll(/<w:tc\b[\s\S]*?<\/w:tc>/g)].flatMap(
@@ -1011,7 +908,12 @@ const wordTableToMarkdown = (tableXml: string): string => {
         const { gridSpan, verticalMergeContinues } = wordCellProperties(
           cellMatch[0],
         );
-        const text = wordRunsText(cellMatch[0]).replace(/\s+/g, ' ').trim();
+        const text = wordInlineMarkdown(
+          wordInlinePieces(cellMatch[0], options),
+          'caption',
+        )
+          .replace(/\s+/g, ' ')
+          .trim();
         const anchor = verticalMergeContinues
           ? TABLE_SPAN_UP_MARKER
           : escapeManuscriptTableCellSpanMarker(text);
@@ -1207,20 +1109,64 @@ const removeDuplicateTitleBlocks = (
   });
 };
 
+// Read the file as Word shows it once every tracked change is accepted: what
+// was deleted, or moved away to where it is read again, is not text any more.
+// A text box is stored twice, the second time for old versions of Word.
+const acceptWordChanges = (documentXml: string): string =>
+  documentXml
+    .replace(
+      /<w:(del|moveFrom)(?=[\s>])(?:[^>"]|"[^"]*")*?(?<!\/)>[\s\S]*?<\/w:\1>/g,
+      '',
+    )
+    .replace(/<mc:Fallback\b[^>]*>[\s\S]*?<\/mc:Fallback>/g, '');
+
 export const parseWordMlToMarkdownBlocks = (
   documentXml: string,
   options: WordImportOptions = {},
 ): WordMarkdownBlock[] => {
+  const acceptedXml = acceptWordChanges(documentXml);
   const body =
-    /<w:body\b[\s\S]*?<\/w:body>/.exec(documentXml)?.[0] ?? documentXml;
+    /<w:body\b[\s\S]*?<\/w:body>/.exec(acceptedXml)?.[0] ?? acceptedXml;
   const tokens = tokenizeWordBody(body);
-  const out: WordMarkdownBlock[] = [];
-  for (const token of tokens) {
-    out.push(
-      ...(token.startsWith('<w:tbl')
-        ? [{ kind: 'table' as const, markdown: wordTableToMarkdown(token) }]
-        : wordParagraphToMarkdown(token, options)),
+  const lists = createWordListMarkers(options.numbering ?? {});
+  const hasTitle = tokens.some((token) => {
+    const styleId = /<w:pStyle\b[^>]*w:val="([^"]*)"/.exec(token)?.[1];
+    return (
+      styleId !== undefined &&
+      token.startsWith('<w:p') &&
+      isTitleStyle(styleId, options.styles?.[styleId]?.name) &&
+      wordPlainText(wordInlinePieces(token)).trim().length > 0
     );
+  });
+  const out: WordMarkdownBlock[] = [];
+  let isReferenceEntry = false;
+  let isTitlePage = false;
+  for (const token of tokens) {
+    if (token.startsWith('<w:tbl')) {
+      lists.end();
+      out.push({
+        kind: 'table',
+        markdown: wordTableToMarkdown(token, options),
+      });
+      continue;
+    }
+    const blocks = wordParagraphToMarkdown(token, {
+      options,
+      hasTitle,
+      isReferenceEntry,
+      isTitlePage,
+      lists,
+    });
+    const headingBlockLevel = blocks.find(
+      ({ sourceHeadingLevel }) => sourceHeadingLevel !== undefined,
+    )?.sourceHeadingLevel;
+    if (headingBlockLevel !== undefined) {
+      isTitlePage = hasTitle && headingBlockLevel === 1;
+    }
+    for (const heading of blocks.flatMap(blockHeadingTexts)) {
+      isReferenceEntry = classifyHeading(heading).sectionType === 'REFERENCES';
+    }
+    out.push(...blocks);
   }
   return injectAuthorContributionsHeading(
     injectAbstractHeading(removeDuplicateTitleBlocks(out)),
@@ -1309,7 +1255,7 @@ const extractTitlePageMetadata = (
   const contentLines = (section: ImportedSectionDraft | undefined): string[] =>
     (section?.content ?? '')
       .split('\n')
-      .map((line) => line.replace(/^#{1,6}\s+/, '').trim())
+      .map((line) => plainHeadingText(line.replace(/^#{1,6}\s+/, '')))
       .filter((line) => line.length > 0);
 
   const lines = [
@@ -1704,6 +1650,51 @@ export const extractImagesToFigures = (
   return { sections: nextSections, figures };
 };
 
+// ── Lift numbered equations into equation records ──────────────────────────
+// `$$τ = L \tag{3}$$` came from a formula with "(3)" beside it. As a record it
+// is numbered again on export, and "Eq. (3)" in the text follows it. Any other
+// label ("A2", "3a") stays typed with the formula.
+const NUMBERED_EQUATION = /^\$\$([\s\S]*?)\s*\\tag\{(S?\d+)\}\$\$$/;
+
+export const extractNumberedEquations = (
+  sections: ImportedSectionDraft[],
+  startOrderIndex = 0,
+  usedRefKeys: Set<string> = new Set<string>(),
+): { sections: ImportedSectionDraft[]; figures: ImportedFigureDraft[] } => {
+  const figures: ImportedFigureDraft[] = [];
+  const nextSections = sections.map((section) => {
+    const content = section.content
+      .split('\n')
+      .map((line) => {
+        const match = NUMBERED_EQUATION.exec(line.trim());
+        if (match === null) return line;
+        const [, latex, sourceLabel] = match;
+        const refKeyBase = `imported-equation-${sourceLabel.toLowerCase()}`;
+        let refKey = refKeyBase;
+        for (let index = 2; usedRefKeys.has(refKey); index += 1) {
+          refKey = `${refKeyBase}-${index}`;
+        }
+        usedRefKeys.add(refKey);
+        figures.push({
+          name: `Equation ${sourceLabel}`,
+          assetKind: 'EQUATION',
+          placement: section.placement === 'SUPPLEMENT' ? 'SUPPLEMENT' : 'MAIN',
+          refKey,
+          caption: '',
+          sourceLabel,
+          sectionOrderIndex: section.orderIndex,
+          equationLatex: latex.trim(),
+          imageSource: 'NONE',
+          orderIndex: startOrderIndex + figures.length,
+        });
+        return assetPlacementMarker(refKey);
+      })
+      .join('\n');
+    return content === section.content ? section : { ...section, content };
+  });
+  return { sections: nextSections, figures };
+};
+
 // A scientific draft can intentionally carry caption placeholders before the
 // artwork exists. Promote explicit labels ("Figure 3. …") to real linked asset
 // records so later image replacement and renumbering work without re-importing.
@@ -1783,6 +1774,10 @@ const IMPORTED_TABLE_REFERENCE = new RegExp(
   `\\b(?:tables?|tbls?)\\.?\\s+(${ASSET_REFERENCE_LIST.source})`,
   'gi',
 );
+// "Eq. (3)", "Equation 3", "Eqs. (1) and (2)". A link prints as "(3)", so the
+// word before it stays in the text.
+const IMPORTED_EQUATION_REFERENCE =
+  /\b((?:eqs?|eqns?|equations?)\b\.?\s*)(\(S?\d+\)|S?\d+(?![\d.]*\d))((?:\s*(?:,|and|&)\s*\(S?\d+\))*)/gi;
 const LIST_TOKEN = /S?\d+(?:\.\d+)*[a-z]?/gi;
 const LIST_TOKEN_PARTS = /^(S?\d+(?:\.\d+)*)([a-z])?$/i;
 const RANGE_GAP = /^\s*[–—]\s*$/;
@@ -1945,7 +1940,24 @@ export const linkImportedAssetReferences = (
       'FIGURE',
       IMPORTED_FIGURE_REFERENCE,
     );
-    const content = replace(withFigures, 'TABLE', IMPORTED_TABLE_REFERENCE);
+    const withTables = replace(withFigures, 'TABLE', IMPORTED_TABLE_REFERENCE);
+    const linkEquationNumber = (typed: string): string => {
+      const target = byKind.get(
+        `EQUATION:${typed.replace(/[()]/g, '').toLowerCase()}`,
+      );
+      if (target === undefined) return typed;
+      linkedCount += 1;
+      return `[#${target.refKey}]`;
+    };
+    const content = withTables.replace(
+      IMPORTED_EQUATION_REFERENCE,
+      (_match, words: string, number: string, others: string) =>
+        [
+          words,
+          linkEquationNumber(number),
+          others.replace(/\(S?\d+\)/gi, linkEquationNumber),
+        ].join(''),
+    );
     return { ...section, content, wordCount: countWords(content) };
   });
 

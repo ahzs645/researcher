@@ -7,6 +7,7 @@
 import {
   parseMarkdownDocument,
   parseWordMlToMarkdownBlocks,
+  parseWordCharacterStyles,
   parseWordStyleDefinitions,
   parseWordDocument,
   parseWordDocumentFromBlocks,
@@ -19,6 +20,12 @@ import {
   type ImportBlock,
   type ImportedSourceInfo,
 } from './manuscriptImportBlocks';
+import { parseWordNumbering } from './manuscriptWordLists';
+import {
+  collectWordFileNotices,
+  type WordFileNotice,
+} from './manuscriptWordNotices';
+import { decodeXml } from './manuscriptXml';
 import { extractPdfText } from './manuscriptPdfFile';
 import { readPortableResearchPaperZip } from './manuscriptPortableZip';
 import { tiffToPngDataUrl } from './manuscriptTiff';
@@ -136,11 +143,13 @@ const relationshipTargets = (
   relationshipsXml: string,
 ): Record<string, string> =>
   Object.fromEntries(
-    [
-      ...relationshipsXml.matchAll(
-        /<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"[^>]*\/?\s*>/g,
-      ),
-    ].map((match) => [match[1], match[2]]),
+    (relationshipsXml.match(/<Relationship\b[^>]*>/g) ?? []).flatMap((tag) => {
+      const id = /\sId="([^"]+)"/.exec(tag)?.[1];
+      const target = /\sTarget="([^"]+)"/.exec(tag)?.[1];
+      return id === undefined || target === undefined
+        ? []
+        : [[id, decodeXml(target)]];
+    }),
   );
 
 const imageAltText = (documentXml: string, relationshipId: string): string => {
@@ -195,16 +204,36 @@ type ImportedWordSource = {
   documentXml: string;
   options: WordImportOptions;
   hasTiff: boolean;
+  fileNotices: WordFileNotice[];
 };
 
 const readImportedWordSource = async (
   buffer: ArrayBuffer,
 ): Promise<ImportedWordSource> => {
   const documentXml = await extractDocxDocumentXml(buffer);
-  const [stylesXml, relationshipsXml] = await Promise.all([
-    readOptionalXmlEntry(buffer, 'word/styles.xml'),
-    readOptionalXmlEntry(buffer, 'word/_rels/document.xml.rels'),
-  ]);
+  const [
+    stylesXml,
+    relationshipsXml,
+    numberingXml,
+    commentsXml,
+    footnotesXml,
+    endnotesXml,
+  ] = await Promise.all(
+    [
+      'styles.xml',
+      '_rels/document.xml.rels',
+      'numbering.xml',
+      'comments.xml',
+      'footnotes.xml',
+      'endnotes.xml',
+    ].map((name) => readOptionalXmlEntry(buffer, `word/${name}`)),
+  );
+  const targets = relationshipTargets(relationshipsXml);
+  const headerAndFooterXml = await Promise.all(
+    Object.values(targets)
+      .filter((target) => /^(?:header|footer)\d*\.xml$/.test(target))
+      .map((target) => readOptionalXmlEntry(buffer, `word/${target}`)),
+  );
   const imageByRelationshipId = await loadDocxImages(
     buffer,
     documentXml,
@@ -214,8 +243,18 @@ const readImportedWordSource = async (
     documentXml,
     options: {
       styles: parseWordStyleDefinitions(stylesXml),
+      characterStyles: parseWordCharacterStyles(stylesXml),
+      numbering: parseWordNumbering(numberingXml),
+      hyperlinkByRelationshipId: targets,
       imageByRelationshipId,
     },
+    fileNotices: collectWordFileNotices({
+      documentXml,
+      commentsXml,
+      footnotesXml,
+      endnotesXml,
+      headerAndFooterXml,
+    }),
     hasTiff: Object.values(imageByRelationshipId).some((image) =>
       image.dataUrl.startsWith('data:image/tiff'),
     ),
@@ -225,16 +264,16 @@ const readImportedWordSource = async (
 const TIFF_WARNING =
   'A TIFF figure could not be converted, so it was preserved as-is. Browsers cannot preview TIFF — replace it with PNG before final export.';
 
-const addTiffWarning = (
+const withSourceNotices = (
   document: ImportedDocument,
-  hasTiff: boolean,
-): ImportedDocument =>
-  hasTiff
-    ? {
-        ...document,
-        warnings: [...(document.warnings ?? []), TIFF_WARNING],
-      }
-    : document;
+  { hasTiff, fileNotices }: ImportedWordSource,
+): ImportedDocument => ({
+  ...document,
+  ...(hasTiff
+    ? { warnings: [...(document.warnings ?? []), TIFF_WARNING] }
+    : {}),
+  ...(fileNotices.length > 0 ? { fileNotices } : {}),
+});
 
 const sourceInfoFromDocument = (
   document: ImportedDocument,
@@ -253,6 +292,9 @@ const sourceInfoFromDocument = (
     ? { titlePageExtraLines: document.titlePageExtraLines }
     : {}),
   ...(document.warnings !== undefined ? { warnings: document.warnings } : {}),
+  ...(document.fileNotices !== undefined
+    ? { fileNotices: document.fileNotices }
+    : {}),
   ...(document.stats !== undefined ? { stats: document.stats } : {}),
 });
 
@@ -260,9 +302,9 @@ export const readImportedWordDocument = async (
   buffer: ArrayBuffer,
 ): Promise<ImportedDocument> => {
   const source = await readImportedWordSource(buffer);
-  return addTiffWarning(
+  return withSourceNotices(
     parseWordDocument(source.documentXml, source.options),
-    source.hasTiff,
+    source,
   );
 };
 
@@ -340,9 +382,9 @@ export const readImportedDocumentSource = async (
       source.options,
     );
     const sourceInfo = sourceInfoFromDocument(
-      addTiffWarning(
+      withSourceNotices(
         parseWordDocumentFromBlocks(source.documentXml, wordBlocks),
-        source.hasTiff,
+        source,
       ),
     );
     return {

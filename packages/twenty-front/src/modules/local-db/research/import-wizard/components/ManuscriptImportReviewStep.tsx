@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from 'twenty-ui/input';
 import { themeCssVariables } from 'twenty-ui/theme-constants';
 
+import { ManuscriptImportFileNotices } from '@/local-db/research/import-wizard/components/ManuscriptImportFileNotices';
 import { ManuscriptImportReviewSectionList } from '@/local-db/research/import-wizard/components/ManuscriptImportReviewSectionList';
 import { ManuscriptImportSummaryPanel } from '@/local-db/research/import-wizard/components/ManuscriptImportSummaryPanel';
 import { useManuscriptImportReviewState } from '@/local-db/research/import-wizard/hooks/useManuscriptImportReviewState';
@@ -169,6 +170,7 @@ export const ManuscriptImportReviewStep = ({
       </StyledHeader>
 
       <StyledBody>
+        <ManuscriptImportFileNotices notices={document.fileNotices} />
         {options.targetJournal !== undefined &&
         hasTransposableSubmissionDeclarations(preparedImport.sections) ? (
           <StyledTranspose>

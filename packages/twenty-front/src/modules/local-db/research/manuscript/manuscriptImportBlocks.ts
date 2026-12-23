@@ -14,6 +14,7 @@ export type ImportedSourceInfo = Pick<
   | 'correspondingAuthor'
   | 'titlePageExtraLines'
   | 'warnings'
+  | 'fileNotices'
   | 'stats'
 >;
 
@@ -200,13 +201,21 @@ const isLegacyDiscardedBlock = (markdown: string): boolean => {
   );
 };
 
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+\S/;
+
+// The indentation of a list item says which item it belongs to.
+const trimBlock = (markdown: string): string =>
+  LIST_ITEM.test(markdown)
+    ? markdown.replace(/^\s*\n/, '').trimEnd()
+    : markdown.trim();
+
 const appendBlock = (
   blocks: ImportBlock[],
   markdown: string,
   wordBlock?: WordMarkdownBlock,
 ): void => {
   if (isLegacyDiscardedBlock(markdown)) return;
-  const normalized = markdown.trim();
+  const normalized = trimBlock(markdown);
   const classification = classifyBlock(normalized, wordBlock);
   const index = blocks.length;
   blocks.push({
@@ -219,7 +228,7 @@ const appendBlock = (
 };
 
 const splitNonEquationGroup = (group: string): string[] => {
-  const normalized = group.trim();
+  const normalized = trimBlock(group);
   if (normalized.length === 0) return [];
 
   const lines = normalized.split('\n');
@@ -233,7 +242,7 @@ const splitNonEquationGroup = (group: string): string[] => {
   const segments: string[] = [];
   let proseLines: string[] = [];
   const flushProse = () => {
-    const prose = proseLines.join('\n').trim();
+    const prose = trimBlock(proseLines.join('\n'));
     if (prose.length > 0) segments.push(prose);
     proseLines = [];
   };
@@ -273,7 +282,7 @@ const splitNonEquationGroup = (group: string): string[] => {
 };
 
 const splitMarkdownGroup = (group: string): string[] => {
-  const normalized = group.trim();
+  const normalized = trimBlock(group);
   if (normalized.length === 0) return [];
 
   const segments: string[] = [];
@@ -324,12 +333,14 @@ const effectiveRole = (
   overrides: ImportBlockOverrides,
 ): ImportBlockRole => overrides[block.id]?.role ?? block.role;
 
+// `$$` around a block goes when the block takes another role. The single `$` of
+// inline maths belongs to the text: "Loss of $\tau$" keeps both.
 const stripMarkdownDelimiters = (markdown: string): string =>
   markdown
     .trim()
     .replace(/^#{1,6}\s+/, '')
-    .replace(/^\$+/, '')
-    .replace(/\$+$/, '')
+    .replace(/^\$\$+/, '')
+    .replace(/\$\$+$/, '')
     .trim();
 
 const captionKind = (
@@ -432,8 +443,18 @@ const serializeBlock = (
   if (role === 'body' && block.role !== 'body') {
     return override.markdown ?? block.text;
   }
-  return markdown.trim();
+  return trimBlock(markdown);
 };
+
+// List items stay on neighbouring lines, or every item would be spaced like a
+// paragraph of its own.
+const joinBlocks = (serializedBlocks: string[]): string =>
+  serializedBlocks.reduce((markdown, block, index) => {
+    if (index === 0) return block;
+    const isSameList =
+      LIST_ITEM.test(block) && LIST_ITEM.test(serializedBlocks[index - 1]);
+    return `${markdown}${isSameList ? '\n' : '\n\n'}${block}`;
+  }, '');
 
 export const assembleImportedDocument = (
   blocks: ImportBlock[],
@@ -511,7 +532,7 @@ export const assembleImportedDocument = (
     }
   }
 
-  const document = parseMarkdownDocument(serializedBlocks.join('\n\n'));
+  const document = parseMarkdownDocument(joinBlocks(serializedBlocks));
   return {
     ...document,
     ...(sourceInfo.title !== undefined ? { title: sourceInfo.title } : {}),
@@ -529,6 +550,9 @@ export const assembleImportedDocument = (
       : {}),
     ...(sourceInfo.warnings !== undefined
       ? { warnings: sourceInfo.warnings }
+      : {}),
+    ...(sourceInfo.fileNotices !== undefined
+      ? { fileNotices: sourceInfo.fileNotices }
       : {}),
     ...(sourceInfo.stats !== undefined ? { stats: sourceInfo.stats } : {}),
     ...(suppressedAssetLineSignatures.size > 0

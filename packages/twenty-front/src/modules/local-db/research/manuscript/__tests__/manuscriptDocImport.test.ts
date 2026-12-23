@@ -12,7 +12,6 @@ import {
   serializeWordMarkdownBlocks,
 } from '@/local-db/research/manuscript/manuscriptDocImport';
 import { COMMAND_TEXT } from '@/local-db/research/manuscript/manuscriptDocxMath';
-import { stripManuscriptScriptMarkers } from '@/local-db/research/manuscript/manuscriptScripts';
 
 describe('classifyHeading', () => {
   it('classifies common IMRaD headings regardless of numbering/case', () => {
@@ -821,9 +820,8 @@ describe('parseWordMlToMarkdown', () => {
     )}<w:p><w:r><w:t>PM</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:t>2.5</w:t></w:r><w:r><w:t> uses μg/m</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>3</w:t></w:r></w:p></w:body>`;
     const doc = parseWordDocument(xml);
 
-    expect(doc.sections[0].content).not.toBe('PM2.5 uses μg/m3');
-    expect(stripManuscriptScriptMarkers(doc.sections[0].content)).toBe(
-      'PM2.5 uses μg/m3',
+    expect(doc.sections[0].content).toBe(
+      'PM<sub>2.5</sub> uses μg/m<sup>3</sup>',
     );
   });
 });
@@ -934,7 +932,7 @@ describe('Word line breaks and tabs', () => {
     // A sentence-shaped trailing run stays in the paragraph, and with no break
     // there is nothing to split: one block out either way.
     expect(afterBreak).toHaveLength(1);
-    expect(afterBreak[0].markdown).toContain('\nAll differences');
+    expect(afterBreak[0].markdown).toContain('\n**All differences');
     expect(afterBreak[0].sourceHeadingLevel).toBeUndefined();
     expect(withoutBreak).toHaveLength(1);
   });
